@@ -248,8 +248,8 @@
       <h3>Confirmar pago de ${esc(p.personaNombre)}</h3>
       <p class="modal-sub">Total: <strong>${pesos(p.total)}</strong>${Number(p.envio) > 0 ? ` (incluye envío ${pesos(p.envio)})` : ''} · ${p.piezas.length} pieza${p.piezas.length === 1 ? '' : 's'}</p>
       <div class="comprobante-grande">Cargando comprobante…</div>
-      <label class="comprobante-ref">Referencia de la transferencia
-        <input type="text" id="confRef" maxlength="60" value="${esc(p.comprobante?.referencia || '')}" placeholder="Para no registrar la misma transferencia dos veces">
+      <label class="comprobante-ref">Referencia de la transferencia (obligatoria)
+        <input type="text" id="confRef" maxlength="60" value="${esc(p.comprobante?.referencia || '')}" placeholder="Obligatoria: referencia o clave de rastreo" required>
       </label>
       <p class="modal-sub">Revisa que el dinero ya esté en la cuenta. Al confirmar se registra la venta en la <strong>Caja en línea</strong> y cuenta como su compra.</p>
       <p class="error-comprobante" id="confError" hidden></p>
