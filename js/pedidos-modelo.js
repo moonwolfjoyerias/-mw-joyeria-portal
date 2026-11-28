@@ -784,6 +784,8 @@ async function confirmarPagoPedido(pedido, { referencia } = {}) {
   const q = _quienPedidos();
   const ref = String(referencia ?? pedido.comprobante?.referencia ?? '').trim();
   const refNorm = ref.replace(/\s+/g, '').toUpperCase();
+  // Sin referencia no se puede saber si esa transferencia ya se registró antes.
+  if (refNorm.length < 4) return { ok: false, error: 'Escribe la referencia (o clave de rastreo) de la transferencia: evita registrar la misma transferencia dos veces.' };
   const fechaDia = hoyTiendaISO();
   const lineas = lineasVentaPedido(pedido);
   const totales = totalesVentaPedido(lineas);
