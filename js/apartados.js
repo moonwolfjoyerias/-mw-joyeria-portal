@@ -344,7 +344,7 @@ function renderApartados() {
       </div>
       <div class="apartado-prices">
         ${etiqueta > unitario ? `<span class="price-public">$${etiqueta.toLocaleString('es-MX')} MXN</span>` : ''}
-        <span class="price-emprendedora">$${unitario.toLocaleString('es-MX')} MXN</span>
+        <span class="price-emprendedora">$${Number(unitario).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} MXN</span>
         ${n > 1 ? `<span class="price-subtotal">Subtotal $${(unitario * n).toLocaleString('es-MX')} MXN</span>` : ''}
       </div>
       <div class="apartado-actions">

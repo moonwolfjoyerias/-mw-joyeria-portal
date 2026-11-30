@@ -420,7 +420,7 @@ function renderProductos(todos, firma) {
         <div class="cp-meta">${escapeHTMLCatalogoVariantes([p.colorOro, etiquetaCategoriaProducto(p), metaVariantes].filter(Boolean).join(' · ')) || '&nbsp;'}</div>
         <div class="cp-price">
           <span class="price-public">$${p.precioEtiqueta} MXN</span>
-          <span class="price-emprendedora">$${precioConDescuento(p)} MXN</span>
+          <span class="price-emprendedora">$${Number(precioConDescuento(p)).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} MXN</span>
         </div>
         ${controlCantidadCatalogo(p, disponibles)}
       </div>
@@ -598,7 +598,7 @@ function abrirModalDetalleProducto(productoId) {
           <p class="detalle-meta">${escapeHTMLCatalogoVariantes([material, producto.colorOro].filter(Boolean).join(' · '))}</p>
         </div>
         <div class="detalle-precio">
-          <b>$${precioEl} MXN</b>
+          <b>$${Number(precioEl).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} MXN</b>
           <s>$${producto.precioEtiqueta} MXN</s>
           ${ganancia > 0 ? `<span class="detalle-ganas">Ganas $${ganancia} al venderla</span>` : ''}
         </div>
