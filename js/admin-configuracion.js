@@ -761,7 +761,7 @@ function renderSeccionPlanMW() {
   cont.innerHTML = `
     <div class="cfg-card">
       <h3 class="cfg-card-title">Rangos — requisitos</h3>
-      <p class="cfg-card-sub">Mismos umbrales reales del Plan MW (los usan BRILLO y el árbol de la página). Cada cambio aplica desde la fecha que elijas: los meses anteriores conservan sus reglas. Activas se cuentan al mes (la misma persona en P1 y en P2); calificadas se piden en cada periodo por su lado. La compra personal de Diamante/Corona solo se exige en el periodo en que se consolida el rango (Plata/Oro la exigen en ambos periodos).</p>
+      <p class="cfg-card-sub">Mismos umbrales reales del Plan MW (los usan BRILLO y el árbol de la página). Cada cambio aplica desde la fecha que elijas: los meses anteriores conservan sus reglas. Activa es quien junta el mínimo sumando los dos periodos del mes; calificadas se piden en cada periodo por su lado. La compra personal de Diamante/Corona solo se exige en el periodo en que se consolida el rango (Plata/Oro la exigen en ambos periodos).</p>
       <div class="catalog-table-wrap cfg-tabla-wrap">
         <table class="catalog-table" id="cfgTablaRangos">
           <thead><tr><th>Rango</th><th>Activas (al mes)</th><th>Producción grupal (puntos)</th><th>Compra personal</th><th>Calificadas (en cada periodo)</th></tr></thead>
@@ -787,9 +787,8 @@ function renderSeccionPlanMW() {
         <table class="catalog-table" id="cfgTablaUmbrales">
           <thead><tr><th></th><th>Periodo 1</th><th>Periodo 2</th></tr></thead>
           <tbody>
-            <tr><td><strong>Activa</strong> (puntos)</td>
-              ${construirCeldaVersionada({ tipo: 'plan', parametro: 'activa_min_p1', seccion: 'Plan MW', etiqueta: 'Activa — puntos mínimos en el Periodo 1', tipoValor: 'puntos' })}
-              ${construirCeldaVersionada({ tipo: 'plan', parametro: 'activa_min_p2', seccion: 'Plan MW', etiqueta: 'Activa — puntos mínimos en el Periodo 2', tipoValor: 'puntos' })}</tr>
+            <tr><td><strong>Activa</strong> (puntos sumando el mes)</td>
+              ${construirCeldaVersionada({ tipo: 'plan', parametro: 'activa_min_mes', seccion: 'Plan MW', etiqueta: 'Activa — puntos mínimos en el mes (P1 + P2)', tipoValor: 'puntos' })}<td></td></tr>
             <tr><td><strong>Calificada</strong> (puntos)</td>
               ${construirCeldaVersionada({ tipo: 'plan', parametro: 'calificada_min_p1', seccion: 'Plan MW', etiqueta: 'Calificada — puntos mínimos en el Periodo 1', tipoValor: 'puntos' })}
               ${construirCeldaVersionada({ tipo: 'plan', parametro: 'calificada_min_p2', seccion: 'Plan MW', etiqueta: 'Calificada — puntos mínimos en el Periodo 2', tipoValor: 'puntos' })}</tr>

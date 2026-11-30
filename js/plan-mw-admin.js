@@ -105,20 +105,32 @@ function calcularAscensoRango(persona, mesKey) {
 
   mesKey = mesKey || mesKeyActualComprasModelo();
 
-  // Árbol de mi-equipo (la verdad): si ya calificó un rango mayor al que
-  // tiene registrado, ese es su ascenso (puede saltar más de un rango).
-  const historicoArbol = typeof window !== 'undefined' && window.ArbolMW ? window.ArbolMW.rangoHistoricoPersona(persona, mesKey) : null;
-  if (historicoArbol) {
-    const idxRegistrado = Math.max(0, RANGOS_MW.findIndex(r => r.key === (persona.rangoActualKey || 'sin_rango')));
-    const idxArbol = RANGOS_MW.findIndex(r => r.key === historicoArbol.rangoKey);
-    if (idxArbol > idxRegistrado) {
-      const logrado = obtenerRangoConfigurado(RANGOS_MW[idxArbol]);
-      const cuando = historicoArbol.mesKey && window.ArbolMW.etiquetaMes(historicoArbol.mesKey);
-      return {
-        siguiente: logrado,
-        items: [{ label: 'Calificado en mi-equipo', cumple: true, valores: `${logrado.label}${cuando ? ` en ${cuando}` : ''}`, ratio: 1, faltante: 0, unidad: 'personas' }],
-        elegible: true
-      };
+  // Árbol de mi-equipo (la verdad, lo mismo que BRILLO): si la persona está
+  // en el árbol, SOLO cuenta lo que recalifica en el mes con sus puntos; nunca
+  // el cálculo viejo con totales de Aronium (daba ascensos que no eran).
+  const A = typeof window !== 'undefined' ? window.ArbolMW : null;
+  if (A && A.cargado) {
+    const m = A.miembroDePersona(persona);
+    if (m) {
+      const info = A.rangoDelMes(m.id, mesKey);
+      const idxReg = Math.max(0, RANGOS_MW.findIndex(r => r.key === (persona.rangoActualKey || 'sin_rango')));
+      if (idxReg >= RANGOS_MW.length - 1) return { siguiente: null, items: [], elegible: false };
+      const siguiente = obtenerRangoConfigurado(RANGOS_MW[idxReg + 1]);
+      const idxLogrado = RANGOS_MW.findIndex(r => r.key === A.aPagina(info.rango.key));
+      const ev = info.evaluaciones.find(e => A.aPagina(e.rango.key) === siguiente.key);
+      if (idxLogrado > idxReg) {
+        const logrado = obtenerRangoConfigurado(RANGOS_MW[idxLogrado]);
+        return { siguiente: logrado, items: [{ label: 'Recalifica en el árbol', cumple: true, valores: `${logrado.label} en ${A.etiquetaMes(mesKey)}`, ratio: 1, faltante: 0, unidad: 'personas' }], elegible: true };
+      }
+      if (!ev) return { siguiente: null, items: [], elegible: false };
+      const r = ev.rango;
+      const items = [
+        { label: 'Activas del mes', cumple: ev.okActivas, valores: `${info.activas} / ${r.activas}`, ratio: r.activas ? info.activas / r.activas : 1, faltante: Math.max(0, r.activas - info.activas), unidad: 'personas' },
+        { label: 'Compra personal', cumple: ev.okCompra, valores: `$${formatearDineroPersonas(ev.valorCompra)} / $${formatearDineroPersonas(r.compraLider)}`, ratio: r.compraLider ? ev.valorCompra / r.compraLider : 1, faltante: Math.max(0, r.compraLider - ev.valorCompra), unidad: 'dinero' },
+        { label: 'Calificadas (cada periodo)', cumple: ev.okCalificadas, valores: `${info.calificadas} / ${r.calificadas} (P1: ${info.calificadasP1} · P2: ${info.calificadasP2})`, ratio: r.calificadas ? info.calificadas / r.calificadas : 1, faltante: Math.max(0, r.calificadas - info.calificadas), unidad: 'personas_calificadas' },
+        { label: 'Producción válida', cumple: ev.okProduccion, valores: `${formatearDineroPersonas(info.validaMes)} / ${formatearDineroPersonas(r.produccion)} puntos`, ratio: r.produccion ? info.validaMes / r.produccion : 1, faltante: Math.max(0, r.produccion - info.validaMes), unidad: 'puntos' }
+      ];
+      return { siguiente, items, elegible: false };
     }
   }
 
@@ -303,6 +315,15 @@ function calcularProximidadRango(persona) {
 // siguiente rango, avisa a Administración (notificación) para que
 // confirme el ascenso manualmente — nunca sube de rango sola.
 function verificarAscensosPendientes() {
+
+  // Sin el árbol cargado no se decide nada (si no, se usaría el cálculo viejo).
+  if (typeof window !== 'undefined' && window.ArbolMW && !window.ArbolMW.cargado) {
+    if (window.arbolMWListo && !verificarAscensosPendientes._esperando) {
+      verificarAscensosPendientes._esperando = true;
+      window.arbolMWListo.then(ok => { verificarAscensosPendientes._esperando = false; if (ok) verificarAscensosPendientes(); });
+    }
+    return;
+  }
 
   const personas = obtenerPersonas();
   let huboCambios = false;

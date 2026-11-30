@@ -61,7 +61,7 @@
       Object.keys(A_PAGINA).forEach(rk => { tasas[nivel][rk] = n('comision', `nivel${nivel}_${A_PAGINA[rk]}`, TASAS[nivel][rk]); });
     });
     return {
-      activaP1: n('plan', 'activa_min_p1', MIN_ACTIVA), activaP2: n('plan', 'activa_min_p2', MIN_ACTIVA),
+      activaMes: n('plan', 'activa_min_mes', MIN_ACTIVA),
       calificadaP1: n('plan', 'calificada_min_p1', MIN_CALIFICADA), calificadaP2: n('plan', 'calificada_min_p2', MIN_CALIFICADA),
       topeLinea: n('plan', 'tope_linea_fuerte', TOPE_LINEA * 100) / 100,
       rangos: RANGOS.map(r => Object.assign({}, r, {
@@ -141,9 +141,8 @@
           personas++;
           const p = puntos(m, k);
           p1 += p.p1; p2 += p.p2;
-          if (p.p1 >= R.activaP1 && p.p2 >= R.activaP2) activas++;
-          if (p.p1 >= R.activaP1) activasP1++;
-          if (p.p2 >= R.activaP2) activasP2++;
+          // Activa: ≥500 sumando P1 + P2 del mes.
+          if (p.p1 + p.p2 >= R.activaMes) { activas++; if (p.p1 > 0) activasP1++; if (p.p2 > 0) activasP2++; }
           if (p.p1 >= R.calificadaP1) calificadasP1++;
           if (p.p2 >= R.calificadaP2) calificadasP2++;
           (h.get(m.id) || []).forEach(c => pila.push(c));
