@@ -761,10 +761,10 @@ function renderSeccionPlanMW() {
   cont.innerHTML = `
     <div class="cfg-card">
       <h3 class="cfg-card-title">Rangos — requisitos</h3>
-      <p class="cfg-card-sub">Mismos umbrales reales del Plan MW. Cambiarlos aquí no recalcula ascensos ya confirmados. Reglas fijas que no se editan aquí: ninguna línea (equipo de una sola persona invitada directa) puede aportar más del 50% de los puntos de producción que exige un rango; personas activas y equipo calificado se evalúan en ambos periodos del mes; y la compra personal de Diamante/Corona solo se exige en el periodo en que se consolida el rango (Plata/Oro la exigen en ambos periodos).</p>
+      <p class="cfg-card-sub">Mismos umbrales reales del Plan MW (los usan BRILLO y el árbol de la página). Cada cambio aplica desde la fecha que elijas: los meses anteriores conservan sus reglas. Activas se cuentan al mes (la misma persona en P1 y en P2); calificadas se piden en cada periodo por su lado. La compra personal de Diamante/Corona solo se exige en el periodo en que se consolida el rango (Plata/Oro la exigen en ambos periodos).</p>
       <div class="catalog-table-wrap cfg-tabla-wrap">
         <table class="catalog-table" id="cfgTablaRangos">
-          <thead><tr><th>Rango</th><th>Personas activas</th><th>Producción grupal (puntos)</th><th>Compra personal</th><th>Equipo calificado (personas)</th></tr></thead>
+          <thead><tr><th>Rango</th><th>Activas (al mes)</th><th>Producción grupal (puntos)</th><th>Compra personal</th><th>Calificadas (en cada periodo)</th></tr></thead>
           <tbody>
             ${RANGOS_MW.filter(r => r.key !== 'sin_rango').map(r => `
               <tr>
@@ -775,6 +775,26 @@ function renderSeccionPlanMW() {
                 ${construirCeldaVersionada({ tipo: 'rango', parametro: `${r.key}_calificado`, seccion: 'Plan MW', etiqueta: `Rango ${r.label} — personas del equipo calificadas`, tipoValor: 'numero' })}
               </tr>
             `).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="cfg-card">
+      <h3 class="cfg-card-title">Activas, calificadas y línea más fuerte</h3>
+      <p class="cfg-card-sub">Cuántos puntos necesita una persona en cada periodo para contar como activa o calificada, y qué porcentaje de su equipo cuenta en la línea más fuerte.</p>
+      <div class="catalog-table-wrap cfg-tabla-wrap">
+        <table class="catalog-table" id="cfgTablaUmbrales">
+          <thead><tr><th></th><th>Periodo 1</th><th>Periodo 2</th></tr></thead>
+          <tbody>
+            <tr><td><strong>Activa</strong> (puntos)</td>
+              ${construirCeldaVersionada({ tipo: 'plan', parametro: 'activa_min_p1', seccion: 'Plan MW', etiqueta: 'Activa — puntos mínimos en el Periodo 1', tipoValor: 'puntos' })}
+              ${construirCeldaVersionada({ tipo: 'plan', parametro: 'activa_min_p2', seccion: 'Plan MW', etiqueta: 'Activa — puntos mínimos en el Periodo 2', tipoValor: 'puntos' })}</tr>
+            <tr><td><strong>Calificada</strong> (puntos)</td>
+              ${construirCeldaVersionada({ tipo: 'plan', parametro: 'calificada_min_p1', seccion: 'Plan MW', etiqueta: 'Calificada — puntos mínimos en el Periodo 1', tipoValor: 'puntos' })}
+              ${construirCeldaVersionada({ tipo: 'plan', parametro: 'calificada_min_p2', seccion: 'Plan MW', etiqueta: 'Calificada — puntos mínimos en el Periodo 2', tipoValor: 'puntos' })}</tr>
+            <tr><td><strong>Línea más fuerte</strong> (% de su equipo)</td>
+              ${construirCeldaVersionada({ tipo: 'plan', parametro: 'tope_linea_fuerte', seccion: 'Plan MW', etiqueta: 'Línea más fuerte — % de su equipo que cuenta', tipoValor: 'porcentaje' })}<td></td></tr>
           </tbody>
         </table>
       </div>
