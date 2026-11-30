@@ -335,7 +335,7 @@ async function abrirDetalleVivo(productoId) {
     const variante = select ? buscarVariante(producto, select.value) : null;
     const opcion = variante ? ` (${etiquetaVariante(variante)})` : '';
     const nombre = _primerNombreVivo();
-    const wa = linkWhatsappVivo(`¡Hola${nombre ? ` ${nombre}` : ''}! Me interesa la pieza "${producto.nombre}"${opcion} de $${producto.precioEtiqueta} MXN que vi en tu catálogo.`);
+    const wa = linkWhatsappVivo(`¡Hola${nombre ? ` ${nombre}` : ''}! Me interesa la pieza "${producto.nombre}"${opcion}${producto.codigo ? ` (código ${producto.codigo})` : ''} de $${producto.precioEtiqueta} MXN que vi en tu catálogo.`);
     pedirBtn.style.display = wa ? '' : 'none';
     if (wa) pedirBtn.href = wa;
   };
