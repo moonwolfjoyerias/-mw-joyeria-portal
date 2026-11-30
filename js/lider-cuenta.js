@@ -330,15 +330,15 @@ function renderProgresoRangoCuenta() {
 
     const compra = cumpleCompraPersonalRangoCuenta(siguiente.key, compraPersonalPeriodo1, compraPersonalPeriodo2, siguiente.compra);
     const items = [
-      { label: 'Personas activas', cumple: personasActivas >= siguiente.personas, valores: `${personasActivas} / ${siguiente.personas}` },
+      { label: 'Personas activas (al mes)', cumple: personasActivas >= siguiente.personas, valores: `${personasActivas} / ${siguiente.personas}`, detalle: stats.activasP1 != null ? `P1: ${stats.activasP1} · P2: ${stats.activasP2}` : '' },
       { label: compra.soloUnPeriodo ? 'Compra personal (periodo de consolidación)' : 'Compra personal (ambos periodos)', cumple: compra.cumple, valores: `${fmtMoney(compraPersonalPeriodo1)} y ${fmtMoney(compraPersonalPeriodo2)} / ${fmtMoney(siguiente.compra)}` },
-      { label: 'Equipo calificado', cumple: personasCalificadas >= siguiente.calificado, valores: `${personasCalificadas} / ${siguiente.calificado} personas` },
+      { label: 'Equipo calificado (en cada periodo)', cumple: personasCalificadas >= siguiente.calificado, valores: `${personasCalificadas} / ${siguiente.calificado} personas`, detalle: stats.calificadasP1 != null ? `P1: ${stats.calificadasP1} · P2: ${stats.calificadasP2}` : '' },
     ];
     document.getElementById('cuentaChecklist').innerHTML = items.map(it => `
       <div class="check-item light ${it.cumple ? 'met' : 'unmet'}">
         <span class="check-icon">${it.cumple ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6L9 17l-5-5"/></svg>' : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M18 6L6 18M6 6l12 12"/></svg>'}</span>
         <span class="check-label">${it.label}</span>
-        <span class="check-values">${it.valores}</span>
+        <span class="check-values">${it.valores}${it.detalle ? `<small class="check-detalle">${it.detalle}</small>` : ''}</span>
       </div>
     `).join('');
   } else {

@@ -103,7 +103,7 @@
       const lider = miembros.find(m => m.id === liderId);
       const h = hijosDe();
       const vistos = new Set([liderId]);
-      let activas = 0, calificadas = 0, calificadasP1 = 0, calificadasP2 = 0;
+      let activas = 0, activasP1 = 0, activasP2 = 0, calificadasP1 = 0, calificadasP2 = 0;
       const lines = (h.get(liderId) || []).map(directa => {
         let p1 = 0, p2 = 0, personas = 0;
         const propia = puntos(directa, k);
@@ -116,14 +116,17 @@
           const p = puntos(m, k);
           p1 += p.p1; p2 += p.p2;
           if (p.p1 >= MIN_ACTIVA && p.p2 >= MIN_ACTIVA) activas++;
+          if (p.p1 >= MIN_ACTIVA) activasP1++;
+          if (p.p2 >= MIN_ACTIVA) activasP2++;
           if (p.p1 >= MIN_CALIFICADA) calificadasP1++;
           if (p.p2 >= MIN_CALIFICADA) calificadasP2++;
-          if (p.p1 >= MIN_CALIFICADA && p.p2 >= MIN_CALIFICADA) calificadas++;
           (h.get(m.id) || []).forEach(c => pila.push(c));
         }
         const p1SinLider = p1 - propia.p1, p2SinLider = p2 - propia.p2;
         return { id: directa.id, nombre: directa.fullName, personas, p1, p2, total: p1 + p2, totalSinLider: p1SinLider + p2SinLider, p1SinLider };
       }).sort((a, b) => b.total - a.total);
+      // Calificadas: se piden en CADA periodo (P1 y P2 por su lado); cuenta el menor.
+      const calificadas = Math.min(calificadasP1, calificadasP2);
       const propia = puntos(lider, k);
       const produccionP1 = lines.reduce((s, l) => s + l.p1, 0);
       const produccionP2 = lines.reduce((s, l) => s + l.p2, 0);
@@ -133,12 +136,12 @@
         const consolidaEn = validaP1 >= r.produccion ? 1 : (validaMes >= r.produccion ? 2 : null);
         const soloUnPeriodo = r.key === 'diamante' || r.key === 'corona';
         const valorCompra = soloUnPeriodo ? Math.max(propia.p1, propia.p2) : Math.min(propia.p1, propia.p2);
-        const e = { rango: r, validaMes, consolidaEn, soloUnPeriodo, valorCompra, okProduccion: consolidaEn !== null, okActivas: activas >= r.activas, okCalificadas: calificadas >= r.calificadas, okCompra: valorCompra >= r.compraLider };
+        const e = { rango: r, validaMes, consolidaEn, soloUnPeriodo, valorCompra, okProduccion: consolidaEn !== null, okActivas: activas >= r.activas, okCalificadas: calificadasP1 >= r.calificadas && calificadasP2 >= r.calificadas, okCompra: valorCompra >= r.compraLider };
         e.califica = e.okProduccion && e.okActivas && e.okCalificadas && e.okCompra;
         return e;
       });
       const ganadora = evaluaciones.find(e => e.califica) || null;
-      return { lines, activas, calificadas, calificadasP1, calificadasP2, compraP1: propia.p1, compraP2: propia.p2, produccionP1, produccionP2, produccion: produccionP1 + produccionP2, validaMes, lineaMasFuerte: lines[0] || null, evaluaciones, consolidaEn: ganadora ? ganadora.consolidaEn : null, rango: ganadora ? ganadora.rango : SIN_RANGO };
+      return { lines, activas, activasP1, activasP2, calificadas, calificadasP1, calificadasP2, compraP1: propia.p1, compraP2: propia.p2, produccionP1, produccionP2, produccion: produccionP1 + produccionP2, validaMes, lineaMasFuerte: lines[0] || null, evaluaciones, consolidaEn: ganadora ? ganadora.consolidaEn : null, rango: ganadora ? ganadora.rango : SIN_RANGO };
     });
   }
   const rangoManual = (m, k) => (m && m.manualRank && POR_KEY[m.manualRank[k]] ? m.manualRank[k] : null);
@@ -229,6 +232,8 @@
         personasActivas: r.activas,
         produccionGrupalMes: r.produccion,
         personasCalificadas: r.calificadas,
+        activasP1: r.activasP1, activasP2: r.activasP2,
+        calificadasP1: r.calificadasP1, calificadasP2: r.calificadasP2,
         compraPersonalPeriodo1: r.compraP1,
         compraPersonalPeriodo2: r.compraP2,
         produccionValidaRango: r.validaMes,
