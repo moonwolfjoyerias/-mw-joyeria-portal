@@ -260,8 +260,7 @@ function _asegurarSemillaRangosYComisiones() {
   if (typeof RANGOS_MW === 'undefined' || typeof COMISIONES_PCT === 'undefined') return;
 
   // Activas, calificadas y línea más fuerte (las usa el árbol: js/arbol-datos.js y BRILLO).
-  _sembrarValor('plan', 'activa_min_p1', 500, 'Plan MW', 'Activa — puntos mínimos en el Periodo 1');
-  _sembrarValor('plan', 'activa_min_p2', 500, 'Plan MW', 'Activa — puntos mínimos en el Periodo 2');
+  _sembrarValor('plan', 'activa_min_mes', 500, 'Plan MW', 'Activa — puntos mínimos en el mes (P1 + P2)');
   _sembrarValor('plan', 'calificada_min_p1', 1500, 'Plan MW', 'Calificada — puntos mínimos en el Periodo 1');
   _sembrarValor('plan', 'calificada_min_p2', 1500, 'Plan MW', 'Calificada — puntos mínimos en el Periodo 2');
   _sembrarValor('plan', 'tope_linea_fuerte', 50, 'Plan MW', 'Línea más fuerte — % de su equipo que cuenta');

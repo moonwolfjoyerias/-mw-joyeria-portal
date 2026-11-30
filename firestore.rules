@@ -784,7 +784,8 @@ service cloud.firestore {
     match /brilloTicketsPersona/{id} {
       allow read: if esInterno() || (estaAutenticado() && id.split('__')[0] == miPerfil().personaId);
       allow create, update: if miRol() in ['encargado', 'admin'];
-      allow delete: if false;
+      // Admin: al fusionar dos cuentas los tickets pasan a la cuenta nueva.
+      allow delete: if esAdmin();
     }
     // Saldo a favor (cambio físico) de cada e/l y sus movimientos.
     match /brilloSaldos/{personaId} {
@@ -804,7 +805,9 @@ service cloud.firestore {
         && miPerfil().get('permisosBrillo', {}).get('acciones', {}).get('abonarSaldo', true) != false
         && request.resource.data.tipo == 'abono'
         && request.resource.data.monto is number && request.resource.data.monto > 0;
-      allow update, delete: if false;
+      // Admin: al fusionar dos cuentas el movimiento pasa a la cuenta nueva (solo personaId).
+      allow update: if esAdmin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['personaId']);
+      allow delete: if false;
     }
     // Configuración de BRILLO: tipos de pago (solo Administración) y mínimo
     // de poco stock (también Encargado).

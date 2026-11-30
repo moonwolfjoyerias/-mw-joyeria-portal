@@ -197,7 +197,8 @@ function calcularStatsRangoLider(lider, mesKey, subPeriodoVigente) {
 
     const comprasP1 = obtenerComprasLiquidadasPersonaSubPeriodo(p.id, mesKey, 'p1');
     const comprasP2 = obtenerComprasLiquidadasPersonaSubPeriodo(p.id, mesKey, 'p2');
-    if (comprasP1.total >= UMBRAL_ACTIVA_MENSUAL && comprasP2.total >= UMBRAL_ACTIVA_MENSUAL) personasActivas++;
+    // Activa: ≥500 sumando los dos periodos del mes.
+    if (comprasP1.total + comprasP2.total >= UMBRAL_ACTIVA_MENSUAL) personasActivas++;
     // Calificadas: se piden en CADA periodo por su lado (pueden ser personas distintas).
     if (comprasP1.total >= UMBRAL_EQUIPO_CALIFICADO) calificadasP1++;
     if (comprasP2.total >= UMBRAL_EQUIPO_CALIFICADO) calificadasP2++;
