@@ -842,7 +842,7 @@ async function confirmarPagoPedido(pedido, { referencia, montoRecibido } = {}) {
         tickets: [...previos, {
           folio, fechaDia, fechaLocal: ahora, total: totales.total, estado: 'completada',
           piezas: lineas.map(l => ({ productoId: l.productoId, codigo: l.codigo, nombre: l.nombre, variante: l.variante, cantidad: l.cantidad, importe: l.importe })),
-          cambioFisico: 0, garantias: []
+          cambioFisico: 0, garantias: [], origen: 'en_linea'
         }]
       });
       if (refPagoRef) tx.set(refPagoRef, { metodo: 'transferencia', referencia: refNorm, monto: recibido, folio, fechaDia, fecha: firebase.firestore.FieldValue.serverTimestamp() });

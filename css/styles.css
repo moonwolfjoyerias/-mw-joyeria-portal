@@ -6158,3 +6158,19 @@ button.mis-ticket:hover { border-color: var(--mw-lilac); }
 :root[data-theme="dark"] .catalogo-vistas button { background: transparent; color: #C5ABF6; border-color: rgba(197, 171, 246, 0.35); }
 :root[data-theme="dark"] .catalogo-vistas button[aria-selected="true"] { background: #C5ABF6; color: #1d1230; }
 :root[data-theme="dark"] .chip-faltan { background: rgba(255, 180, 80, 0.15); color: #ffc274; }
+
+/* ---------- Mis compras: resumen, pedidos en curso y anteriores ---------- */
+.mis-compras-resumen { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 8px; }
+.mis-compras-dato { background: var(--surface); border: 1px solid var(--mw-border); border-radius: var(--radius); padding: 16px 18px; display: flex; flex-direction: column; gap: 2px; }
+.mis-compras-dato span { font-size: .85rem; color: var(--mw-text-soft, var(--mw-text)); }
+.mis-compras-dato strong { font-family: var(--font-heading); font-size: 1.6rem; color: var(--mw-accent-text); }
+.mis-compras-dato small { color: var(--mw-text-soft, var(--mw-text)); font-size: .8rem; }
+.mis-compras-nota { margin: 0 0 14px; }
+.mis-compras-pedidos { margin-bottom: 16px; }
+a.mis-ticket { text-decoration: none; }
+.mis-pedido-derecha { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+.mis-tickets-cuenta { margin: 10px 0 8px; font-size: .9rem; }
+.mis-compras-anteriores { margin-top: 16px; }
+.mis-compras-anteriores summary { cursor: pointer; font-weight: 600; color: var(--mw-heading-e); min-height: 44px; display: flex; align-items: center; }
+.mis-compras-anteriores .compras-quincenas { margin-top: 10px; }
+@media (max-width: 600px) { .mis-ticket { flex-direction: column; align-items: flex-start; } .mis-pedido-derecha { justify-content: flex-start; } }
