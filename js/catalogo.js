@@ -67,6 +67,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   const clearBtn = document.getElementById('clearFiltersBtn');
   if (clearBtn) clearBtn.addEventListener('click', limpiarFiltros);
 
+  // Escanear el QR de la etiqueta para buscar la pieza (js/escaner-qr.js).
+  window.MWEscaner?.conectarBuscador('catalogoBuscar');
   document.getElementById('catalogoBuscar')?.addEventListener('input', (e) => {
     filtro.texto = e.target.value;
     aplicarFiltros();
@@ -355,7 +357,7 @@ function productoCoincideBusqueda(p) {
   if (!palabras.length) return true;
   const material = MATERIALES.find(m => m.key === p.material)?.label || p.material || '';
   const donde = _normalizarBusquedaCatalogo([
-    p.nombre, p.descripcion, p.categoria, etiquetaCategoriaProducto(p), p.colorOro, material,
+    p.nombre, p.codigo, p.codigoAronium, p.descripcion, p.categoria, etiquetaCategoriaProducto(p), p.colorOro, material,
     ...(p.variantes || []).map(v => [v.color, v.talla].filter(Boolean).join(' '))
   ].join(' '));
   return palabras.every(palabra => donde.includes(palabra));
