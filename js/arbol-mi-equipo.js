@@ -264,7 +264,7 @@
         ${dato(`Calificadas (≥${A().MIN_CALIFICADA}, en cada periodo)`, `${info.calificadas}<br><small>P1: ${info.calificadasP1} · P2: ${info.calificadasP2}</small>`)}
         ${dato('Compra personal P1 / P2', `${mxn(info.compraP1)} / ${mxn(info.compraP2)}`)}
         ${dato('Puntos válidos para rango', pts(info.validaMes) + ' pts')}
-        ${dato(`Niveles que cobra desde ${etiquetaMes(mesSiguiente(mk))}`, tasasTexto(info.rango.key))}
+        ${dato(`Niveles que cobra desde ${etiquetaMes(mesSiguiente(mk))}`, tasasTexto(info.rango.key, mesSiguiente(mk)))}
         ${dato(`Comisión de ${etiquetaMes(mk)} (neto sin IVA)`, `${mxn(vig.total)} · rango vigente ${vig.info.rango.label}${vig.esManual ? ' (asignado)' : ''}`)}
       </div>
       <p class="hint">El rango recalificado en ${etiquetaMes(mk)} se aplica a las comisiones de ${etiquetaMes(mesSiguiente(mk))}. La línea más fuerte cuenta 100% de la compra de quien la encabeza y 50% de su equipo; las demás líneas cuentan completas.</p>

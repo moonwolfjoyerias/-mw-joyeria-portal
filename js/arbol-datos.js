@@ -47,6 +47,31 @@
   // Claves del árbol ↔ claves de la página (RANGOS_MW).
   const A_PAGINA = { sinRango: 'sin_rango', plata: 'plata', oro: 'oro', diamante: 'diamante', corona: 'corona' };
 
+  // Reglas vigentes del mes k (Configuración de Admin; igual que reglasPlan() de BRILLO).
+  // Sin configuración se usan los valores de arriba.
+  function reglas(k) {
+    const fecha = k ? `${k}-01` : undefined;
+    const n = (tipo, parametro, d) => {
+      const v = typeof obtenerValorVigente === 'function' ? obtenerValorVigente(tipo, parametro, fecha) : undefined;
+      return typeof v === 'number' && Number.isFinite(v) ? v : d;
+    };
+    const tasas = {};
+    [1, 2, 3, 4, 5].forEach(nivel => {
+      tasas[nivel] = {};
+      Object.keys(A_PAGINA).forEach(rk => { tasas[nivel][rk] = n('comision', `nivel${nivel}_${A_PAGINA[rk]}`, TASAS[nivel][rk]); });
+    });
+    return {
+      activaP1: n('plan', 'activa_min_p1', MIN_ACTIVA), activaP2: n('plan', 'activa_min_p2', MIN_ACTIVA),
+      calificadaP1: n('plan', 'calificada_min_p1', MIN_CALIFICADA), calificadaP2: n('plan', 'calificada_min_p2', MIN_CALIFICADA),
+      topeLinea: n('plan', 'tope_linea_fuerte', TOPE_LINEA * 100) / 100,
+      rangos: RANGOS.map(r => Object.assign({}, r, {
+        activas: n('rango', `${r.key}_personas`, r.activas), produccion: n('rango', `${r.key}_produccion`, r.produccion),
+        compraLider: n('rango', `${r.key}_compra`, r.compraLider), calificadas: n('rango', `${r.key}_calificado`, r.calificadas)
+      })),
+      tasas
+    };
+  }
+
   let miembros = [];
   let cargado = false;
   let cache = new Map();
@@ -103,6 +128,7 @@
       const lider = miembros.find(m => m.id === liderId);
       const h = hijosDe();
       const vistos = new Set([liderId]);
+      const R = reglas(k);
       let activas = 0, activasP1 = 0, activasP2 = 0, calificadasP1 = 0, calificadasP2 = 0;
       const lines = (h.get(liderId) || []).map(directa => {
         let p1 = 0, p2 = 0, personas = 0;
@@ -115,11 +141,11 @@
           personas++;
           const p = puntos(m, k);
           p1 += p.p1; p2 += p.p2;
-          if (p.p1 >= MIN_ACTIVA && p.p2 >= MIN_ACTIVA) activas++;
-          if (p.p1 >= MIN_ACTIVA) activasP1++;
-          if (p.p2 >= MIN_ACTIVA) activasP2++;
-          if (p.p1 >= MIN_CALIFICADA) calificadasP1++;
-          if (p.p2 >= MIN_CALIFICADA) calificadasP2++;
+          if (p.p1 >= R.activaP1 && p.p2 >= R.activaP2) activas++;
+          if (p.p1 >= R.activaP1) activasP1++;
+          if (p.p2 >= R.activaP2) activasP2++;
+          if (p.p1 >= R.calificadaP1) calificadasP1++;
+          if (p.p2 >= R.calificadaP2) calificadasP2++;
           (h.get(m.id) || []).forEach(c => pila.push(c));
         }
         const p1SinLider = p1 - propia.p1, p2SinLider = p2 - propia.p2;
@@ -130,9 +156,9 @@
       const propia = puntos(lider, k);
       const produccionP1 = lines.reduce((s, l) => s + l.p1, 0);
       const produccionP2 = lines.reduce((s, l) => s + l.p2, 0);
-      const validaP1 = lines.reduce((s, l, i) => (i !== 0 ? s + l.p1 : s + (l.p1 - l.p1SinLider) + l.p1SinLider * TOPE_LINEA), 0);
-      const validaMes = lines.reduce((s, l, i) => (i !== 0 ? s + l.total : s + (l.total - l.totalSinLider) + l.totalSinLider * TOPE_LINEA), 0);
-      const evaluaciones = RANGOS.map(r => {
+      const validaP1 = lines.reduce((s, l, i) => (i !== 0 ? s + l.p1 : s + (l.p1 - l.p1SinLider) + l.p1SinLider * R.topeLinea), 0);
+      const validaMes = lines.reduce((s, l, i) => (i !== 0 ? s + l.total : s + (l.total - l.totalSinLider) + l.totalSinLider * R.topeLinea), 0);
+      const evaluaciones = R.rangos.map(r => {
         const consolidaEn = validaP1 >= r.produccion ? 1 : (validaMes >= r.produccion ? 2 : null);
         const soloUnPeriodo = r.key === 'diamante' || r.key === 'corona';
         const valorCompra = soloUnPeriodo ? Math.max(propia.p1, propia.p2) : Math.min(propia.p1, propia.p2);
@@ -177,7 +203,8 @@
       const equipo = miembros.filter(m => prof.has(m.id) && m.id !== id).map(m => Object.assign({ id: m.id, nombre: m.fullName, linea: prof.get(m.id) }, puntos(m, k)));
       const min = (info.rango.key === 'diamante' || info.rango.key === 'corona') ? 3000 : MIN_CALIFICADA;
       const gated1 = propia.p1 < min, gated2 = propia.p2 < min;
-      const tasa = linea => (linea <= 5 ? (TASAS[linea][info.rango.key] || 0) : 0);
+      const TK = reglas(k).tasas;
+      const tasa = linea => (linea <= 5 ? (TK[linea][info.rango.key] || 0) : 0);
       // Comisión neta (sin IVA) por persona y periodo.
       const neta = (pts, linea, gated) => (gated ? 0 : (pts * tasa(linea) / 100) / (1 + IVA));
       const detalle = equipo.map(t => Object.assign({}, t, { tasa: tasa(t.linea), comisionP1: neta(t.p1, t.linea, gated1), comisionP2: neta(t.p2, t.linea, gated2) }));
@@ -189,7 +216,7 @@
       return { info, esManual: !!man, periodo1: p1, periodo2: p2, total: p1 + p2, gated1, gated2, minCompra: min, compraP1: propia.p1, compraP2: propia.p2, lineas };
     });
   }
-  const tasasTexto = k => { const t = [1, 2, 3, 4, 5].map(l => TASAS[l][k]).filter(r => r > 0); return t.length ? t.map(r => r + '%').join(' – ') : 'Ninguno'; };
+  const tasasTexto = (k, mk) => { const T = reglas(mk).tasas; const t = [1, 2, 3, 4, 5].map(l => T[l][k]).filter(r => r > 0); return t.length ? t.map(r => r + '%').join(' – ') : 'Ninguno'; };
   // Un boleto al llegar a 3,000 puntos en el mes y uno más por cada 1,000.
   const boletos = total => (total < 3000 ? 0 : Math.floor((total - 3000) / 1000) + 1);
 
@@ -218,6 +245,8 @@
     RANGOS, SIN_RANGO, POR_KEY, ORDEN, TOPE_LINEA, MIN_ACTIVA, MIN_CALIFICADA,
     mesKey, etiquetaMes, mesAnterior, mesSiguiente, normalizar, puntos, conLinea, hijosDe, mesesConPuntos,
     rangoDelMes, rangoHistorico, comisionesDelMes, tasasTexto, boletos,
+    reglas,
+    _limpiarCache() { cache = new Map(); },
     get miembros() { return miembros; },
     get cargado() { return cargado; },
     miembroDePersona,
@@ -296,3 +325,6 @@
   }
   arrancar();
 })();
+
+// Si Admin cambia las reglas, se recalcula lo que ya estaba en memoria.
+window.addEventListener('mw:configuracion-actualizada', () => { if (window.ArbolMW && typeof window.ArbolMW._limpiarCache === 'function') window.ArbolMW._limpiarCache(); });
