@@ -72,12 +72,18 @@ function renderBuscadorMisTickets() {
   const inicioMes = `${hoy.slice(0, 7)}-01`;
   cont.innerHTML = `
     <div class="cfg-card mis-tickets">
-      <h3 class="cfg-card-title">Buscar mis tickets</h3>
-      <p class="cfg-card-sub">Busca por fechas, o por el nombre o código de una pieza. Toca un ticket para verlo con las fotos de tus piezas.</p>
+      <h3 class="cfg-card-title">Buscar mis compras</h3>
+      <p class="cfg-card-sub">Elige las fechas y, si quieres, escribe una pieza, su código o el número de ticket. Toca un ticket para verlo con las fotos de tus piezas.</p>
       <form id="misTicketsForm" class="mis-tickets-filtros">
         <label>Desde<input type="date" id="misTicketsDesde" value="${inicioMes}" max="${hoy}"></label>
         <label>Hasta<input type="date" id="misTicketsHasta" value="${hoy}" max="${hoy}"></label>
-        <label class="mis-tickets-pieza">Pieza (opcional)<input type="search" id="misTicketsTexto" placeholder="Ej. anillo luna o ANIX0001"></label>
+        <label class="mis-tickets-pieza">Pieza, código o ticket (opcional)<input type="search" id="misTicketsTexto" placeholder="Ej. anillo luna o ANIX0001"></label>
+        <label>Tipo<select id="misTicketsTipo">
+          <option value="todas">Todas</option>
+          <option value="tienda">En tienda</option>
+          <option value="en_linea">Pedidos en línea</option>
+          <option value="apartado">Apartados liquidados</option>
+        </select></label>
         <button class="btn btn-primary" type="submit">Buscar</button>
       </form>
       <div id="misTicketsResultados"></div>
@@ -94,6 +100,10 @@ async function buscarMisTickets() {
   const desde = document.getElementById('misTicketsDesde').value;
   const hasta = document.getElementById('misTicketsHasta').value;
   const texto = _normalMisTickets(document.getElementById('misTicketsTexto').value);
+  const tipo = (document.getElementById('misTicketsTipo') || {}).value || 'todas';
+  // Tickets que salieron de un pedido en línea (los nuevos lo traen marcado; los anteriores se reconocen por el pedido).
+  const foliosEnLinea = new Set((typeof obtenerPedidosPagados === 'function' ? obtenerPedidosPagados() : []).map(p => p.venta && p.venta.folio).filter(Boolean));
+  const tipoTicket = t => (t.origen === 'en_linea' || foliosEnLinea.has(t.folio) ? 'en_linea' : 'tienda');
   if (!personaId || !res) return;
   if (!desde || !hasta || desde > hasta) {
     res.innerHTML = '<p class="cfg-card-sub">Revisa las fechas: "Desde" debe ser antes de "Hasta".</p>';
@@ -106,7 +116,8 @@ async function buscarMisTickets() {
   }
   res.innerHTML = '<p class="cfg-card-sub">Buscando…</p>';
 
-  const coincide = (nombre, codigo) => !texto || _normalMisTickets(`${nombre} ${codigo || ''}`).includes(texto);
+  const palabras = texto.split(/\s+/).filter(Boolean);
+  const coincide = (nombre, codigo) => !palabras.length || palabras.every(w => _normalMisTickets(`${nombre} ${codigo || ''}`).includes(w));
 
   // Tickets de la tienda (BRILLO): un documento por mes.
   let tickets = [];
@@ -117,11 +128,12 @@ async function buscarMisTickets() {
     ));
     tickets = docs.flatMap(d => (d && d.exists ? (d.data().tickets || []) : []))
       .filter(t => t.estado !== 'cancelada' && t.fechaDia >= desde && t.fechaDia <= hasta)
+      .filter(t => tipo === 'todas' || tipo === tipoTicket(t))
       .filter(t => !texto || _normalMisTickets(t.folio).includes(texto) || (t.piezas || []).some(p => coincide(p.nombre, p.codigo)));
   }
 
   // Apartados liquidados (ya confirmados por la tienda): sin lecturas extra.
-  const apartados = (typeof registrosComprasBrilloPersona === 'function' ? registrosComprasBrilloPersona(personaId) : [])
+  const apartados = (tipo !== 'todas' && tipo !== 'apartado') ? [] : (typeof registrosComprasBrilloPersona === 'function' ? registrosComprasBrilloPersona(personaId) : [])
     .filter(r => r.tipo === 'apartado' && r.estado === 'confirmada')
     .filter(r => { const dia = _diaLocalMisTickets(r.fechaLiquidacion || r.fechaCuenta); return dia >= desde && dia <= hasta; })
     .filter(r => coincide(r.producto, r.codigo));
@@ -136,17 +148,18 @@ async function buscarMisTickets() {
     return;
   }
 
-  res.innerHTML = `<ul class="mis-tickets-lista">${items.map(it => {
+  const total = items.reduce((s, it) => s + (Number(it.tipo === 'ticket' ? it.t.total : it.r.monto) || 0), 0);
+  res.innerHTML = `<p class="mis-tickets-cuenta">${items.length} compra${items.length === 1 ? '' : 's'} · <strong>${_dineroMisTickets(total)}</strong></p><ul class="mis-tickets-lista">${items.map(it => {
     if (it.tipo === 'ticket') {
       const t = it.t;
       const piezas = (t.piezas || []).map(p => `${escapeHTML(p.nombre)}${p.cantidad > 1 ? ` ×${p.cantidad}` : ''}`).join(', ');
       return `<li><button type="button" class="mis-ticket" data-folio="${escapeHTML(t.folio)}">
-        <span><strong>${_fechaMisTickets(t.fechaLocal)} · Ticket ${escapeHTML(t.folio)}</strong><small>${piezas || 'Sin piezas'}${t.cambioFisico ? ' · con cambio físico' : ''}</small></span>
+        <span><strong>${_fechaMisTickets(t.fechaLocal)} · ${tipoTicket(t) === 'en_linea' ? 'Pedido en línea' : 'En tienda'}</strong><small>Ticket ${escapeHTML(t.folio)} · ${piezas || 'Sin piezas'}${t.cambioFisico ? ' · con cambio físico' : ''}</small></span>
         <strong>${_dineroMisTickets(t.total)}</strong></button></li>`;
     }
     const r = it.r;
     return `<li><div class="mis-ticket">
-      <span><strong>${_fechaMisTickets(it.fecha)} · Pedido liquidado</strong><small>${escapeHTML(r.producto || 'Pieza')}</small></span>
+      <span><strong>${_fechaMisTickets(it.fecha)} · Apartado liquidado</strong><small>${escapeHTML(r.producto || 'Pieza')}</small></span>
       <strong>${_dineroMisTickets(r.monto)}</strong></div></li>`;
   }).join('')}</ul>`;
 

@@ -308,8 +308,11 @@ service cloud.firestore {
     // lo que lleva acumulado cada e/l en su reto y sus premios entregados.
     // Lo lee la persona misma y Administración; solo Administración escribe.
     match /planConstancia/{id} {
-      allow read: if estaAutenticado() && (esAdmin() || miPerfil().personaId == id);
+      allow read: if estaAutenticado() && (esAdmin() || miRol() == 'encargado' || miPerfil().personaId == id);
       allow write: if estaAutenticado() && esAdmin();
+      // Encargado: al cobrar, BRILLO pone la compra del mes (solo `meses`).
+      allow update: if estaAutenticado() && miRol() == 'encargado'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['meses', 'actualizadoEn']);
     }
 
     // personasMeta/estado — igual que catalogoMeta/apartadosMeta: solo
