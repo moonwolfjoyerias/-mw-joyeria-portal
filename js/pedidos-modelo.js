@@ -778,7 +778,7 @@ function puedeConfirmarPagos() {
   return !!(s && s.tipo === 'interna' && ['encargado', 'admin'].includes(s.rol));
 }
 
-async function confirmarPagoPedido(pedido, { referencia } = {}) {
+async function confirmarPagoPedido(pedido, { referencia, montoRecibido } = {}) {
   if (!puedeConfirmarPagos()) return { ok: false, error: 'Solo Encargado y Administración confirman pagos (registran la venta).' };
   if (pedido.estado !== 'por_confirmar') return { ok: false, error: 'Este pago ya se revisó.' };
   const q = _quienPedidos();
@@ -789,6 +789,12 @@ async function confirmarPagoPedido(pedido, { referencia } = {}) {
   const fechaDia = hoyTiendaISO();
   const lineas = lineasVentaPedido(pedido);
   const totales = totalesVentaPedido(lineas);
+  // Lo que de verdad depositó: si pagó de más, lo que sobra va a su saldo a favor.
+  const recibido = montoRecibido == null ? totales.total : r2Pedidos(Number(montoRecibido));
+  if (!Number.isFinite(recibido) || recibido <= 0) return { ok: false, error: 'Escribe el monto que depositó.' };
+  if (recibido < totales.total) return { ok: false, error: `Depositó menos del total (${_montoTexto(totales.total)}). Si falta dinero, rechaza el comprobante con el motivo.` };
+  const excedente = r2Pedidos(recibido - totales.total);
+  const saldoRef = excedente > 0 ? dbFirestore.collection('brilloSaldos').doc(pedido.personaId) : null;
   const pedidoRef = dbFirestore.collection(PEDIDOS_PAGADOS_COLECCION).doc(pedido.id);
   const recibosRef = dbFirestore.collection('brilloContadores').doc('recibos');
   const ordenesRef = dbFirestore.collection('brilloContadores').doc('ordenes');
@@ -801,18 +807,21 @@ async function confirmarPagoPedido(pedido, { referencia } = {}) {
       const ordenes = await tx.get(ordenesRef);
       const indice = await tx.get(indiceRef);
       const usada = refPagoRef ? await tx.get(refPagoRef) : null;
+      const saldoSnap = saldoRef ? await tx.get(saldoRef) : null;
       if (!actual.exists || actual.data().estado !== 'por_confirmar') throw new Error('YA_REVISADO');
       if (usada && usada.exists) throw new Error('REF_USADA:' + (usada.data().folio || '?'));
       const numero = Number(recibos.exists ? recibos.data().siguiente : 1) || 1;
       const orden = Number(ordenes.exists ? ordenes.data().siguiente : 1) || 1;
       const folio = `${fechaDia.slice(2, 4)}-${OPERACION_VENTA_PEDIDOS}-${String(numero).padStart(6, '0')}`;
       const ahora = new Date().toISOString();
+      const saldoFinal = r2Pedidos((Number(saldoSnap && saldoSnap.exists ? saldoSnap.data().saldo : 0) || 0) + excedente);
       const v = {
         id: folio, folio, orden, caja: 'en_linea', turnoId: 'en_linea', fechaDia, fechaLocal: ahora,
         cliente: { tipo: pedido.tipoPersona === 'lider' ? 'lider' : 'emprendedora', personaId: pedido.personaId, nombre: pedido.personaNombre, membresia: pedido.usuario || null },
         lineas, totales,
-        pagos: [{ metodo: 'transferencia', monto: totales.total, ...(refNorm ? { referencia: refNorm } : {}) }],
-        recibido: totales.total, cambio: 0,
+        pagos: [{ metodo: 'transferencia', monto: recibido, ...(refNorm ? { referencia: refNorm } : {}) }],
+        recibido, cambio: 0,
+        ...(excedente > 0 ? { excedenteASaldo: excedente, saldoAFavor: { usado: 0, guardado: excedente, saldoFinal } } : {}),
         cobradoPor: { uid: q.uid, nombre: q.nombre, rol: q.rol },
         equipo: 'Página', estado: 'completada', origen: 'en_linea', pedidoId: pedido.id,
         comentarios: `Pedido en línea ${pedido.id}`
@@ -836,7 +845,11 @@ async function confirmarPagoPedido(pedido, { referencia } = {}) {
           cambioFisico: 0, garantias: []
         }]
       });
-      if (refPagoRef) tx.set(refPagoRef, { metodo: 'transferencia', referencia: refNorm, monto: totales.total, folio, fechaDia, fecha: firebase.firestore.FieldValue.serverTimestamp() });
+      if (refPagoRef) tx.set(refPagoRef, { metodo: 'transferencia', referencia: refNorm, monto: recibido, folio, fechaDia, fecha: firebase.firestore.FieldValue.serverTimestamp() });
+      if (saldoRef) {
+        tx.set(saldoRef, { personaId: pedido.personaId, personaNombre: pedido.personaNombre, saldo: saldoFinal, actualizadoEn: ahora }, { merge: true });
+        tx.set(dbFirestore.collection('brilloSaldoMovimientos').doc(`${folio}__excedente`), { personaId: pedido.personaId, tipo: 'abono', origen: 'excedente', monto: excedente, folio, fecha: ahora, por: q.nombre });
+      }
       tx.update(pedidoRef, {
         estado: 'confirmado',
         venta: { folio, en: ahora, por: q.nombre },
@@ -845,8 +858,8 @@ async function confirmarPagoPedido(pedido, { referencia } = {}) {
       });
       return v;
     });
-    _notificarPersonaPedido(pedido, `¡Tu pago de ${_montoTexto(pedido.total)} quedó confirmado! Ticket ${venta.folio}. ${pedido.categoria === 'foranea' ? 'Te avisamos cuando tu paquete vaya en camino.' : 'Te avisamos cuando esté en tu bolsita, en la caja de pagados.'}`);
-    return { ok: true, venta };
+    _notificarPersonaPedido(pedido, `¡Tu pago de ${_montoTexto(pedido.total)} quedó confirmado! Ticket ${venta.folio}. ${excedente > 0 ? `Depositaste ${_montoTexto(excedente)} de más: quedaron como tu saldo a favor. ` : ''}${pedido.categoria === 'foranea' ? 'Te avisamos cuando tu paquete vaya en camino.' : 'Te avisamos cuando esté en tu bolsita, en la caja de pagados.'}`);
+    return { ok: true, venta, excedente };
   } catch (error) {
     const m = String(error && error.message || '');
     if (m === 'YA_REVISADO') return { ok: false, error: 'Este pago ya se revisó (quizá desde BRILLO). Recarga la lista.' };
