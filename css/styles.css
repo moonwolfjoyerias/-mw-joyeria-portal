@@ -6188,3 +6188,4 @@ body.contacto-pendiente { overflow: hidden; }
 .contacto-nota { font-size: .85rem; opacity: .85; }
 .contacto-error { color: var(--mw-error-texto, #b3261e); font-weight: 600; }
 .contacto-salir { text-align: center; font-size: .9rem; color: var(--mw-text); min-height: 44px; display: flex; align-items: center; justify-content: center; }
+.check-values .check-detalle { display: block; font-size: .78rem; opacity: .8; font-weight: 400; }

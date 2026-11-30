@@ -188,7 +188,8 @@ function calcularStatsRangoLider(lider, mesKey, subPeriodoVigente) {
 
   let produccionGrupalMes = 0;
   let personasActivas = 0;
-  let personasCalificadas = 0;
+  let calificadasP1 = 0;
+  let calificadasP2 = 0;
 
   equipo.forEach(p => {
     const comprasMes = obtenerComprasLiquidadasPersonaMes(p.id, mesKey);
@@ -197,16 +198,21 @@ function calcularStatsRangoLider(lider, mesKey, subPeriodoVigente) {
     const comprasP1 = obtenerComprasLiquidadasPersonaSubPeriodo(p.id, mesKey, 'p1');
     const comprasP2 = obtenerComprasLiquidadasPersonaSubPeriodo(p.id, mesKey, 'p2');
     if (comprasP1.total >= UMBRAL_ACTIVA_MENSUAL && comprasP2.total >= UMBRAL_ACTIVA_MENSUAL) personasActivas++;
-    if (comprasP1.total >= UMBRAL_EQUIPO_CALIFICADO && comprasP2.total >= UMBRAL_EQUIPO_CALIFICADO) personasCalificadas++;
+    // Calificadas: se piden en CADA periodo por su lado (pueden ser personas distintas).
+    if (comprasP1.total >= UMBRAL_EQUIPO_CALIFICADO) calificadasP1++;
+    if (comprasP2.total >= UMBRAL_EQUIPO_CALIFICADO) calificadasP2++;
   });
 
   const p1 = obtenerComprasLiquidadasPersonaSubPeriodo(lider.id, mesKey, 'p1');
   const p2 = obtenerComprasLiquidadasPersonaSubPeriodo(lider.id, mesKey, 'p2');
 
+  const personasCalificadas = Math.min(calificadasP1, calificadasP2);
   return {
     personasActivas,
     produccionGrupalMes,
     personasCalificadas,
+    calificadasP1,
+    calificadasP2,
     compraPersonalPeriodo1: p1.total,
     compraPersonalPeriodo2: p2.total
   };

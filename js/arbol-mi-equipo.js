@@ -247,8 +247,8 @@
     const filas = info.evaluaciones.map(e => `<tr class="${e.rango.key === info.rango.key ? 'arbol-me-gana' : ''}">
       <td><b>${e.rango.label}</b></td>
       <td>${ok(e.okProduccion)} ${pts(e.validaMes)} / ${pts(e.rango.produccion)}</td>
-      <td>${ok(e.okActivas)} ${info.activas} / ${e.rango.activas}</td>
-      <td>${ok(e.okCalificadas)} ${info.calificadas} / ${e.rango.calificadas}</td>
+      <td>${ok(e.okActivas)} ${info.activas} / ${e.rango.activas}<br><small>P1: ${info.activasP1} · P2: ${info.activasP2}</small></td>
+      <td>${ok(e.okCalificadas)} ${info.calificadas} / ${e.rango.calificadas}<br><small>P1: ${info.calificadasP1} · P2: ${info.calificadasP2} (en cada periodo)</small></td>
       <td>${ok(e.okCompra)} ${mxn(e.valorCompra)} / ${mxn(e.rango.compraLider)}<br><small>${e.soloUnPeriodo ? 'el mayor de P1 o P2' : 'el menor de P1 y P2'}</small></td>
       <td>${e.rango.key === info.rango.key ? '<b class="arbol-me-ok">Recalifica</b>' : (e.califica ? 'También cumple' : '<span class="arbol-me-no">No</span>')}</td></tr>`).join('');
     const lineas = info.lines.map((l, i) => {
@@ -260,8 +260,8 @@
         ${dato('Rango histórico', hist.label)}
         ${dato('Rango recalificado este mes', info.rango.label + (info.consolidaEn ? ` (consolida en P${info.consolidaEn})` : ''))}
         ${dato('Producción mensual', pts(info.produccion) + ' pts')}
-        ${dato(`Activas (≥${A().MIN_ACTIVA} en P1 y P2)`, info.activas)}
-        ${dato(`Calificadas (≥${A().MIN_CALIFICADA} en P1 y P2)`, info.calificadas)}
+        ${dato(`Activas del mes (≥${A().MIN_ACTIVA} en P1 y en P2)`, `${info.activas}<br><small>P1: ${info.activasP1} · P2: ${info.activasP2}</small>`)}
+        ${dato(`Calificadas (≥${A().MIN_CALIFICADA}, en cada periodo)`, `${info.calificadas}<br><small>P1: ${info.calificadasP1} · P2: ${info.calificadasP2}</small>`)}
         ${dato('Compra personal P1 / P2', `${mxn(info.compraP1)} / ${mxn(info.compraP2)}`)}
         ${dato('Puntos válidos para rango', pts(info.validaMes) + ' pts')}
         ${dato(`Niveles que cobra desde ${etiquetaMes(mesSiguiente(mk))}`, tasasTexto(info.rango.key))}
