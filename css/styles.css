@@ -6174,3 +6174,17 @@ a.mis-ticket { text-decoration: none; }
 .mis-compras-anteriores summary { cursor: pointer; font-weight: 600; color: var(--mw-heading-e); min-height: 44px; display: flex; align-items: center; }
 .mis-compras-anteriores .compras-quincenas { margin-top: 10px; }
 @media (max-width: 600px) { .mis-ticket { flex-direction: column; align-items: flex-start; } .mis-pedido-derecha { justify-content: flex-start; } }
+
+/* ---------- Datos de contacto obligatorios (e/l, js/datos-contacto.js) ---------- */
+body.contacto-revisando .main-content, body.contacto-pendiente .main-content, body.contacto-pendiente .sidebar { visibility: hidden; }
+body.contacto-pendiente { overflow: hidden; }
+.contacto-obligatorio { position: fixed; inset: 0; z-index: 2000; background: var(--mw-bg, #F8F4EF); display: flex; align-items: center; justify-content: center; padding: max(16px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) max(16px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); overflow-y: auto; }
+.contacto-caja { background: var(--surface); border: 1px solid var(--mw-border); border-radius: var(--radius); box-shadow: var(--shadow-hover); width: min(440px, 100%); padding: 26px 24px; display: flex; flex-direction: column; gap: 12px; }
+.contacto-caja h2 { font-family: var(--font-heading); color: var(--mw-heading-e); margin: 0; font-size: 1.35rem; text-wrap: balance; }
+.contacto-caja p { margin: 0; color: var(--mw-text); line-height: 1.45; }
+.contacto-caja label { display: flex; flex-direction: column; gap: 6px; font-weight: 600; font-size: .92rem; }
+.contacto-caja input { min-height: 44px; font: inherit; padding: 8px 12px; border: 1px solid var(--mw-border); border-radius: 10px; background: var(--surface); color: var(--mw-text); }
+.contacto-caja .btn { min-height: 44px; width: 100%; justify-content: center; }
+.contacto-nota { font-size: .85rem; opacity: .85; }
+.contacto-error { color: var(--mw-error-texto, #b3261e); font-weight: 600; }
+.contacto-salir { text-align: center; font-size: .9rem; color: var(--mw-text); min-height: 44px; display: flex; align-items: center; justify-content: center; }
