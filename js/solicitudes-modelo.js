@@ -484,6 +484,15 @@ async function generarCredenciales(nombreCompleto) {
 // liderId (opcional): la líder que se eligió al aprobar ("¿Debajo de quién
 // queda?"). undefined = como antes (el solicitante, o sin líder si se
 // registró ella misma).
+// Líder por omisión (BRILLO → Emprendedoras y Líderes): brilloConfig/plan.liderPorOmision.
+async function liderPorOmisionSolicitud() {
+  try {
+    if (typeof dbFirestore === 'undefined' || !dbFirestore) return null;
+    const d = await dbFirestore.collection('brilloConfig').doc('plan').get();
+    return d.exists ? (d.data().liderPorOmision || null) : null;
+  } catch (e) { return null; }
+}
+
 async function aprobarSolicitud(solicitudId, { adminId, adminNombre, liderId }) {
 
   const solicitud = await obtenerSolicitudPorId(solicitudId);
@@ -525,7 +534,8 @@ async function aprobarSolicitud(solicitudId, { adminId, adminNombre, liderId }) 
     password: credenciales.passwordTemporal,
     numeroCuenta: credenciales.numeroCuenta,
     fechaAlta: new Date().toISOString(),
-    liderId: liderId !== undefined ? liderId : solicitud.solicitanteId,   // el solicitante queda como su líder directa
+    // el solicitante queda como su líder directa; sin nadie, la líder por omisión que eligió Admin en BRILLO
+    liderId: (liderId !== undefined ? liderId : solicitud.solicitanteId) || await liderPorOmisionSolicitud(),
     invitadaPor: solicitud.solicitanteId || liderId || null
   });
 
