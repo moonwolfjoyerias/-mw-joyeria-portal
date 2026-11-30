@@ -787,10 +787,20 @@ service cloud.firestore {
     match /brilloSaldos/{personaId} {
       allow read: if esInterno() || (estaAutenticado() && personaId == miPerfil().personaId);
       allow write: if miRol() in ['encargado', 'admin'];
+      // Staff solo puede AGREGAR saldo a favor (nunca bajarlo), si Admin no le quitó el permiso.
+      allow create, update: if miRol() == 'staff'
+        && miPerfil().get('permisosBrillo', {}).get('acciones', {}).get('abonarSaldo', true) != false
+        && request.resource.data.personaId == personaId
+        && request.resource.data.saldo is number
+        && request.resource.data.saldo > (resource == null ? 0 : resource.data.get('saldo', 0));
     }
     match /brilloSaldoMovimientos/{id} {
       allow read: if esInterno() || (estaAutenticado() && resource.data.personaId == miPerfil().personaId);
       allow create: if miRol() in ['encargado', 'admin'];
+      allow create: if miRol() == 'staff'
+        && miPerfil().get('permisosBrillo', {}).get('acciones', {}).get('abonarSaldo', true) != false
+        && request.resource.data.tipo == 'abono'
+        && request.resource.data.monto is number && request.resource.data.monto > 0;
       allow update, delete: if false;
     }
     // Configuración de BRILLO: tipos de pago (solo Administración) y mínimo

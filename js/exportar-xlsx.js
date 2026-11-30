@@ -134,7 +134,7 @@
     const piezas = p => (typeof stockTotalProducto === 'function'
       ? stockTotalProducto(p)
       : (p.variantes || []).reduce((s, v) => s + (Number(v.stock) || 0), 0));
-    const emprendedora = p => Math.round((Number(p.precioEtiqueta) || 0) * (1 - (Number(p.descuento) || 0) / 100));
+    const emprendedora = p => Math.round((Number(p.precioEtiqueta) || 0) * (1 - (Number(p.descuento) || 0) / 100) * 100) / 100;
     return {
       nombre: 'Catálogo',
       columnas: [

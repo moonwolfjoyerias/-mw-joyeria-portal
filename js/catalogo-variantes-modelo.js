@@ -465,7 +465,7 @@ function buscarVariante(producto, varianteId) {
 function precioConDescuento(producto) {
   const precio = Number(producto.precioEtiqueta) || 0;
   const descuento = Number(producto.descuento) || 0;
-  return Math.round(precio * (1 - descuento / 100));
+  return Math.round(precio * (1 - descuento / 100) * 100) / 100; // con centavos, igual que BRILLO
 }
 
 // ============================================================

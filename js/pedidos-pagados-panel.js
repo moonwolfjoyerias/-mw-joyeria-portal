@@ -251,6 +251,10 @@
       <label class="comprobante-ref">Referencia de la transferencia (obligatoria)
         <input type="text" id="confRef" maxlength="60" value="${esc(p.comprobante?.referencia || '')}" placeholder="Obligatoria: referencia o clave de rastreo" required>
       </label>
+      <label class="comprobante-ref">Monto que depositó
+        <input type="text" inputmode="decimal" id="confMonto" value="${Number(p.total) || 0}">
+      </label>
+      <p class="modal-sub" id="confDeMas" hidden></p>
       <p class="modal-sub">Revisa que el dinero ya esté en la cuenta. Al confirmar se registra la venta en la <strong>Caja en línea</strong> y cuenta como su compra.</p>
       <p class="error-comprobante" id="confError" hidden></p>
       <div class="carrito-paso-botones">
@@ -261,12 +265,27 @@
       const c = box.querySelector('.comprobante-grande');
       if (c) c.innerHTML = url ? `<img src="${url}" alt="Comprobante de pago">` : 'No se encontró la foto del comprobante.';
     });
+    const leerMontoConf = () => {
+      const t = String(box.querySelector('#confMonto').value || '').replace(/[$\s,]/g, '');
+      const n = Number(t);
+      return t && Number.isFinite(n) ? Math.round(n * 100) / 100 : null;
+    };
+    const avisoDeMas = () => {
+      const n = leerMontoConf();
+      const d = n == null ? 0 : Math.round((n - (Number(p.total) || 0)) * 100) / 100;
+      const el = box.querySelector('#confDeMas');
+      el.hidden = d === 0 || n == null;
+      el.innerHTML = d > 0 ? `Depositó <strong>${pesos(d)}</strong> de más: se guardan como su <strong>saldo a favor</strong>.` : d < 0 ? `Depositó menos del total (faltan ${pesos(-d)}). Si falta dinero, rechaza el comprobante.` : '';
+    };
+    box.querySelector('#confMonto').addEventListener('input', avisoDeMas);
     box.querySelector('#confBtn').addEventListener('click', async (e) => {
+      const montoRecibido = leerMontoConf();
+      if (montoRecibido == null) { const err = box.querySelector('#confError'); err.textContent = 'Escribe el monto que depositó, como 1250 o 1250.50.'; err.hidden = false; return; }
       e.target.disabled = true; e.target.textContent = 'Registrando…';
-      const r = await confirmarPagoPedido(p, { referencia: box.querySelector('#confRef').value });
+      const r = await confirmarPagoPedido(p, { referencia: box.querySelector('#confRef').value, montoRecibido });
       if (!r.ok) { const err = box.querySelector('#confError'); err.textContent = r.error; err.hidden = false; e.target.disabled = false; e.target.textContent = 'Confirmar pago'; return; }
       cerrar();
-      toast(`Pago confirmado · venta ${r.venta.folio} en Caja en línea. Se le avisó a ${p.personaNombre}.`);
+      toast(`Pago confirmado · venta ${r.venta.folio} en Caja en línea.${r.excedente > 0 ? ` ${pesos(r.excedente)} de más quedaron como su saldo a favor.` : ''} Se le avisó a ${p.personaNombre}.`);
     });
   }
 
