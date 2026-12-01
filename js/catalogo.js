@@ -849,7 +849,7 @@ function mostrarPasoPedirDeposito(ventana) {
 
     <p class="whatsapp-note">
       Manda tu comprobante a este WhatsApp:<br>
-      <a href="https://wa.me/524448100805?text=${mensajeWa}" target="_blank" rel="noopener">444 810 0805</a>
+      <a href="https://wa.me/526685151408?text=${mensajeWa}" target="_blank" rel="noopener">668 515 1408</a>
     </p>
 
     <button class="btn btn-primary" style="width:100%;" id="yaPagueDepositoBtn">Ya pagué mi depósito</button>

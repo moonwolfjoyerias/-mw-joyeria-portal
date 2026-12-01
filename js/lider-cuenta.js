@@ -126,7 +126,7 @@ function renderPerfilLider() {
 // ---------- Datos bancarios (para el pago de comisiones) ----------
 // La carátula de la CLABE ya no se sube a la página (decisión del
 // equipo): se manda por WhatsApp al mismo número de los comprobantes.
-const WHATSAPP_CARATULA_CLABE = '524448100805';
+const WHATSAPP_CARATULA_CLABE = '526685151408';
 
 function enlaceWhatsappCaratulaClabe(persona) {
   const nombre = persona ? [persona.nombre, persona.apellidos].filter(Boolean).join(' ') : '';
@@ -156,7 +156,7 @@ async function abrirModalDatosBancarios() {
     <input type="text" id="inputBancoClabe" inputmode="numeric" maxlength="18" value="${(actuales.clabe || '').replace(/"/g, '&quot;')}">
     <label style="margin-top:10px;">Carátula de la CLABE</label>
     <a class="btn btn-outline" style="width:100%;" href="${enlaceWhatsappCaratulaClabe(persona)}" target="_blank" rel="noopener">Enviar carátula por WhatsApp</a>
-    <small class="field-help">Mándala en foto o PDF al 444 810 0805.</small>
+    <small class="field-help">Mándala en foto o PDF al 668 515 1408.</small>
     <div id="datosBancariosError" class="auth-error" style="display:none;"></div>
     <button class="btn btn-primary" style="width:100%;margin-top:14px;" id="guardarDatosBancariosBtn">Guardar</button>
   `;
