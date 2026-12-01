@@ -44,7 +44,9 @@ function crearVarianteProducto(datos = {}) {
     color: datos.color || '', // color de la piedra/zirconia (texto libre) — el color de oro ya no vive aquí, ver producto.colorOro
     talla: datos.talla || '',
     stock: Math.max(0, Math.floor(Number(datos.stock) || 0)),
-    fotoId: datos.fotoId || null // referencia a una foto de producto.galeria; null = usa la foto principal del producto
+    fotoId: datos.fotoId || null, // referencia a una foto de producto.galeria; null = usa la foto principal del producto
+    // Código propio de la variante (opcional): en la caja se agrega esa variante directo.
+    ...(String(datos.codigo || '').trim() ? { codigo: String(datos.codigo).trim() } : {})
   };
 }
 
@@ -511,10 +513,35 @@ function obtenerCatalogoStaffStorage() {
 // El código del producto es obligatorio y único en todo el catálogo
 // (sin distinguir mayúsculas ni espacios). idExcluir es el producto que
 // se está editando, para que no choque consigo mismo.
+// Un artículo puede tener varios códigos: el principal, códigos adicionales
+// (codigosExtra) y uno propio por variante. Ninguno se repite en el catálogo.
+const _normalCodigo = c => String(c || '').trim().toLowerCase().replace(/\s+/g, '');
+function codigosProducto(p) {
+  return [p.codigo, ...(Array.isArray(p.codigosExtra) ? p.codigosExtra : []), ...(Array.isArray(p.variantes) ? p.variantes.map(v => v.codigo) : [])]
+    .map(c => String(c || '').trim()).filter(Boolean);
+}
+function separarCodigosProducto(texto) {
+  return [...new Set(String(texto || '').split(/[\s,;]+/).map(c => c.trim()).filter(Boolean))];
+}
+
 function productoConCodigo(catalogo, codigo, idExcluir) {
-  const normalizado = String(codigo || '').trim().toLowerCase();
+  const normalizado = _normalCodigo(codigo);
   if (!normalizado) return null;
-  return catalogo.find(p => p.id !== idExcluir && String(p.codigo || '').trim().toLowerCase() === normalizado) || null;
+  return catalogo.find(p => p.id !== idExcluir && codigosProducto(p).some(c => _normalCodigo(c) === normalizado)) || null;
+}
+
+// Revisa los códigos adicionales y de variantes de un artículo: null si todo
+// está bien, o el mensaje de error (repetido en el artículo o en otro).
+function problemaCodigosProducto(catalogo, idEditando, codigo, extras, variantes) {
+  const deVariantes = (variantes || []).map(v => String(v.codigo || '').trim()).filter(Boolean);
+  const todos = [String(codigo || '').trim(), ...extras, ...deVariantes].filter(Boolean);
+  const rep = todos.find((c, i) => todos.findIndex(x => _normalCodigo(x) === _normalCodigo(c)) !== i);
+  if (rep) return `El código "${rep}" está repetido en este artículo.`;
+  for (const c of [...extras, ...deVariantes]) {
+    const otro = productoConCodigo(catalogo, c, idEditando);
+    if (otro) return `El código "${c}" ya lo tiene "${otro.nombre}". Usa un código distinto.`;
+  }
+  return null;
 }
 
 function guardarCatalogoStaffStorage(catalogo) {
