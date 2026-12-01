@@ -141,6 +141,11 @@ service cloud.firestore {
       allow read: if true;
       allow write: if puedeModuloInterno('catalogo');
     }
+    // Foto propia de cada variante (sin límite de variantes): {productoId}__{varianteId}.
+    match /productosFotosVariantes/{id} {
+      allow read: if true;
+      allow write: if puedeModuloInterno('catalogo');
+    }
 
     // catalogoResumen/{parte} — todos los productos (sin fotos) en pocos
     // documentos, para abrir el catálogo con ~12 lecturas en vez de una
