@@ -172,9 +172,29 @@ function fotoPrincipalProducto(producto, completa = false) {
 // Foto asignada a esta variante (por fotoId) si existe en la galería del
 // producto; si la variante no tiene foto propia, usa la foto principal.
 // Siempre en tamaño completo (la usa el detalle del producto).
+// Foto propia de la variante (sin límite de variantes; se sube en BRILLO):
+// vive aparte, en productosFotosVariantes/{productoId}__{varianteId}.
+const _fotosPropiasVariante = new Map();
+async function cargarFotoPropiaVariante(productoId, varianteId) {
+  const clave = `${productoId}__${varianteId}`;
+  if (_fotosPropiasVariante.has(clave)) return _fotosPropiasVariante.get(clave);
+  return _descargarUnaVez('propia:' + clave, async () => {
+    const d = await dbFirestore.collection('productosFotosVariantes').doc(clave).get();
+    const src = d.exists ? String(d.data().src || '') : '';
+    _fotosPropiasVariante.set(clave, src);
+    return src;
+  });
+}
+
 function fotoVarianteProducto(producto, variante) {
   const fotoId = variante && variante.fotoId;
   if (!fotoId) return fotoPrincipalProducto(producto, true);
+  if (fotoId === 'propia') {
+    const clave = `${producto.id}__${variante.id}`;
+    if (_fotosPropiasVariante.get(clave)) return _fotosPropiasVariante.get(clave);
+    if (!_hayFotosEnServidor()) return fotoPrincipalProducto(producto, true);
+    return _fotoPendiente(String(producto.id), 'propia:' + variante.id, true);
+  }
   const embebidas = fotosEmbebidasProducto(producto);
   const galeria = embebidas.length ? embebidas : (_galeriasProducto.get(String(producto.id)) || null);
   if (galeria) return (galeria.find(f => f.id === fotoId) || galeria[0] || {}).src || '';
@@ -335,6 +355,12 @@ async function resolverFotoPendienteProducto(src, completa = false) {
   if (!esFotoPendienteProducto(src)) return src;
   const pendiente = _leerFotoPendiente(src);
   const { productoId, fotoId } = pendiente;
+  if (fotoId && fotoId.startsWith('propia:')) {
+    const propia = await cargarFotoPropiaVariante(productoId, fotoId.slice(7)).catch(() => '');
+    if (propia) return propia;
+    const galeriaP = await cargarGaleriaProducto(productoId);
+    return (galeriaP[0] || {}).src || '';
+  }
   if (!completa && !pendiente.completa && !fotoId) return cargarMiniaturaProducto(productoId);
   const galeria = await cargarGaleriaProducto(productoId);
   return ((fotoId && galeria.find(f => f.id === fotoId)) || galeria[0] || {}).src || '';
