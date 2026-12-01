@@ -188,6 +188,7 @@ function renderCatalogo() {
       !p.nombre.toLowerCase().includes(search) &&
       !String(p.nombreNoem || '').toLowerCase().includes(search) &&
       !p.descripcion.toLowerCase().includes(search) &&
+      !codigosProducto(p).join(' ').toLowerCase().includes(search) &&
       !(p.id || '').toLowerCase().includes(search) &&
       !(p.codigo || '').toLowerCase().includes(search) &&
       !(p.categoria || '').toLowerCase().includes(search)
@@ -586,6 +587,12 @@ ${htmlCampoSubcategoriaDije(producto)}
 
       </div>
 
+      <div class="form-field">
+        <label>Códigos adicionales</label>
+        <input id="productoCodigosExtra" type="text" placeholder="Ej. AX-1234, ANIX0001" value="${escapeAttribute((producto?.codigosExtra || []).join(', '))}">
+        <small class="field-help">Otras etiquetas del mismo artículo, separadas por coma. Cualquiera lo encuentra en la caja.</small>
+      </div>
+
       <div class="form-field full">
         <label class="check-catalogo"><input type="checkbox" id="productoMostrarEnCatalogo" ${producto?.mostrarEnCatalogo === false ? '' : 'checked'}> Mostrar en el catálogo de Emprendedoras/Líderes (pieza premium)</label>
         <small class="field-help">Si la quitas, la pieza sigue a la venta en la joyería (Productos de BRILLO), pero no aparece en el catálogo.</small>
@@ -788,6 +795,10 @@ function renderVariantesTemporal() {
           <label>Talla</label>
           <input class="variante-talla" type="text" placeholder="Opcional" data-campo="talla" data-id="${v.id}" value="${escapeAttribute(v.talla)}">
         </div>
+        <div class="variante-field">
+          <label>Código propio</label>
+          <input class="variante-codigo" type="text" placeholder="Opcional" data-campo="codigo" data-id="${v.id}" value="${escapeAttribute(v.codigo || '')}">
+        </div>
         <div class="variante-field variante-field-stock">
           <label>Existencia</label>
           <input class="variante-stock" type="number" min="0" step="1" placeholder="0" data-campo="stock" data-id="${v.id}" value="${v.stock}">
@@ -953,6 +964,7 @@ function obtenerDatosProducto(idEditando) {
 
   const codigo =
     document.getElementById('productoCodigo')?.value.trim();
+  const codigosExtra = separarCodigosProducto(document.getElementById('productoCodigosExtra')?.value);
 
 
   // Ya no hay calidad estándar (decisión del equipo): todo es Premium.
@@ -1001,6 +1013,8 @@ function obtenerDatosProducto(idEditando) {
   }
 
 
+  const problemaCodigos = problemaCodigosProducto(catalogoStaff, idEditando, codigo, codigosExtra, variantesTemporal);
+  if (problemaCodigos) { mostrarToast(problemaCodigos); return null; }
   const productoMismoCodigo = productoConCodigo(catalogoStaff, codigo, idEditando);
 
   if (productoMismoCodigo) {
@@ -1059,6 +1073,7 @@ function obtenerDatosProducto(idEditando) {
     nombre,
     nombreNoem,
     nombrePublicoPendiente: false,
+    codigosExtra,
     descripcion,
     material,
     categoria,

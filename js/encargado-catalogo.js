@@ -107,6 +107,7 @@ function renderCatalogo() {
       !p.nombre.toLowerCase().includes(search) &&
       !String(p.nombreNoem || '').toLowerCase().includes(search) &&
       !p.descripcion.toLowerCase().includes(search) &&
+      !codigosProducto(p).join(' ').toLowerCase().includes(search) &&
       !(p.id || '').toLowerCase().includes(search) &&
       !(p.codigo || '').toLowerCase().includes(search) &&
       !(p.categoria || '').toLowerCase().includes(search)
@@ -344,6 +345,12 @@ ${htmlCampoSubcategoriaDije(producto)}
         <small class="field-help">Solo lo ven Staff, Encargado y Admin (columna "ID del producto") — nunca Emprendedora/Líder.</small>
       </div>
 
+      <div class="form-field">
+        <label>Códigos adicionales</label>
+        <input id="productoCodigosExtra" type="text" placeholder="Ej. AX-1234, ANIX0001" value="${escapeAttribute((producto?.codigosExtra || []).join(', '))}">
+        <small class="field-help">Otras etiquetas del mismo artículo, separadas por coma. Cualquiera lo encuentra en la caja.</small>
+      </div>
+
       <div class="form-field full">
         <label class="check-catalogo"><input type="checkbox" id="productoMostrarEnCatalogo" ${producto?.mostrarEnCatalogo === false ? '' : 'checked'}> Mostrar en el catálogo de Emprendedoras/Líderes (pieza premium)</label>
         <small class="field-help">Si la quitas, la pieza sigue a la venta en la joyería (Productos de BRILLO), pero no aparece en el catálogo.</small>
@@ -460,6 +467,10 @@ function renderVariantesTemporalEncargado() {
         <div class="variante-field">
           <label>Talla</label>
           <input class="variante-talla" type="text" placeholder="Opcional" data-campo="talla" data-id="${v.id}" value="${escapeAttribute(v.talla)}">
+        </div>
+        <div class="variante-field">
+          <label>Código propio</label>
+          <input class="variante-codigo" type="text" placeholder="Opcional" data-campo="codigo" data-id="${v.id}" value="${escapeAttribute(v.codigo || '')}">
         </div>
         <div class="variante-field variante-field-stock">
           <label>Existencia</label>
@@ -610,6 +621,7 @@ function obtenerDatosProducto(idEditando) {
   const categoria = document.getElementById('productoCategoria')?.value;
   const colorOro = document.getElementById('productoColorOro')?.value || '';
   const codigo = document.getElementById('productoCodigo')?.value.trim();
+  const codigosExtra = separarCodigosProducto(document.getElementById('productoCodigosExtra')?.value);
   // Ya no hay calidad estándar (decisión del equipo): todo es Premium.
   // Se sigue guardando el campo para que BRILLO y los productos viejos
   // lo encuentren igual.
@@ -630,6 +642,8 @@ function obtenerDatosProducto(idEditando) {
     document.getElementById('productoCodigo')?.focus();
     return null;
   }
+  const problemaCodigos = problemaCodigosProducto(catalogoEncargado, idEditando, codigo, codigosExtra, variantesTemporalEncargado);
+  if (problemaCodigos) { mostrarToast(problemaCodigos); return null; }
   if (!variantesTemporalEncargado.length || variantesTemporalEncargado.some(v => Number.isNaN(Number(v.stock)) || Number(v.stock) < 0)) {
     mostrarToast('La existencia de alguna variante no es válida.');
     return null;
@@ -646,7 +660,7 @@ function obtenerDatosProducto(idEditando) {
   const variantes = variantesTemporalEncargado.map(v => crearVarianteProducto(v));
 
   return {
-    nombre, nombreNoem, nombrePublicoPendiente: false, descripcion, material, categoria, calidad, codigo,
+    nombre, nombreNoem, nombrePublicoPendiente: false, codigosExtra, descripcion, material, categoria, calidad, codigo,
     colorOro: colorOroParaGuardar(material, colorOro),
     subcategoria: leerCampoSubcategoriaDije(categoria),
     variantes, precioEtiqueta, descuento,

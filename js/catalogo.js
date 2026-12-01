@@ -357,7 +357,7 @@ function productoCoincideBusqueda(p) {
   if (!palabras.length) return true;
   const material = MATERIALES.find(m => m.key === p.material)?.label || p.material || '';
   const donde = _normalizarBusquedaCatalogo([
-    p.nombre, p.codigo, p.codigoAronium, p.descripcion, p.categoria, etiquetaCategoriaProducto(p), p.colorOro, material,
+    p.nombre, p.codigo, p.codigoAronium, ...(typeof codigosProducto === 'function' ? codigosProducto(p) : []), p.descripcion, p.categoria, etiquetaCategoriaProducto(p), p.colorOro, material,
     ...(p.variantes || []).map(v => [v.color, v.talla].filter(Boolean).join(' '))
   ].join(' '));
   return palabras.every(palabra => donde.includes(palabra));
