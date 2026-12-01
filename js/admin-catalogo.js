@@ -105,6 +105,7 @@ function renderCatalogo() {
     if (
       search &&
       !p.nombre.toLowerCase().includes(search) &&
+      !String(p.nombreNoem || '').toLowerCase().includes(search) &&
       !p.descripcion.toLowerCase().includes(search) &&
       !(p.id || '').toLowerCase().includes(search) &&
       !(p.codigo || '').toLowerCase().includes(search) &&
@@ -300,8 +301,13 @@ function abrirModalProducto(producto = null) {
 
     <div class="form-grid">
       <div class="form-field full">
-        <label>Nombre del artículo *</label>
-        <input id="productoNombre" type="text" placeholder="Ej. Anillo Corazón" value="${escapeAttribute(producto?.nombre || '')}">
+        <label>Nombre público * <small>(el que ven las clientas)</small></label>
+        <input id="productoNombre" type="text" placeholder="Ej. Anillo de corazón" value="${escapeAttribute(producto?.nombre || '')}">
+      </div>
+
+      <div class="form-field full">
+        <label>Nombre NOEM * <small>(interno, no lo ven las clientas)</small></label>
+        <input id="productoNombreNoem" type="text" placeholder="Ej. AA AM 27 MZ" value="${escapeAttribute(producto?.nombreNoem || (producto?.grupoAronium !== undefined ? producto?.nombre || '' : ''))}">
       </div>
 
       <div class="form-field full">
@@ -597,6 +603,8 @@ async function manejarGaleria(e) {
 function obtenerDatosProducto(idEditando) {
 
   const nombre = document.getElementById('productoNombre')?.value.trim();
+  // Nombre NOEM: interno (no lo ven las clientas). Obligatorio, igual que en BRILLO.
+  const nombreNoem = document.getElementById('productoNombreNoem')?.value.trim();
   const descripcion = document.getElementById('productoDescripcion')?.value.trim();
   const material = document.getElementById('productoMaterial')?.value;
   const categoria = document.getElementById('productoCategoria')?.value;
@@ -612,7 +620,8 @@ function obtenerDatosProducto(idEditando) {
     ? Number(document.getElementById('productoDescuentoOtro')?.value)
     : Number(descuentoSelect);
 
-  if (!nombre) { mostrarToast('Escribe el nombre del producto.'); return null; }
+  if (!nombre) { mostrarToast('Escribe el nombre público del producto.'); return null; }
+  if (!nombreNoem) { mostrarToast('Escribe el nombre NOEM (el nombre interno, por ejemplo "AA AM 27 MZ").'); return null; }
   if (!descripcion) { mostrarToast('Agrega una descripción.'); return null; }
   if (!codigo) { mostrarToast('Escribe el código del producto.'); return null; }
   const productoMismoCodigo = productoConCodigo(catalogoAdmin, codigo, idEditando);
@@ -637,7 +646,7 @@ function obtenerDatosProducto(idEditando) {
   const variantes = variantesTemporalAdmin.map(v => crearVarianteProducto(v));
 
   return {
-    nombre, descripcion, material, categoria, calidad, codigo,
+    nombre, nombreNoem, nombrePublicoPendiente: false, descripcion, material, categoria, calidad, codigo,
     colorOro: colorOroParaGuardar(material, colorOro),
     subcategoria: leerCampoSubcategoriaDije(categoria),
     variantes, precioEtiqueta, descuento,

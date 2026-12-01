@@ -186,6 +186,7 @@ function renderCatalogo() {
     if (
       search &&
       !p.nombre.toLowerCase().includes(search) &&
+      !String(p.nombreNoem || '').toLowerCase().includes(search) &&
       !p.descripcion.toLowerCase().includes(search) &&
       !(p.id || '').toLowerCase().includes(search) &&
       !(p.codigo || '').toLowerCase().includes(search) &&
@@ -492,15 +493,20 @@ function abrirModalProducto(producto = null) {
 
       <div class="form-field full">
 
-        <label>Nombre del artículo *</label>
+        <label>Nombre público * <small>(el que ven las clientas)</small></label>
 
         <input
           id="productoNombre"
           type="text"
-          placeholder="Ej. Anillo Corazón"
+          placeholder="Ej. Anillo de corazón"
           value="${escapeAttribute(producto?.nombre || '')}"
         >
 
+      </div>
+
+      <div class="form-field full">
+        <label>Nombre NOEM * <small>(interno, no lo ven las clientas)</small></label>
+        <input id="productoNombreNoem" type="text" placeholder="Ej. AA AM 27 MZ" value="${escapeAttribute(producto?.nombreNoem || (producto?.grupoAronium !== undefined ? producto?.nombre || '' : ''))}">
       </div>
 
 
@@ -925,6 +931,8 @@ function obtenerDatosProducto(idEditando) {
 
   const nombre =
     document.getElementById('productoNombre')?.value.trim();
+  // Nombre NOEM: interno (no lo ven las clientas). Obligatorio, igual que en BRILLO.
+  const nombreNoem = document.getElementById('productoNombreNoem')?.value.trim();
 
 
   const descripcion =
@@ -967,11 +975,12 @@ function obtenerDatosProducto(idEditando) {
 
   if (!nombre) {
 
-    mostrarToast('Escribe el nombre del producto.');
+    mostrarToast('Escribe el nombre público del producto.');
 
     return null;
 
   }
+  if (!nombreNoem) { mostrarToast('Escribe el nombre NOEM (el nombre interno, por ejemplo "AA AM 27 MZ").'); return null; }
 
 
   if (!descripcion) {
@@ -1048,6 +1057,8 @@ function obtenerDatosProducto(idEditando) {
   return {
 
     nombre,
+    nombreNoem,
+    nombrePublicoPendiente: false,
     descripcion,
     material,
     categoria,

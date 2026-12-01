@@ -220,7 +220,7 @@
       <h3>Deposita ${pesos(monto)} para asegurar tus piezas</h3>
       <p class="modal-sub">Tus piezas ya quedaron apartadas${credito > 0 ? ` (ya se aplicaron ${pesos(credito)} de tu crédito anterior)` : ''}. Mientras no se confirme tu depósito no están garantizadas.${esc(extra || '')}</p>
       ${datosBancariosHTML('Tu nombre completo')}
-      <p class="whatsapp-note">Manda tu comprobante a este WhatsApp:<br><a href="https://wa.me/524448100805?text=${mensajeWa}" target="_blank" rel="noopener">444 810 0805</a></p>
+      <p class="whatsapp-note">Manda tu comprobante a este WhatsApp:<br><a href="https://wa.me/526685151408?text=${mensajeWa}" target="_blank" rel="noopener">668 515 1408</a></p>
       <button class="btn btn-primary" style="width:100%;" id="yaDepositeBtn">Ya pagué mi depósito</button>`);
     elegirTab('apartado');
     box.querySelector('#yaDepositeBtn').addEventListener('click', () => {
