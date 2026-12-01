@@ -775,11 +775,11 @@ function esAdminPedidos() {
 
 function puedeConfirmarPagos() {
   const s = _sesionPedidos();
-  return !!(s && s.tipo === 'interna' && ['encargado', 'admin'].includes(s.rol));
+  return !!(s && s.tipo === 'interna' && ['staff', 'encargado', 'admin'].includes(s.rol));
 }
 
 async function confirmarPagoPedido(pedido, { referencia, montoRecibido } = {}) {
-  if (!puedeConfirmarPagos()) return { ok: false, error: 'Solo Encargado y Administración confirman pagos (registran la venta).' };
+  if (!puedeConfirmarPagos()) return { ok: false, error: 'Solo el equipo de la tienda confirma pagos (registran la venta).' };
   if (pedido.estado !== 'por_confirmar') return { ok: false, error: 'Este pago ya se revisó.' };
   const q = _quienPedidos();
   const ref = String(referencia ?? pedido.comprobante?.referencia ?? '').trim();

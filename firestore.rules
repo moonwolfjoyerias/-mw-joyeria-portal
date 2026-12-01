@@ -774,7 +774,9 @@ service cloud.firestore {
     // cambioFisico). Una venta nunca se borra.
     match /brilloVentas/{id} {
       allow read: if esInterno() || (estaAutenticado() && resource.data.cliente.personaId == miPerfil().personaId);
-      allow create: if miRol() in ['encargado', 'admin'];
+      allow create: if miRol() in ['encargado', 'admin']
+        // Staff confirma pagos de pedidos en línea (venta de la Caja en línea).
+        || (miRol() == 'staff' && request.resource.data.origen == 'en_linea');
       allow update: if esAdmin()
         || (miRol() == 'encargado' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cambioFisico']));
       allow delete: if false;
@@ -783,7 +785,8 @@ service cloud.firestore {
     // e/l lee solo los suyos (también los meses sin compras: el id lo dice).
     match /brilloTicketsPersona/{id} {
       allow read: if esInterno() || (estaAutenticado() && id.split('__')[0] == miPerfil().personaId);
-      allow create, update: if miRol() in ['encargado', 'admin'];
+      // Staff: al confirmar el pago de un pedido en línea se agrega el ticket a su historial.
+      allow create, update: if miRol() in ['staff', 'encargado', 'admin'];
       // Admin: al fusionar dos cuentas los tickets pasan a la cuenta nueva.
       allow delete: if esAdmin();
     }

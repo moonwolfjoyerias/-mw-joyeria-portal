@@ -99,15 +99,12 @@
       if (faltan > 1) acciones.push(`<button type="button" class="action-btn detail-action" data-pagado-accion="confirmar_bolsita" data-pagado-id="${esc(p.id)}">Confirmar las ${faltan} que faltan</button>`);
     }
     if (p.estado === 'por_confirmar') {
-      acciones.push(`<button type="button" class="action-btn primary-action" data-pagado-accion="confirmar" data-pagado-id="${esc(p.id)}" ${puedeConfirmarPagos() ? '' : 'disabled title="Lo confirma Encargado o Administración"'}>Revisar y confirmar pago</button>`);
+      acciones.push(`<button type="button" class="action-btn primary-action" data-pagado-accion="confirmar" data-pagado-id="${esc(p.id)}">Revisar y confirmar pago</button>`);
       acciones.push(`<button type="button" class="action-btn danger-action" data-pagado-accion="rechazar" data-pagado-id="${esc(p.id)}">Rechazar comprobante</button>`);
     }
     pasosDisponiblesPedido(p).forEach(paso => {
       acciones.push(`<button type="button" class="action-btn ${paso.estado === 'entregado' ? 'detail-action' : 'primary-action'}" data-pagado-accion="${paso.estado}" data-pagado-id="${esc(p.id)}">${esc(paso.boton)}</button>`);
     });
-    if (p.origen === 'carrito' && !['por_confirmar'].includes(p.estado)) {
-      acciones.push(`<button type="button" class="action-btn detail-action" data-pagado-accion="ver" data-pagado-id="${esc(p.id)}">Ver comprobante</button>`);
-    }
     const fecha = new Date(p.creadoEn).toLocaleString('es-MX', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
     return `
       <li class="pagado-tarjeta">
@@ -247,7 +244,7 @@
     const box = modal(`
       <h3>Confirmar pago de ${esc(p.personaNombre)}</h3>
       <p class="modal-sub">Total: <strong>${pesos(p.total)}</strong>${Number(p.envio) > 0 ? ` (incluye envío ${pesos(p.envio)})` : ''} · ${p.piezas.length} pieza${p.piezas.length === 1 ? '' : 's'}</p>
-      <div class="comprobante-grande">Cargando comprobante…</div>
+      <p class="modal-sub">Revisa el comprobante que te mandó por WhatsApp.</p>
       <label class="comprobante-ref">Referencia de la transferencia (obligatoria)
         <input type="text" id="confRef" maxlength="60" value="${esc(p.comprobante?.referencia || '')}" placeholder="Obligatoria: referencia o clave de rastreo" required>
       </label>
@@ -261,10 +258,6 @@
         <button type="button" class="btn btn-outline" data-close>Cancelar</button>
         <button type="button" class="btn btn-primary" id="confBtn">Confirmar pago</button>
       </div>`);
-    leerComprobantePedido(p.id).then(url => {
-      const c = box.querySelector('.comprobante-grande');
-      if (c) c.innerHTML = url ? `<img src="${url}" alt="Comprobante de pago">` : 'No se encontró la foto del comprobante.';
-    });
     const leerMontoConf = () => {
       const t = String(box.querySelector('#confMonto').value || '').replace(/[$\s,]/g, '');
       const n = Number(t);
