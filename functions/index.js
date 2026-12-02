@@ -6,6 +6,9 @@
 //    cuenta.
 // 3. ticketEmprendedoraLider — el ticket de cada compra de una e/l (PDF)
 //    le llega por WhatsApp y por correo en cuanto se registra la venta.
+// 4. telefonoEmprendedoraLider (+ indiceTelefonosEL) — el bot de WhatsApp
+//    pregunta si un número es de una e/l, para no tratarla como clienta
+//    nueva cuando contesta un ticket o aviso.
 //
 // ---------------------------------------------------------------------
 // 1. Correo de las notificaciones personales de Emprendedora/Líder
@@ -24,8 +27,8 @@
 // con Brevo (https://www.brevo.com, 300 correos/día gratis) — ver
 // functions/README.md para activarlo.
 
-const { onDocumentCreated } = require('firebase-functions/v2/firestore');
-const { onCall, HttpsError } = require('firebase-functions/v2/https');
+const { onDocumentCreated, onDocumentWritten } = require('firebase-functions/v2/firestore');
+const { onCall, onRequest, HttpsError } = require('firebase-functions/v2/https');
 const { defineSecret, defineString } = require('firebase-functions/params');
 const logger = require('firebase-functions/logger');
 const { initializeApp } = require('firebase-admin/app');
@@ -49,6 +52,8 @@ const WHATSAPP_TELEFONO_ID = defineString('WHATSAPP_TELEFONO_ID', { description:
 const PLANTILLA_AVISO = defineString('WHATSAPP_PLANTILLA_AVISO', { default: 'aviso_cuenta_mw' });
 const PLANTILLA_TICKET = defineString('WHATSAPP_PLANTILLA_TICKET', { default: 'ticket_compra_mw' });
 const IDIOMA_PLANTILLAS = defineString('WHATSAPP_IDIOMA', { default: 'es_MX' });
+// Clave compartida con el bot (la misma en Cloudflare como MW_BOT_SECRET).
+const BOT_SECRET = defineSecret('BOT_SECRET');
 const REMITENTE_CORREO = defineString('REMITENTE_CORREO', { description: 'Correo remitente ya verificado en Brevo (ej. hola@tudominio.com)' });
 const REMITENTE_NOMBRE = defineString('REMITENTE_NOMBRE', { default: 'MW Joyería' });
 // Debe coincidir con la ubicación de la base de datos de Firestore
@@ -306,3 +311,55 @@ exports.ticketEmprendedoraLider = onDocumentCreated(
     await registro.update({ ...estado, estado: estado.correo === 'enviado' || estado.whatsapp === 'enviado' ? 'enviado' : 'sin_enviar' });
   }
 );
+
+// ---------------------------------------------------------------------
+// 4. ¿Este número es de una Emprendedora/Líder? (para el bot de WhatsApp)
+// ---------------------------------------------------------------------
+//
+// El bot (Cloudflare) usa el mismo número que los tickets y avisos. Si una
+// e/l contesta, el bot pregunta aquí y, si es e/l, no la manda al reparto
+// de clientas nuevas. Para no leer a todas las personas en cada mensaje, se
+// mantiene un índice telefonosEL/{52XXXXXXXXXX} (1 lectura por consulta).
+// Solo responde sí/no y el primer nombre, y solo a quien trae la clave.
+const COL_TELEFONOS = 'telefonosEL';
+
+function entradaIndice(p) {
+  return { esEL: p.estado !== 'baja' && p.estado !== 'inactiva', nombre: primerNombre(p), actualizado: FieldValue.serverTimestamp() };
+}
+
+exports.indiceTelefonosEL = onDocumentWritten({ document: 'personas/{personaId}', region: REGION, retry: false }, async (event) => {
+  const antes = event.data.before.exists ? event.data.before.data() : null;
+  const despues = event.data.after.exists ? event.data.after.data() : null;
+  const telAntes = antes ? numeroWhatsapp(antes.telefono) : '';
+  const telDespues = despues ? numeroWhatsapp(despues.telefono) : '';
+  const lote = db.batch();
+  if (telAntes && telAntes !== telDespues) lote.delete(db.collection(COL_TELEFONOS).doc(telAntes));
+  if (telDespues) lote.set(db.collection(COL_TELEFONOS).doc(telDespues), { ...entradaIndice(despues), personaId: event.params.personaId });
+  await lote.commit();
+});
+
+/** La primera vez arma el índice con todas las personas (después lo mantiene indiceTelefonosEL). */
+async function asegurarIndice() {
+  const meta = db.collection(COL_TELEFONOS).doc('_meta');
+  if ((await meta.get()).exists) return;
+  const snap = await db.collection('personas').get();
+  let lote = db.batch(); let n = 0;
+  for (const d of snap.docs) {
+    const tel = numeroWhatsapp(d.data().telefono);
+    if (!tel) continue;
+    lote.set(db.collection(COL_TELEFONOS).doc(tel), { ...entradaIndice(d.data()), personaId: d.id });
+    if (++n % 400 === 0) { await lote.commit(); lote = db.batch(); }
+  }
+  lote.set(meta, { armado: FieldValue.serverTimestamp(), personas: n });
+  await lote.commit();
+}
+
+exports.telefonoEmprendedoraLider = onRequest({ region: 'us-central1', secrets: [BOT_SECRET] }, async (req, res) => {
+  if (!BOT_SECRET.value() || req.get('x-mw-bot') !== BOT_SECRET.value()) { res.status(403).json({ error: 'sin permiso' }); return; }
+  const tel = numeroWhatsapp(req.query.tel);
+  if (!tel) { res.json({ esEL: false }); return; }
+  await asegurarIndice();
+  const d = await db.collection(COL_TELEFONOS).doc(tel).get();
+  const x = d.exists ? d.data() : null;
+  res.json(x && x.esEL ? { esEL: true, nombre: x.nombre || '' } : { esEL: false });
+});

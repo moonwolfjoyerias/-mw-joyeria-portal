@@ -131,3 +131,18 @@ npx firebase-tools deploy --only functions
 **Costo:** Meta cobra cada mensaje de plantilla de utilidad (centavos de dólar en México, según su tabla de precios); Cloud Functions y Brevo quedan dentro de lo gratuito con el volumen de la tienda.
 
 **Quien no quiera WhatsApp:** en su ficha, el campo `avisosWhatsapp: false` hace que solo reciba correo.
+
+
+## El bot de WhatsApp reconoce a las e/l
+
+Como los tickets y avisos salen del mismo número del bot, si una e/l contesta, el bot le pregunta a `telefonoEmprendedoraLider` si ese número es de una e/l. Si sí, le responde que ese número es para avisos automáticos (con el WhatsApp de la tienda) y no la manda al reparto de clientas nuevas. La función solo contesta "sí/no" y el primer nombre, y solo a quien trae la clave compartida.
+
+1. Inventa una clave larga (por ejemplo, 30 letras y números al azar) y guárdala en Firebase:
+   `npx firebase-tools functions:secrets:set BOT_SECRET`
+2. Publica (`npx firebase-tools deploy --only functions`).
+3. En Cloudflare → el Worker del bot → **Settings → Variables and Secrets**:
+   - Secret `MW_BOT_SECRET` = la misma clave.
+   - Variable `MW_URL_CONSULTA_EL` = `https://us-central1-moonwolf-portal.cloudfunctions.net/telefonoEmprendedoraLider`
+4. Pega el código nuevo del bot y dale **Deploy**.
+
+La primera consulta arma el índice `telefonosEL` con el teléfono de cada e/l (lee a todas una sola vez); después se actualiza solo cuando cambia una persona.
