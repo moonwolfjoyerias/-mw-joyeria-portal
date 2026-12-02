@@ -19,6 +19,7 @@
     esperando_bolsita: { texto: 'Esperando bolsita', f: p => p.estado === 'esperando_bolsita' },
     pago_disponible: { texto: 'Listo para pagar', f: p => p.estado === 'pago_disponible' },
     por_confirmar: { texto: 'Por confirmar pago', f: p => p.estado === 'por_confirmar' || p.estado === 'rechazado' },
+    en_caja: { texto: 'En caja (falta ticket)', f: p => p.estado === 'en_caja' },
     por_preparar: { texto: 'Por preparar', f: p => p.estado === 'confirmado' || p.estado === 'empaquetado' },
     en_bolsita: { texto: 'En caja de pagados', f: p => p.estado === 'en_bolsita' },
     enviado: { texto: 'Enviados', f: p => p.estado === 'enviado' },
@@ -64,6 +65,7 @@
       ['Esperando bolsita', cuenta(p => p.estado === 'esperando_bolsita'), 'esperando_bolsita'],
       ['Listo para pagar', cuenta(p => p.estado === 'pago_disponible'), 'pago_disponible'],
       ['Por confirmar pago', cuenta(p => p.estado === 'por_confirmar'), 'por_confirmar'],
+      ['En caja (falta ticket)', cuenta(p => p.estado === 'en_caja'), 'en_caja'],
       ['Por preparar', cuenta(p => p.estado === 'confirmado' || p.estado === 'empaquetado'), 'por_preparar'],
       ['En caja de pagados', cuenta(p => p.estado === 'en_bolsita'), 'en_bolsita'],
       ['Enviados', cuenta(p => p.estado === 'enviado'), 'enviado']
@@ -99,7 +101,7 @@
       if (faltan > 1) acciones.push(`<button type="button" class="action-btn detail-action" data-pagado-accion="confirmar_bolsita" data-pagado-id="${esc(p.id)}">Confirmar las ${faltan} que faltan</button>`);
     }
     if (p.estado === 'por_confirmar') {
-      acciones.push(`<button type="button" class="action-btn primary-action" data-pagado-accion="confirmar" data-pagado-id="${esc(p.id)}">Revisar y confirmar pago</button>`);
+      acciones.push(`<button type="button" class="action-btn primary-action" data-pagado-accion="confirmar" data-pagado-id="${esc(p.id)}">Revisar y mandar a caja</button>`);
       acciones.push(`<button type="button" class="action-btn danger-action" data-pagado-accion="rechazar" data-pagado-id="${esc(p.id)}">Rechazar comprobante</button>`);
     }
     pasosDisponiblesPedido(p).forEach(paso => {
@@ -246,7 +248,7 @@
     const conSaldo = Math.min(Number(p.total) || 0, Number(p.comprobante?.saldoSolicitado) || 0);
     const porTransferir = Math.round(((Number(p.total) || 0) - conSaldo) * 100) / 100;
     const box = modal(`
-      <h3>Confirmar pago de ${esc(p.personaNombre)}</h3>
+      <h3>Confirmar pago de ${esc(p.personaNombre)} y mandarlo a caja</h3>
       <p class="modal-sub">Total: <strong>${pesos(p.total)}</strong>${Number(p.envio) > 0 ? ` (incluye envío ${pesos(p.envio)})` : ''} · ${p.piezas.length} pieza${p.piezas.length === 1 ? '' : 's'}</p>
       ${conSaldo > 0 ? `<p class="modal-sub">Pidió pagar <strong>${pesos(conSaldo)}</strong> con su <strong>saldo a favor</strong>: se le descuenta al confirmar.${porTransferir > 0 ? ` Por transferencia: <strong>${pesos(porTransferir)}</strong>.` : ' Su saldo cubre todo: no hay transferencia que revisar.'}</p>` : ''}
       <div ${porTransferir > 0 ? '' : 'hidden'}>
@@ -259,11 +261,11 @@
       </label>
       </div>
       <p class="modal-sub" id="confDeMas" hidden></p>
-      <p class="modal-sub">Revisa que el dinero ya esté en la cuenta. Al confirmar se registra la venta en la <strong>Caja en línea</strong> y cuenta como su compra.</p>
+      <p class="modal-sub">Revisa que el dinero ya esté en la cuenta. Al mandarlo a una caja, el cajero termina la venta y el ticket en BRILLO (ahí puede corregir la referencia). Solo ahí se registra la compra, una vez. Llévale las piezas.</p>
       <p class="error-comprobante" id="confError" hidden></p>
       <div class="carrito-paso-botones">
         <button type="button" class="btn btn-outline" data-close>Cancelar</button>
-        <button type="button" class="btn btn-primary" id="confBtn">Confirmar pago</button>
+        ${CAJAS_PEDIDOS.map(c => `<button type="button" class="btn btn-primary" data-caja="${c.id}">Mandar a ${c.nombre}</button>`).join('')}
       </div>`);
     const leerMontoConf = () => {
       const t = String(box.querySelector('#confMonto').value || '').replace(/[$\s,]/g, '');
@@ -278,15 +280,17 @@
       el.innerHTML = d > 0 ? `Depositó <strong>${pesos(d)}</strong> de más: se guardan como su <strong>saldo a favor</strong>.` : d < 0 ? `Depositó menos del total (faltan ${pesos(-d)}). Si falta dinero, rechaza el comprobante.` : '';
     };
     box.querySelector('#confMonto').addEventListener('input', avisoDeMas);
-    box.querySelector('#confBtn').addEventListener('click', async (e) => {
+    box.querySelectorAll('[data-caja]').forEach(b => b.addEventListener('click', async (e) => {
       const montoRecibido = porTransferir > 0 ? leerMontoConf() : 0;
       if (montoRecibido == null) { const err = box.querySelector('#confError'); err.textContent = 'Escribe el monto que depositó, como 1250 o 1250.50.'; err.hidden = false; return; }
-      e.target.disabled = true; e.target.textContent = 'Registrando…';
-      const r = await confirmarPagoPedido(p, { referencia: box.querySelector('#confRef').value, montoRecibido });
-      if (!r.ok) { const err = box.querySelector('#confError'); err.textContent = r.error; err.hidden = false; e.target.disabled = false; e.target.textContent = 'Confirmar pago'; return; }
+      const texto = e.target.textContent;
+      box.querySelectorAll('[data-caja]').forEach(x => { x.disabled = true; });
+      e.target.textContent = 'Mandando…';
+      const r = await mandarPagoACaja(p, b.getAttribute('data-caja'), { referencia: box.querySelector('#confRef').value, montoRecibido });
+      if (!r.ok) { const err = box.querySelector('#confError'); err.textContent = r.error; err.hidden = false; box.querySelectorAll('[data-caja]').forEach(x => { x.disabled = false; }); e.target.textContent = texto; return; }
       cerrar();
-      toast(`Pago confirmado · venta ${r.venta.folio} en Caja en línea.${r.excedente > 0 ? ` ${pesos(r.excedente)} de más quedaron como su saldo a favor.` : ''} Se le avisó a ${p.personaNombre}.`);
-    });
+      toast(`Pago confirmado y mandado a ${r.nombreCaja}: ahí el cajero genera el ticket. Llévale las piezas. Se le avisó a ${p.personaNombre}.`);
+    }));
   }
 
   function rechazar(p) {

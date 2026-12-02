@@ -29,6 +29,7 @@ const ESTADOS_PEDIDO_PAGADO = {
   esperando_bolsita: { texto: 'Esperando confirmación en bolsita', clase: 'status-pending' },
   pago_disponible: { texto: 'Listo para pagar', clase: 'status-active' },
   por_confirmar: { texto: 'Por confirmar pago', clase: 'status-pending' },
+  en_caja: { texto: 'Pago confirmado · generando tu ticket', clase: 'status-pending' },
   rechazado: { texto: 'Comprobante rechazado', clase: 'status-cancelled' },
   confirmado: { texto: 'Pago confirmado', clase: 'status-active' },
   en_bolsita: { texto: 'En bolsita · caja de pagados', clase: 'status-active' },
@@ -903,6 +904,52 @@ async function confirmarPagoPedido(pedido, { referencia, montoRecibido } = {}) {
     if (m === 'YA_REVISADO') return { ok: false, error: 'Este pago ya se revisó (quizá desde BRILLO). Recarga la lista.' };
     if (m.startsWith('REF_USADA:')) return { ok: false, error: `Esa referencia de transferencia ya se registró antes (folio ${m.split(':')[1]}). Revisa el comprobante.` };
     return { ok: false, error: 'No se pudo confirmar el pago. Revisa tu conexión e inténtalo otra vez.' };
+  }
+}
+
+// ---------- Mandar a Caja X ----------
+// El equipo revisa el comprobante y lo manda a una caja de BRILLO; ahí el
+// cajero termina la venta y el ticket (una sola vez). Ya no se registra la
+// venta en la Caja en línea: así la compra no queda doble cuando la e/l
+// recoge sus piezas.
+const CAJAS_PEDIDOS = [{ id: 'caja1', nombre: 'Caja 1' }, { id: 'caja2', nombre: 'Caja 2' }];
+
+async function mandarPagoACaja(pedido, caja, { referencia, montoRecibido } = {}) {
+  if (!puedeConfirmarPagos()) return { ok: false, error: 'Solo el equipo de la tienda confirma pagos.' };
+  if (pedido.estado !== 'por_confirmar') return { ok: false, error: 'Este pago ya se revisó.' };
+  const nombreCaja = (CAJAS_PEDIDOS.find(c => c.id === caja) || {}).nombre || caja;
+  const q = _quienPedidos();
+  const totales = totalesVentaPedido(lineasVentaPedido(pedido));
+  const saldoUsado = Math.min(totales.total, r2Pedidos(Number(pedido.comprobante?.saldoSolicitado) || 0));
+  const porTransferir = r2Pedidos(totales.total - saldoUsado);
+  const refNorm = porTransferir > 0 ? String(referencia ?? pedido.comprobante?.referencia ?? '').replace(/\s+/g, '').toUpperCase() : '';
+  if (porTransferir > 0 && refNorm.length < 4) return { ok: false, error: 'Escribe la referencia (o clave de rastreo) de la transferencia: evita registrar la misma transferencia dos veces.' };
+  const recibido = porTransferir <= 0 ? 0 : montoRecibido == null ? porTransferir : r2Pedidos(Number(montoRecibido));
+  if (porTransferir > 0 && (!Number.isFinite(recibido) || recibido <= 0)) return { ok: false, error: 'Escribe el monto que depositó.' };
+  if (recibido < porTransferir) return { ok: false, error: `Depositó menos de lo que faltaba (${_montoTexto(porTransferir)}). Si falta dinero, rechaza el comprobante con el motivo.` };
+  const pedidoRef = dbFirestore.collection(PEDIDOS_PAGADOS_COLECCION).doc(pedido.id);
+  const refPagoRef = refNorm ? dbFirestore.collection('brilloReferenciasPago').doc(`transferencia_${refNorm}`) : null;
+  try {
+    await dbFirestore.runTransaction(async (tx) => {
+      const actual = await tx.get(pedidoRef);
+      const usada = refPagoRef ? await tx.get(refPagoRef) : null;
+      if (!actual.exists || actual.data().estado !== 'por_confirmar') throw new Error('YA_REVISADO');
+      if (usada && usada.exists) throw new Error('REF_USADA:' + (usada.data().folio || '?'));
+      const ahora = new Date().toISOString();
+      tx.update(pedidoRef, {
+        estado: 'en_caja',
+        enCaja: { caja, referencia: refNorm, monto: recibido, por: q.nombre, en: ahora },
+        historial: [...(actual.data().historial || []), { estado: 'en_caja', por: q.nombre, rol: q.rol, en: ahora, nota: `Mandado a ${nombreCaja}` }],
+        actualizadoEn: ahora
+      });
+    });
+    _notificarPersonaPedido(pedido, `¡Tu pago de ${_montoTexto(pedido.total)} quedó confirmado! En un momento se genera tu ticket.`);
+    return { ok: true, nombreCaja };
+  } catch (error) {
+    const m = String(error && error.message || '');
+    if (m === 'YA_REVISADO') return { ok: false, error: 'Este pago ya se revisó (quizá desde BRILLO). Recarga la lista.' };
+    if (m.startsWith('REF_USADA:')) return { ok: false, error: `Esa referencia de transferencia ya se registró antes (folio ${m.split(':')[1]}). Revisa el comprobante.` };
+    return { ok: false, error: 'No se pudo mandar a la caja. Revisa tu conexión e inténtalo otra vez.' };
   }
 }
 
