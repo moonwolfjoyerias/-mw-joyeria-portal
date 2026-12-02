@@ -193,7 +193,7 @@ async function abrirTicketMisCompras(folio) {
     <ul class="mis-ticket-piezas">
       ${lineas.map((l, i) => `
         <li>
-          ${fotos[i] ? `<img src="${escapeHTML(fotos[i])}" alt="">` : '<span class="sin-foto"></span>'}
+          ${fotos[i] ? `<img loading="lazy" decoding="async" src="${escapeHTML(fotos[i])}" alt="">` : '<span class="sin-foto"></span>'}
           <span><strong>${l.garantia ? 'Garantía · ' : ''}${escapeHTML(l.nombre)}</strong><small>${escapeHTML([l.codigo, l.variante].filter(Boolean).join(' · '))}${l.cantidad > 1 ? ` · ${l.cantidad} pzas` : ''}</small></span>
           <strong>${_dineroMisTickets(l.importe)}</strong>
         </li>`).join('')}

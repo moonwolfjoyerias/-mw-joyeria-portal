@@ -4,21 +4,26 @@
 // datos de ejemplo (NOTIFICACIONES_EJEMPLO, EVENTOS_EJEMPLO).
 
 document.addEventListener('DOMContentLoaded', async () => {
-  initMiCarritoForanea();
+  // Lo que no depende de datos va primero: en celular con poca señal el
+  // menú (hamburguesa), el perfil y los modales deben funcionar desde el
+  // primer momento, aunque Firebase todavía esté cargando (antes el menú
+  // no aparecía hasta que llegaban apartados y notificaciones).
+  const seguro = (fn) => { try { fn(); } catch (e) { /* una parte no debe tumbar las demás */ } };
+  seguro(initSidebarMovil);
+  seguro(initProfileMenu);
+  seguro(initTemaMenu);
+  seguro(initModal);
+  seguro(initResumenDatePill);
+  seguro(initTablasMovil);
+  seguro(initMiCarritoForanea);
+  seguro(renderEventos);
+  seguro(initEventsScroll);
   // FASE 2 (Firebase): el badge de notificaciones de Admin (dentro de
   // initNotifPanel → admin-comun.js) revisa apartados vencidos — espera
   // a que la caché tenga datos reales antes de calcular ese conteo.
-  if (typeof apartadosRepoListo !== 'undefined') await apartadosRepoListo;
-  if (typeof notificacionesRepoListo !== 'undefined') await notificacionesRepoListo;
-  initNotifPanel();
-  initProfileMenu();
-  initTemaMenu();
-  initModal();
-  renderEventos();
-  initEventsScroll();
-  initResumenDatePill();
-  initSidebarMovil();
-  initTablasMovil();
+  try { if (typeof apartadosRepoListo !== 'undefined') await apartadosRepoListo; } catch (e) { /* sigue con lo que haya */ }
+  try { if (typeof notificacionesRepoListo !== 'undefined') await notificacionesRepoListo; } catch (e) { /* sigue con lo que haya */ }
+  seguro(initNotifPanel);
 });
 
 // ---------- Foráneas: "Mis apartados" se llama "Mi carrito" ----------

@@ -415,7 +415,7 @@ function renderProductos(todos, firma) {
     return `
     <div class="catalog-product-card" data-producto="${p.id}">
       <div class="cp-photo" data-detalle="${p.id}" role="button" tabindex="0" aria-label="Ver detalles: ${escapeAttribute(p.nombre)}">
-        <img src="${fotoProducto}" alt="${escapeAttribute(p.nombre)}" class="${fotoGenerica ? 'foto-generica' : ''}">
+        <img loading="lazy" decoding="async" src="${fotoProducto}" alt="${escapeAttribute(p.nombre)}" class="${fotoGenerica ? 'foto-generica' : ''}">
       </div>
       <div class="cp-body">
         <h4>${escapeHTMLCatalogoVariantes(p.nombre)}</h4>
