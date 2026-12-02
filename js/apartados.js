@@ -249,7 +249,7 @@ function renderCanceladasRecientes() {
       const fecha = new Date(causa.fecha).toLocaleDateString('es-MX', { day: 'numeric', month: 'long' });
       const deposito = textoDepositoCancelado(ventana);
       return `<article class="cancelada-item">
-        <img src="${escapeAttribute(foto)}" alt="" class="${esFotoGenericaApartado(foto) ? 'generica' : ''}">
+        <img loading="lazy" decoding="async" src="${escapeAttribute(foto)}" alt="" class="${esFotoGenericaApartado(foto) ? 'generica' : ''}">
         <div>
           <strong>${escapeHTML(pieza.producto)}</strong>
           <small>${escapeHTML([pieza.colorOro, pieza.variante].filter(Boolean).join(' · '))} · cancelada el ${fecha}</small>
@@ -330,7 +330,7 @@ function renderApartados() {
     return `
     <div class="apartado-row${pendienteBolsita ? ' apartado-row--sin-bolsita' : ''}" data-grupo="${i}">
       ${grupo.pagable ? `<input type="checkbox" data-seleccionar-grupo="${i}" ${seleccionadas === n ? 'checked' : ''} title="Pagar ${n === 1 ? 'esta pieza' : 'estas piezas'} ahora" aria-label="Pagar ${escapeAttribute(pieza.producto)}">` : `<input type="checkbox" class="casilla-bloqueada" aria-disabled="true" data-motivo-grupo="${i}" title="${escapeAttribute(motivoNoPagable)}" aria-label="${escapeAttribute(`${pieza.producto}: ${motivoNoPagable}`)}">`}
-      <div class="apartado-photo"><img src="${foto}" alt="${escapeAttribute(pieza.producto)}" class="${generica ? 'foto-generica' : ''}"></div>
+      <div class="apartado-photo"><img loading="lazy" decoding="async" src="${foto}" alt="${escapeAttribute(pieza.producto)}" class="${generica ? 'foto-generica' : ''}"></div>
       <div class="apartado-info">
         <h4>${escapeHTML(pieza.producto)}</h4>
         <span class="variant">${escapeHTML([pieza.colorOro, pieza.variante].filter(Boolean).join(' · '))}</span>

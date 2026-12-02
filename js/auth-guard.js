@@ -97,11 +97,29 @@ function exigirSesionPortal() {
 }
 
 function ocultarDocumentoMientrasSeDecideSesion() {
-  if (obtenerCarpetaPortalActual()) document.documentElement.style.visibility = 'hidden';
+  if (!obtenerCarpetaPortalActual()) return;
+  // Ya hay sesión de esta cuenta en esta pestaña: se muestra la página de
+  // inmediato (Firebase la confirma detrás; si no es válida, manda al login).
+  const previa = obtenerSesionActiva();
+  if (previa && previa.rol === obtenerCarpetaPortalActual()) return;
+  document.documentElement.style.visibility = 'hidden';
+  // En vez de pantalla en blanco, un aviso de "Cargando" (se ve aunque lo demás esté oculto).
+  const poner = () => {
+    if (document.getElementById('mwCargandoSesion') || document.documentElement.style.visibility !== 'hidden') return;
+    const aviso = document.createElement('div');
+    aviso.id = 'mwCargandoSesion';
+    aviso.setAttribute('role', 'status');
+    aviso.style.cssText = 'visibility:visible;position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#fcfaf8;color:#5e1a8a;font:600 15px Poppins,system-ui,sans-serif;z-index:99999';
+    aviso.innerHTML = '<span style="width:34px;height:34px;border-radius:50%;border:3px solid #e4d6f7;border-top-color:#5e1a8a;animation:mwGira .8s linear infinite"></span><span>Cargando…</span><style>@keyframes mwGira{to{transform:rotate(360deg)}}@media (prefers-reduced-motion:reduce){#mwCargandoSesion span{animation:none!important}}</style>';
+    document.body.appendChild(aviso);
+  };
+  if (document.body) poner(); else document.addEventListener('DOMContentLoaded', poner);
 }
 
 function mostrarDocumento() {
   document.documentElement.style.visibility = '';
+  const aviso = document.getElementById('mwCargandoSesion');
+  if (aviso) aviso.remove();
 }
 
 // Reemplaza el nombre/inicial de perfil escritos a mano en el <header>

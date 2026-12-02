@@ -92,7 +92,7 @@
           return `
           <li class="carrito-pieza ${p.disponible ? '' : 'no-disponible'}${marcada ? ' elegida' : ''}" ${p.disponible ? `data-elegir-carrito="${esc(p.id)}"` : ''}>
             ${p.disponible ? `<input type="checkbox" class="carrito-check" data-check-carrito="${esc(p.id)}" ${marcada ? 'checked' : ''} aria-label="Elegir ${esc(p.producto)}">` : '<span class="carrito-check-vacio"></span>'}
-            <span class="carrito-foto">${foto ? `<img src="${esc(foto)}" alt="">` : ''}</span>
+            <span class="carrito-foto">${foto ? `<img loading="lazy" decoding="async" src="${esc(foto)}" alt="">` : ''}</span>
             <span class="carrito-datos">
               <strong>${esc(p.producto)}</strong>
               <small>${esc([p.colorOro, p.variante && p.variante !== 'Única' ? p.variante : ''].filter(Boolean).join(' · '))}</small>
