@@ -1254,7 +1254,7 @@ function renderDatosEmpleadosEncargado() {
     <div class="cfg-card">
       <div>
         <h3 class="cfg-card-title" style="margin-bottom:0.15rem;">Empleados</h3>
-        <p class="cfg-card-sub" style="margin-bottom:0;">Puedes ver y editar sus datos. Las altas y bajas siempre requieren aprobación de Administración — usa "Solicitar baja" o la pestaña "Mis solicitudes de empleados".</p>
+        <p class="cfg-card-sub" style="margin-bottom:0;">Puedes ver y editar sus datos. Las altas y bajas las hace solo Administración en Cuentas y permisos.</p>
       </div>
       <div class="catalog-table-wrap cfg-tabla-wrap" style="margin-top:10px;">
         <table class="catalog-table">
@@ -1271,7 +1271,6 @@ function renderDatosEmpleadosEncargado() {
                 <td><span class="badge ${e.estado === 'activo' ? 'badge-pagada' : 'badge-pendiente'}">${ESTADOS_EMPLEADO_NOMINA[e.estado]}</span></td>
                 <td style="white-space:nowrap;">
                   <button type="button" class="comm-icon-btn" data-nom-editar-empleado="${e.id}" title="Editar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 20h4L18 10l-4-4L4 16v4z"/><path d="M13 7l4 4"/></svg></button>
-                  ${e.estado === 'activo' ? `<button type="button" class="comm-icon-btn" data-nom-solicitar-baja="${e.id}" title="Solicitar baja"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3v8"/><path d="M6.3 6.3a8 8 0 108 0"/></svg></button>` : ''}
                 </td>
               </tr>
             `).join('')}
@@ -1622,9 +1621,8 @@ function renderVistaSolicitudesEmpleadosEncargado() {
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
         <div>
           <h3 class="cfg-card-title" style="margin-bottom:0.15rem;">Altas de empleados</h3>
-          <p class="cfg-card-sub" style="margin-bottom:0;">Toda alta requiere aprobación de Administración — Encargado no puede aprobar ni denegar.</p>
+          <p class="cfg-card-sub" style="margin-bottom:0;">Solicitudes anteriores. Ahora las altas las hace solo Administración en Cuentas y permisos.</p>
         </div>
-        <button class="btn btn-primary" id="nomSolicitarAltaBtn" style="width:auto;" type="button">+ Solicitar alta</button>
       </div>
       <div class="catalog-table-wrap cfg-tabla-wrap" style="margin-top:10px;">
         <table class="catalog-table">
@@ -1640,9 +1638,8 @@ function renderVistaSolicitudesEmpleadosEncargado() {
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
         <div>
           <h3 class="cfg-card-title" style="margin-bottom:0.15rem;">Bajas de empleados</h3>
-          <p class="cfg-card-sub" style="margin-bottom:0;">Toda baja requiere aprobación de Administración. El historial del empleado nunca se elimina.</p>
+          <p class="cfg-card-sub" style="margin-bottom:0;">Solicitudes anteriores. Ahora las bajas las hace solo Administración en Cuentas y permisos (el historial del empleado nunca se elimina).</p>
         </div>
-        <button class="btn btn-outline" id="nomSolicitarBajaBtn" style="width:auto;" type="button">Solicitar baja</button>
       </div>
       <div class="catalog-table-wrap cfg-tabla-wrap" style="margin-top:10px;">
         <table class="catalog-table">
@@ -1655,8 +1652,6 @@ function renderVistaSolicitudesEmpleadosEncargado() {
     </div>
   `;
 
-  document.getElementById('nomSolicitarAltaBtn').addEventListener('click', abrirModalSolicitudAltaEncargado);
-  document.getElementById('nomSolicitarBajaBtn').addEventListener('click', () => abrirModalSolicitudBajaEncargado(empleadosActivos));
 
 }
 
