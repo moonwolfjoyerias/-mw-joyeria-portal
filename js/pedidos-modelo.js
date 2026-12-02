@@ -282,6 +282,11 @@ function abrirModalPagoDisponiblePedido(pedido) {
       <div class="pago-total"><span>Total a pagar</span><strong>${_montoTexto(pedido.total)}</strong></div>
     </div>
     ${pedido.envioPorConfirmar ? '<p class="modal-sub">El equipo te confirmará el costo del envío.</p>' : ''}
+    <label class="saldo-favor-usar" id="pagoSaldoCaja" hidden>
+      <input type="checkbox" id="pagoUsarSaldo">
+      <span>Usar mi saldo a favor (<strong id="pagoSaldoDisponible"></strong>)<br><span class="modal-sub" id="pagoSaldoTexto"></span></span>
+    </label>
+    <div id="pagoTransferencia">
     ${datosBancariosPedidoHTML(pedido.personaNombre || 'Tu nombre completo')}
     <label class="comprobante-foto" for="pagoDisponibleFoto">
       <input type="file" id="pagoDisponibleFoto" accept="image/*">
@@ -293,6 +298,7 @@ function abrirModalPagoDisponiblePedido(pedido) {
     <label class="comprobante-ref">Número de referencia o rastreo (opcional)
       <input type="text" id="pagoDisponibleRef" maxlength="60" autocomplete="off" placeholder="Ej. 0123456789">
     </label>
+    </div>
     <p class="error-comprobante" id="pagoDisponibleError" hidden></p>
     <button type="button" class="btn btn-primary" style="width:100%;" id="pagoDisponibleEnviar" disabled>Enviar comprobante</button>`;
   overlay.classList.add('open');
@@ -308,12 +314,34 @@ function abrirModalPagoDisponiblePedido(pedido) {
   const vista = box.querySelector('#pagoDisponibleFotoVista');
   const error = box.querySelector('#pagoDisponibleError');
   const enviar = box.querySelector('#pagoDisponibleEnviar');
+  // Saldo a favor: si lo usa y alcanza para todo, ya no sube comprobante.
+  const cajaSaldo = box.querySelector('#pagoSaldoCaja');
+  const usarSaldo = box.querySelector('#pagoUsarSaldo');
+  const total = Number(pedido.total) || 0;
+  let saldo = 0;
+  const montoSaldo = () => (usarSaldo.checked ? Math.round(Math.min(saldo, total) * 100) / 100 : 0);
+  const pintarSaldo = () => {
+    cajaSaldo.hidden = !(saldo > 0);
+    if (!(saldo > 0)) usarSaldo.checked = false;
+    box.querySelector('#pagoSaldoDisponible').textContent = _montoTexto(saldo);
+    const usa = montoSaldo();
+    const resto = Math.round((total - usa) * 100) / 100;
+    box.querySelector('#pagoSaldoTexto').textContent = usa > 0
+      ? (resto > 0 ? `Se usan ${_montoTexto(usa)} de tu saldo. Transfiere solo ${_montoTexto(resto)}.` : `Tu saldo cubre todo el pedido: no necesitas transferir.`)
+      : 'Márcalo para pagar con tu saldo; el equipo lo confirma.';
+    box.querySelector('#pagoTransferencia').hidden = usa > 0 && resto <= 0;
+    enviar.textContent = usa > 0 && resto <= 0 ? 'Pagar con mi saldo a favor' : 'Enviar comprobante';
+    enviar.disabled = !(usa > 0 && resto <= 0) && !foto;
+  };
+  usarSaldo.addEventListener('change', pintarSaldo);
+  if (typeof alCambiarMiSaldoFavor === 'function') alCambiarMiSaldoFavor(n => { if (!box.contains(cajaSaldo)) return; saldo = Number(n) || 0; pintarSaldo(); });
   input.addEventListener('change', async () => {
     error.hidden = true;
     try {
       foto = await prepararFotoComprobante(input.files[0]);
       vista.innerHTML = `<img src="${esc(foto)}" alt="Tu comprobante"><span>Cambiar foto</span>`;
       enviar.disabled = false;
+      pintarSaldo();
     } catch (e) {
       foto = '';
       error.textContent = e.message;
@@ -322,18 +350,20 @@ function abrirModalPagoDisponiblePedido(pedido) {
     }
   });
   enviar.addEventListener('click', async () => {
-    if (!foto) return;
+    const conSaldo = montoSaldo();
+    const soloSaldo = conSaldo > 0 && conSaldo >= total;
+    if (!foto && !soloSaldo) return;
     enviar.disabled = true;
     enviar.textContent = 'Enviando…';
     const ahora = new Date().toISOString();
-    const ref = String(box.querySelector('#pagoDisponibleRef').value || '').trim().slice(0, 60);
+    const ref = soloSaldo ? '' : String(box.querySelector('#pagoDisponibleRef').value || '').trim().slice(0, 60);
     try {
       const lote = dbFirestore.batch();
-      lote.set(dbFirestore.collection(COMPROBANTES_PEDIDOS_COLECCION).doc(pedido.id), { personaId: pedido.personaId, fotoUrl: foto, subidoEn: ahora });
+      if (!soloSaldo) lote.set(dbFirestore.collection(COMPROBANTES_PEDIDOS_COLECCION).doc(pedido.id), { personaId: pedido.personaId, fotoUrl: foto, subidoEn: ahora });
       lote.update(dbFirestore.collection(PEDIDOS_PAGADOS_COLECCION).doc(pedido.id), {
         estado: 'por_confirmar',
-        comprobante: { referencia: ref, subidoEn: ahora },
-        historial: [...(pedido.historial || []), { estado: 'por_confirmar', por: pedido.personaNombre, rol: 'emprendedora_lider', en: ahora, nota: 'Envío el comprobante después de confirmar su bolsita' }],
+        comprobante: { referencia: ref, subidoEn: ahora, ...(conSaldo > 0 ? { saldoSolicitado: conSaldo } : {}) },
+        historial: [...(pedido.historial || []), { estado: 'por_confirmar', por: pedido.personaNombre, rol: 'emprendedora_lider', en: ahora, nota: soloSaldo ? `Pagó con su saldo a favor (${_montoTexto(conSaldo)})` : conSaldo > 0 ? `Envió el comprobante y usa ${_montoTexto(conSaldo)} de su saldo a favor` : 'Envío el comprobante después de confirmar su bolsita' }],
         actualizadoEn: ahora
       });
       await lote.commit();
@@ -341,8 +371,7 @@ function abrirModalPagoDisponiblePedido(pedido) {
     } catch (e) {
       error.textContent = 'No se pudo enviar. Revisa tu conexión e inténtalo otra vez.';
       error.hidden = false;
-      enviar.disabled = false;
-      enviar.textContent = 'Enviar comprobante';
+      pintarSaldo();
     }
   });
 }
@@ -782,19 +811,22 @@ async function confirmarPagoPedido(pedido, { referencia, montoRecibido } = {}) {
   if (!puedeConfirmarPagos()) return { ok: false, error: 'Solo el equipo de la tienda confirma pagos (registran la venta).' };
   if (pedido.estado !== 'por_confirmar') return { ok: false, error: 'Este pago ya se revisó.' };
   const q = _quienPedidos();
-  const ref = String(referencia ?? pedido.comprobante?.referencia ?? '').trim();
-  const refNorm = ref.replace(/\s+/g, '').toUpperCase();
-  // Sin referencia no se puede saber si esa transferencia ya se registró antes.
-  if (refNorm.length < 4) return { ok: false, error: 'Escribe la referencia (o clave de rastreo) de la transferencia: evita registrar la misma transferencia dos veces.' };
   const fechaDia = hoyTiendaISO();
   const lineas = lineasVentaPedido(pedido);
   const totales = totalesVentaPedido(lineas);
+  // Lo que pidió pagar con su saldo a favor; el resto, por transferencia.
+  const saldoUsado = Math.min(totales.total, r2Pedidos(Number(pedido.comprobante?.saldoSolicitado) || 0));
+  const porTransferir = r2Pedidos(totales.total - saldoUsado);
+  const ref = porTransferir > 0 ? String(referencia ?? pedido.comprobante?.referencia ?? '').trim() : '';
+  const refNorm = ref.replace(/\s+/g, '').toUpperCase();
+  // Sin referencia no se puede saber si esa transferencia ya se registró antes.
+  if (porTransferir > 0 && refNorm.length < 4) return { ok: false, error: 'Escribe la referencia (o clave de rastreo) de la transferencia: evita registrar la misma transferencia dos veces.' };
   // Lo que de verdad depositó: si pagó de más, lo que sobra va a su saldo a favor.
-  const recibido = montoRecibido == null ? totales.total : r2Pedidos(Number(montoRecibido));
-  if (!Number.isFinite(recibido) || recibido <= 0) return { ok: false, error: 'Escribe el monto que depositó.' };
-  if (recibido < totales.total) return { ok: false, error: `Depositó menos del total (${_montoTexto(totales.total)}). Si falta dinero, rechaza el comprobante con el motivo.` };
-  const excedente = r2Pedidos(recibido - totales.total);
-  const saldoRef = excedente > 0 ? dbFirestore.collection('brilloSaldos').doc(pedido.personaId) : null;
+  const recibido = porTransferir <= 0 ? 0 : montoRecibido == null ? porTransferir : r2Pedidos(Number(montoRecibido));
+  if (porTransferir > 0 && (!Number.isFinite(recibido) || recibido <= 0)) return { ok: false, error: 'Escribe el monto que depositó.' };
+  if (recibido < porTransferir) return { ok: false, error: `Depositó menos de lo que faltaba (${_montoTexto(porTransferir)}). Si falta dinero, rechaza el comprobante con el motivo.` };
+  const excedente = r2Pedidos(recibido - porTransferir);
+  const saldoRef = excedente > 0 || saldoUsado > 0 ? dbFirestore.collection('brilloSaldos').doc(pedido.personaId) : null;
   const pedidoRef = dbFirestore.collection(PEDIDOS_PAGADOS_COLECCION).doc(pedido.id);
   const recibosRef = dbFirestore.collection('brilloContadores').doc('recibos');
   const ordenesRef = dbFirestore.collection('brilloContadores').doc('ordenes');
@@ -814,14 +846,20 @@ async function confirmarPagoPedido(pedido, { referencia, montoRecibido } = {}) {
       const orden = Number(ordenes.exists ? ordenes.data().siguiente : 1) || 1;
       const folio = `${fechaDia.slice(2, 4)}-${OPERACION_VENTA_PEDIDOS}-${String(numero).padStart(6, '0')}`;
       const ahora = new Date().toISOString();
-      const saldoFinal = r2Pedidos((Number(saldoSnap && saldoSnap.exists ? saldoSnap.data().saldo : 0) || 0) + excedente);
+      const saldoAntes = Number(saldoSnap && saldoSnap.exists ? saldoSnap.data().saldo : 0) || 0;
+      if (saldoUsado > saldoAntes + 0.001) throw new Error('SIN_SALDO:' + saldoAntes);
+      const saldoFinal = r2Pedidos(saldoAntes - saldoUsado + excedente);
       const v = {
         id: folio, folio, orden, caja: 'en_linea', turnoId: 'en_linea', fechaDia, fechaLocal: ahora,
         cliente: { tipo: pedido.tipoPersona === 'lider' ? 'lider' : 'emprendedora', personaId: pedido.personaId, nombre: pedido.personaNombre, membresia: pedido.usuario || null },
         lineas, totales,
-        pagos: [{ metodo: 'transferencia', monto: recibido, ...(refNorm ? { referencia: refNorm } : {}) }],
-        recibido, cambio: 0,
-        ...(excedente > 0 ? { excedenteASaldo: excedente, saldoAFavor: { usado: 0, guardado: excedente, saldoFinal } } : {}),
+        pagos: [
+          ...(saldoUsado > 0 ? [{ metodo: 'saldo_favor', monto: saldoUsado }] : []),
+          ...(recibido > 0 ? [{ metodo: 'transferencia', monto: recibido, ...(refNorm ? { referencia: refNorm } : {}) }] : [])
+        ],
+        recibido: r2Pedidos(recibido + saldoUsado), cambio: 0,
+        ...(excedente > 0 ? { excedenteASaldo: excedente } : {}),
+        ...(excedente > 0 || saldoUsado > 0 ? { saldoAFavor: { usado: saldoUsado, guardado: excedente, saldoFinal } } : {}),
         cobradoPor: { uid: q.uid, nombre: q.nombre, rol: q.rol },
         equipo: 'Página', estado: 'completada', origen: 'en_linea', pedidoId: pedido.id,
         comentarios: `Pedido en línea ${pedido.id}`
@@ -846,10 +884,9 @@ async function confirmarPagoPedido(pedido, { referencia, montoRecibido } = {}) {
         }]
       });
       if (refPagoRef) tx.set(refPagoRef, { metodo: 'transferencia', referencia: refNorm, monto: recibido, folio, fechaDia, fecha: firebase.firestore.FieldValue.serverTimestamp() });
-      if (saldoRef) {
-        tx.set(saldoRef, { personaId: pedido.personaId, personaNombre: pedido.personaNombre, saldo: saldoFinal, actualizadoEn: ahora }, { merge: true });
-        tx.set(dbFirestore.collection('brilloSaldoMovimientos').doc(`${folio}__excedente`), { personaId: pedido.personaId, tipo: 'abono', origen: 'excedente', monto: excedente, folio, fecha: ahora, por: q.nombre });
-      }
+      if (saldoRef) tx.set(saldoRef, { personaId: pedido.personaId, personaNombre: pedido.personaNombre, saldo: saldoFinal, actualizadoEn: ahora, ...(saldoUsado > 0 ? { ultimoMovimiento: `${folio}__uso` } : {}) }, { merge: true });
+      if (saldoUsado > 0) tx.set(dbFirestore.collection('brilloSaldoMovimientos').doc(`${folio}__uso`), { personaId: pedido.personaId, tipo: 'uso', monto: saldoUsado, folio, fecha: ahora, por: q.nombre });
+      if (excedente > 0) tx.set(dbFirestore.collection('brilloSaldoMovimientos').doc(`${folio}__excedente`), { personaId: pedido.personaId, tipo: 'abono', origen: 'excedente', monto: excedente, folio, fecha: ahora, por: q.nombre });
       tx.update(pedidoRef, {
         estado: 'confirmado',
         venta: { folio, en: ahora, por: q.nombre },
@@ -858,10 +895,11 @@ async function confirmarPagoPedido(pedido, { referencia, montoRecibido } = {}) {
       });
       return v;
     });
-    _notificarPersonaPedido(pedido, `¡Tu pago de ${_montoTexto(pedido.total)} quedó confirmado! Ticket ${venta.folio}. ${excedente > 0 ? `Depositaste ${_montoTexto(excedente)} de más: quedaron como tu saldo a favor. ` : ''}${pedido.categoria === 'foranea' ? 'Te avisamos cuando tu paquete vaya en camino.' : 'Te avisamos cuando esté en tu bolsita, en la caja de pagados.'}`);
+    _notificarPersonaPedido(pedido, `¡Tu pago de ${_montoTexto(pedido.total)} quedó confirmado! Ticket ${venta.folio}. ${saldoUsado > 0 ? `Se usaron ${_montoTexto(saldoUsado)} de tu saldo a favor. ` : ''}${excedente > 0 ? `Depositaste ${_montoTexto(excedente)} de más: quedaron como tu saldo a favor. ` : ''}${pedido.categoria === 'foranea' ? 'Te avisamos cuando tu paquete vaya en camino.' : 'Te avisamos cuando esté en tu bolsita, en la caja de pagados.'}`);
     return { ok: true, venta, excedente };
   } catch (error) {
     const m = String(error && error.message || '');
+    if (m.startsWith('SIN_SALDO:')) return { ok: false, error: `Pidió pagar ${_montoTexto(saldoUsado)} con su saldo a favor, pero ya solo tiene ${_montoTexto(m.split(':')[1])}. Rechaza el pago con ese motivo.` };
     if (m === 'YA_REVISADO') return { ok: false, error: 'Este pago ya se revisó (quizá desde BRILLO). Recarga la lista.' };
     if (m.startsWith('REF_USADA:')) return { ok: false, error: `Esa referencia de transferencia ya se registró antes (folio ${m.split(':')[1]}). Revisa el comprobante.` };
     return { ok: false, error: 'No se pudo confirmar el pago. Revisa tu conexión e inténtalo otra vez.' };
