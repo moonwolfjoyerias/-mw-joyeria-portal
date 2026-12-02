@@ -1374,9 +1374,8 @@ function renderDatosEmpleados() {
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
         <div>
           <h3 class="cfg-card-title" style="margin-bottom:0.15rem;">Empleados</h3>
-          <p class="cfg-card-sub" style="margin-bottom:0;">Alta/baja directa (uso administrativo). Para el flujo con aprobación, usa la pestaña Solicitudes.</p>
+          <p class="cfg-card-sub" style="margin-bottom:0;">Los empleados son las cuentas del equipo: las altas y bajas se hacen solo en Configuración → Usuarios y permisos → Cuentas. Aquí se completan y editan sus datos de nómina. Una cuenta sin acceso queda inactiva aquí, con todo su historial.</p>
         </div>
-        <button class="btn btn-primary" id="nomAgregarEmpleadoBtn" style="width:auto;" type="button">＋ Agregar empleado</button>
       </div>
       <div class="catalog-table-wrap cfg-tabla-wrap" style="margin-top:10px;">
         <table class="catalog-table">
@@ -1390,12 +1389,9 @@ function renderDatosEmpleados() {
                 <td>${formatearFechaNomina(e.fechaInicio)}</td>
                 <td>${fmtMoneyNomina(e.salarioBase)}</td>
                 <td>${fmtMoneyNomina(e.pagoHoraExtra)}</td>
-                <td><span class="badge ${e.estado === 'activo' ? 'badge-pagada' : 'badge-pendiente'}">${ESTADOS_EMPLEADO_NOMINA[e.estado]}</span></td>
+                <td><span class="badge ${e.estado === 'activo' ? 'badge-pagada' : 'badge-pendiente'}">${ESTADOS_EMPLEADO_NOMINA[e.estado]}</span>${e.datosPendientes ? ' <span class="badge badge-pendiente">Falta completar datos</span>' : ''}</td>
                 <td style="white-space:nowrap;">
                   <button type="button" class="comm-icon-btn" data-nom-editar-empleado="${e.id}" title="Editar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 20h4L18 10l-4-4L4 16v4z"/><path d="M13 7l4 4"/></svg></button>
-                  ${e.estado === 'activo'
-                    ? `<button type="button" class="comm-icon-btn" data-nom-baja-empleado="${e.id}" title="Dar de baja"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3v8"/><path d="M6.3 6.3a8 8 0 108 0"/></svg></button>`
-                    : `<button type="button" class="comm-icon-btn" data-nom-reactivar-empleado="${e.id}" title="Reactivar">↺</button>`}
                 </td>
               </tr>
             `).join('')}
@@ -1405,15 +1401,7 @@ function renderDatosEmpleados() {
     </div>
   `;
 
-  document.getElementById('nomAgregarEmpleadoBtn').addEventListener('click', () => abrirModalEmpleadoNomina(null));
   cont.querySelectorAll('[data-nom-editar-empleado]').forEach(btn => btn.addEventListener('click', () => abrirModalEmpleadoNomina(btn.getAttribute('data-nom-editar-empleado'))));
-  cont.querySelectorAll('[data-nom-baja-empleado]').forEach(btn => btn.addEventListener('click', () => confirmarBajaEmpleadoNomina(btn.getAttribute('data-nom-baja-empleado'))));
-  cont.querySelectorAll('[data-nom-reactivar-empleado]').forEach(btn => btn.addEventListener('click', () => {
-    reactivarEmpleadoNomina(btn.getAttribute('data-nom-reactivar-empleado'));
-    if (typeof registrarAuditoriaAdmin === 'function') registrarAuditoriaAdmin({ modulo: 'nomina', accion: 'reactivar_empleado', descripcion: 'Empleado reactivado desde Nómina → Datos' });
-    mostrarToast('Empleado reactivado.');
-    renderDatosEmpleados();
-  }));
 
 }
 
@@ -1433,9 +1421,10 @@ function renderAvisoCuentasNomina() {
     aviso.className = 'cfg-recuperar-banner';
     ancla.parentNode.insertBefore(aviso, ancla);
   }
-  const { sinEmpleado, dePrueba } = revisarEmpleadosNominaContraCuentas();
-  if (!sinEmpleado.length && !dePrueba.length) { aviso.hidden = true; return; }
+  const { sinEmpleado, dePrueba, sinCuenta } = revisarEmpleadosNominaContraCuentas();
+  if (!sinEmpleado.length && !dePrueba.length && !sinCuenta.length) { aviso.hidden = true; return; }
   const partes = [];
+  if (sinCuenta.length) partes.push(`${sinCuenta.length} empleado${sinCuenta.length === 1 ? '' : 's'} activo${sinCuenta.length === 1 ? '' : 's'} cuya cuenta ya no existe o no tiene acceso`);
   if (sinEmpleado.length) partes.push(`${sinEmpleado.length} cuenta${sinEmpleado.length === 1 ? '' : 's'} dada${sinEmpleado.length === 1 ? '' : 's'} de alta sin registro de nómina`);
   if (dePrueba.length) partes.push(`${dePrueba.length} persona${dePrueba.length === 1 ? '' : 's'} de prueba`);
   aviso.hidden = false;
@@ -1456,7 +1445,7 @@ function abrirModalRevisarCuentasNomina() {
   const box = document.getElementById('modalBox');
   if (!overlay || !box) return;
 
-  const { sinEmpleado, dePrueba } = revisarEmpleadosNominaContraCuentas();
+  const { sinEmpleado, dePrueba, sinCuenta } = revisarEmpleadosNominaContraCuentas();
   const hoy = new Date().toISOString().slice(0, 10);
 
   box.style.maxWidth = '620px';
@@ -1499,6 +1488,19 @@ function abrirModalRevisarCuentasNomina() {
       </div>
     ` : ''}
 
+    ${sinCuenta.length ? `
+      <div class="nom-revision-titulo">Su cuenta ya no existe o no tiene acceso</div>
+      <p class="cfg-card-sub" style="margin:0 0 8px;">Quedan inactivos en Nómina. Nunca se borra nada: conservan sus semanas, pagos y comprobantes.</p>
+      <div class="nom-revision-lista">
+        ${sinCuenta.map(e => `
+          <label class="nom-revision-fila nom-revision-check">
+            <input type="checkbox" data-nom-inactivar-empleado="${escapeHTMLNomina(e.id)}" checked>
+            <span><strong>${escapeHTMLNomina(e.nombre)}</strong><small>${escapeHTMLNomina(e.numeroEmpleado)} · ${escapeHTMLNomina(CARGOS_NOMINA[e.cargo] || e.cargo)}</small></span>
+          </label>
+        `).join('')}
+      </div>
+    ` : ''}
+
     <div style="display:flex;gap:10px;margin-top:16px;">
       <button class="btn btn-outline" style="flex:1;" id="nomRevisionCancelarBtn" type="button">Cancelar</button>
       <button class="btn btn-primary" style="flex:1;" id="nomRevisionAplicarBtn" type="button">Aplicar</button>
@@ -1521,20 +1523,22 @@ function abrirModalRevisarCuentasNomina() {
     });
     const sinNominaIds = Array.from(box.querySelectorAll('[data-nom-agregar-cuenta]:not(:checked)')).map(cb => cb.getAttribute('data-nom-agregar-cuenta'));
     const quitarIds = Array.from(box.querySelectorAll('[data-nom-quitar-empleado]:checked')).map(cb => cb.getAttribute('data-nom-quitar-empleado'));
-    if (!agregar.length && !sinNominaIds.length && !quitarIds.length) { cerrar(); return; }
+    const inactivarIds = Array.from(box.querySelectorAll('[data-nom-inactivar-empleado]:checked')).map(cb => cb.getAttribute('data-nom-inactivar-empleado'));
+    if (!agregar.length && !sinNominaIds.length && !quitarIds.length && !inactivarIds.length) { cerrar(); return; }
 
     const nombresQuitar = dePrueba.filter(e => quitarIds.includes(e.id)).map(e => escapeHTMLNomina(e.nombre));
     const mensaje = [
       agregar.length ? `Se agregan o enlazan <strong>${agregar.length}</strong> persona${agregar.length === 1 ? '' : 's'} con cuenta.` : '',
       sinNominaIds.length ? `${sinNominaIds.length} cuenta${sinNominaIds.length === 1 ? ' queda' : 's quedan'} sin nómina.` : '',
-      nombresQuitar.length ? `Se quitan las personas de prueba: ${nombresQuitar.join(', ')}.` : ''
+      nombresQuitar.length ? `Se quitan las personas de prueba: ${nombresQuitar.join(', ')}.` : '',
+      inactivarIds.length ? `${inactivarIds.length} empleado${inactivarIds.length === 1 ? ' queda' : 's quedan'} inactivo${inactivarIds.length === 1 ? '' : 's'} (con su historial).` : ''
     ].filter(Boolean).join(' ');
 
     abrirAutorizacionAdmin({
       titulo: 'Actualizar personas de Nómina',
       mensaje,
       onConfirmar: async () => {
-        const resultado = await aplicarRevisionEmpleadosNomina({ agregar, sinNominaIds, quitarIds });
+        const resultado = await aplicarRevisionEmpleadosNomina({ agregar, sinNominaIds, quitarIds, inactivarIds });
         if (typeof registrarAuditoriaAdmin === 'function') {
           registrarAuditoriaAdmin({ modulo: 'nomina', accion: 'revisar_empleados_cuentas', descripcion: `Nómina actualizada con las cuentas dadas de alta: ${resultado.creados} agregada(s), ${resultado.enlazados} enlazada(s), ${resultado.sinNomina} sin nómina, ${resultado.quitados} persona(s) de prueba quitada(s)` });
         }
