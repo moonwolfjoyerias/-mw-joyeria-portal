@@ -296,7 +296,7 @@
 
   function lineaTiempo(p) {
     const pasos = PASOS_VISIBLES[p.categoria === 'foranea' ? 'foranea' : 'normal'];
-    const estado = p.estado === 'rechazado' ? 'por_confirmar' : p.estado;
+    const estado = p.estado === 'rechazado' ? 'por_confirmar' : p.estado === 'en_caja' ? 'confirmado' : p.estado;
     const i = pasos.indexOf(estado);
     const resumenMovil = i >= 0 ? `
       <div class="pedido-pasos-resumen-movil">
@@ -315,6 +315,7 @@
       case 'pago_disponible': return { texto: '✓ Todas están confirmadas en tu bolsita. Ya puedes pagar.', ok: true };
       case 'por_confirmar': return { texto: 'Separada para ti. Se guarda en tu bolsita en cuanto se confirme tu pago.', ok: false };
       case 'rechazado': return { texto: 'Separada para ti. Sube otro comprobante para que se guarde en tu bolsita.', ok: false };
+      case 'en_caja':
       case 'confirmado': return foranea ? { texto: 'Pago confirmado. El equipo está preparando tu paquete.', ok: false } : { texto: 'Pago confirmado. El equipo la está guardando en tu bolsita.', ok: false };
       case 'en_bolsita': return { texto: '✓ Ya está guardada en tu bolsita (caja de pagados).', ok: true };
       case 'empaquetado': return { texto: '✓ Ya está empaquetada para envío.', ok: true };
