@@ -127,6 +127,7 @@
           ${totalesHtml(p)}
         </ul>
         ${p.comprobante?.referencia ? `<p class="pagado-ref">Referencia: <strong>${esc(p.comprobante.referencia)}</strong></p>` : ''}
+        ${Number(p.comprobante?.saldoSolicitado) > 0 ? `<p class="pagado-ref"><strong>Usa ${pesos(Math.min(Number(p.total) || 0, Number(p.comprobante.saldoSolicitado)))} de su saldo a favor</strong></p>` : ''}
         ${p.estado === 'rechazado' ? `<p class="pagado-ref">Rechazado: ${esc(p.rechazo?.motivo || '')}. Puede mandar otro comprobante hoy; si no, las piezas regresan al catálogo.</p>` : ''}
         ${p.envioInfo ? `<p class="pagado-ref">Guía ${esc(p.envioInfo.paqueteria)} <strong>${esc(p.envioInfo.guia)}</strong></p>` : ''}
         ${acciones.length ? `<div class="pagado-acciones">${acciones.join('')}</div>` : ''}
@@ -241,16 +242,22 @@
   }
 
   async function revisarPago(p) {
+    // Si pidió pagar con su saldo a favor, solo se transfiere lo que falta.
+    const conSaldo = Math.min(Number(p.total) || 0, Number(p.comprobante?.saldoSolicitado) || 0);
+    const porTransferir = Math.round(((Number(p.total) || 0) - conSaldo) * 100) / 100;
     const box = modal(`
       <h3>Confirmar pago de ${esc(p.personaNombre)}</h3>
       <p class="modal-sub">Total: <strong>${pesos(p.total)}</strong>${Number(p.envio) > 0 ? ` (incluye envío ${pesos(p.envio)})` : ''} · ${p.piezas.length} pieza${p.piezas.length === 1 ? '' : 's'}</p>
-      <p class="modal-sub">Revisa el comprobante que te mandó por WhatsApp.</p>
+      ${conSaldo > 0 ? `<p class="modal-sub">Pidió pagar <strong>${pesos(conSaldo)}</strong> con su <strong>saldo a favor</strong>: se le descuenta al confirmar.${porTransferir > 0 ? ` Por transferencia: <strong>${pesos(porTransferir)}</strong>.` : ' Su saldo cubre todo: no hay transferencia que revisar.'}</p>` : ''}
+      <div ${porTransferir > 0 ? '' : 'hidden'}>
+      <p class="modal-sub">Revisa el comprobante que te mandó.</p>
       <label class="comprobante-ref">Referencia de la transferencia (obligatoria)
-        <input type="text" id="confRef" maxlength="60" value="${esc(p.comprobante?.referencia || '')}" placeholder="Obligatoria: referencia o clave de rastreo" required>
+        <input type="text" id="confRef" maxlength="60" value="${esc(p.comprobante?.referencia || '')}" placeholder="Obligatoria: referencia o clave de rastreo">
       </label>
       <label class="comprobante-ref">Monto que depositó
-        <input type="text" inputmode="decimal" id="confMonto" value="${Number(p.total) || 0}">
+        <input type="text" inputmode="decimal" id="confMonto" value="${porTransferir}">
       </label>
+      </div>
       <p class="modal-sub" id="confDeMas" hidden></p>
       <p class="modal-sub">Revisa que el dinero ya esté en la cuenta. Al confirmar se registra la venta en la <strong>Caja en línea</strong> y cuenta como su compra.</p>
       <p class="error-comprobante" id="confError" hidden></p>
@@ -265,14 +272,14 @@
     };
     const avisoDeMas = () => {
       const n = leerMontoConf();
-      const d = n == null ? 0 : Math.round((n - (Number(p.total) || 0)) * 100) / 100;
+      const d = n == null ? 0 : Math.round((n - porTransferir) * 100) / 100;
       const el = box.querySelector('#confDeMas');
       el.hidden = d === 0 || n == null;
       el.innerHTML = d > 0 ? `Depositó <strong>${pesos(d)}</strong> de más: se guardan como su <strong>saldo a favor</strong>.` : d < 0 ? `Depositó menos del total (faltan ${pesos(-d)}). Si falta dinero, rechaza el comprobante.` : '';
     };
     box.querySelector('#confMonto').addEventListener('input', avisoDeMas);
     box.querySelector('#confBtn').addEventListener('click', async (e) => {
-      const montoRecibido = leerMontoConf();
+      const montoRecibido = porTransferir > 0 ? leerMontoConf() : 0;
       if (montoRecibido == null) { const err = box.querySelector('#confError'); err.textContent = 'Escribe el monto que depositó, como 1250 o 1250.50.'; err.hidden = false; return; }
       e.target.disabled = true; e.target.textContent = 'Registrando…';
       const r = await confirmarPagoPedido(p, { referencia: box.querySelector('#confRef').value, montoRecibido });

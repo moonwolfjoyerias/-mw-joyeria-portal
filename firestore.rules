@@ -805,6 +805,17 @@ service cloud.firestore {
         && request.resource.data.personaId == personaId
         && request.resource.data.saldo is number
         && request.resource.data.saldo > (resource == null ? 0 : resource.data.get('saldo', 0));
+      // Staff: al confirmar un pago o un apartado pagado con saldo a favor, lo baja
+      // SOLO con un movimiento de uso escrito en la misma operación, y no más que ese monto.
+      allow update: if miRol() == 'staff'
+        && request.resource.data.personaId == personaId
+        && request.resource.data.saldo is number
+        && request.resource.data.saldo >= 0
+        && request.resource.data.get('ultimoMovimiento', '') is string
+        && request.resource.data.get('ultimoMovimiento', '') != resource.data.get('ultimoMovimiento', '')
+        && getAfter(/databases/$(database)/documents/brilloSaldoMovimientos/$(request.resource.data.ultimoMovimiento)).data.tipo == 'uso'
+        && getAfter(/databases/$(database)/documents/brilloSaldoMovimientos/$(request.resource.data.ultimoMovimiento)).data.personaId == personaId
+        && request.resource.data.saldo >= resource.data.get('saldo', 0) - getAfter(/databases/$(database)/documents/brilloSaldoMovimientos/$(request.resource.data.ultimoMovimiento)).data.monto - 0.01;
     }
     match /brilloSaldoMovimientos/{id} {
       allow read: if esInterno() || (estaAutenticado() && resource.data.personaId == miPerfil().personaId);
@@ -813,6 +824,11 @@ service cloud.firestore {
         && miPerfil().get('permisosBrillo', {}).get('acciones', {}).get('abonarSaldo', true) != false
         && request.resource.data.tipo == 'abono'
         && request.resource.data.monto is number && request.resource.data.monto > 0;
+      // Staff: el movimiento de uso que acompaña a la baja del saldo (ver brilloSaldos).
+      allow create: if miRol() == 'staff'
+        && request.resource.data.tipo == 'uso'
+        && request.resource.data.monto is number && request.resource.data.monto > 0
+        && getAfter(/databases/$(database)/documents/brilloSaldos/$(request.resource.data.personaId)).data.get('ultimoMovimiento', '') == id;
       // Admin: al fusionar dos cuentas el movimiento pasa a la cuenta nueva (solo personaId).
       allow update: if esAdmin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['personaId']);
       allow delete: if false;
