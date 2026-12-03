@@ -149,7 +149,11 @@ function actualizarReloj() {
   const label = box.querySelector('.countdown-label');
   const nota = box.querySelector('.countdown-note');
   if (label) label.textContent = 'Tu ventana de depósito vence en';
-  if (nota) nota.textContent = 'Paga en este plazo o pasa a tienda por tus piezas — de lo contrario se liberan.';
+  if (nota) {
+    const conSaldo = Number(ventana.depositoConSaldo) || 0;
+    nota.textContent = (conSaldo > 0 ? `Depósito: $${conSaldo.toLocaleString('es-MX')} (pagado con tu saldo a favor). ` : '')
+      + 'Paga en este plazo o pasa a tienda por tus piezas — de lo contrario se liberan.';
+  }
 
   const restante = Math.max(0, new Date(ventana.fechaVencimiento).getTime() - Date.now());
   const dias = Math.floor(restante / (1000 * 60 * 60 * 24));
