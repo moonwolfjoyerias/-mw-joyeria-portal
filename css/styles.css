@@ -6202,3 +6202,6 @@ body.contacto-pendiente { overflow: hidden; }
 .saldo-favor-apartado > div { display: flex; flex-direction: column; }
 .saldo-favor-usar { display: flex; gap: 0.6rem; align-items: flex-start; margin: 0.8rem 0; padding: 0.7rem 0.8rem; border-radius: 12px; background: #fbf3dc; border: 1px solid #c9a227; cursor: pointer; }
 .saldo-favor-usar input { margin-top: 0.2rem; width: 18px; height: 18px; }
+
+.saldo-partes { list-style: none; padding: 0; margin: 0 0 12px; }
+.saldo-partes li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--border, rgba(0,0,0,.08)); font-size: .9rem; }

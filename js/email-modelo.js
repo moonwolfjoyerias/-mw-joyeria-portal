@@ -96,7 +96,13 @@ function obtenerDestinatariosCorreoPorAudiencia(audiencia) {
 // propio archivo con su propia función agregarEvento()/agregarProducto()).
 // ============================================================
 
+// Decisión del equipo: los correos son solo para avisos PERSONALES (los
+// manda Firebase, ver functions/index.js). Un evento nuevo se avisa en la
+// campana de todas, pero ya no por correo masivo.
+const CORREO_EVENTOS_A_TODAS = false;
+
 function enviarCorreoNuevoEventoCalendario(evento) {
+  if (!CORREO_EVENTOS_A_TODAS) return;
   const destinatarios = obtenerDestinatariosCorreoPorAudiencia('emprendedoras_lideres');
   if (!destinatarios.length) return;
   const fecha = evento.fecha ? new Date(`${evento.fecha}T00:00:00`).toLocaleDateString('es-MX', { day: '2-digit', month: 'long', year: 'numeric' }) : '';

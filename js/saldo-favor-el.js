@@ -50,6 +50,33 @@ function _faltaEnVentana(v) {
     .reduce((s, p) => s + (Number(p.saldo) || 0), 0);
 }
 
+// De dónde viene el saldo que tiene hoy, con la fecha de cada parte (igual
+// que BRILLO, partesDelSaldo): lo usado se descuenta de lo más viejo.
+const _ORIGEN_SALDO = { cambio_fisico: 'Sobrante de cambio físico', transferencia: 'Transferencia', comision: 'Comisión guardada como saldo', excedente: 'Pagaste de más (transferencia)', edicion_ticket: 'Ajuste de un ticket', otro: 'Otro' };
+function partesSaldoFavor(movs, saldo) {
+  const r2 = n => Math.round(n * 100) / 100;
+  const abonos = movs.filter(m => m.tipo === 'abono').sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)))
+    .map(m => ({ monto: Number(m.monto) || 0, fecha: m.fecha, origen: _ORIGEN_SALDO[m.origen] || (m.folio ? _ORIGEN_SALDO.cambio_fisico : _ORIGEN_SALDO.otro) }));
+  let salidas = r2(movs.filter(m => m.tipo !== 'abono').reduce((t, m) => t + (Number(m.monto) || 0), 0));
+  abonos.forEach(a => { const menos = Math.min(a.monto, salidas); a.monto = r2(a.monto - menos); salidas = r2(salidas - menos); });
+  const partes = abonos.filter(a => a.monto > 0);
+  const explicado = r2(partes.reduce((t, p) => t + p.monto, 0));
+  if (r2(saldo - explicado) > 0) partes.unshift({ monto: r2(saldo - explicado), fecha: null, origen: 'Saldo anterior' });
+  return partes.sort((a, b) => String(b.fecha || '').localeCompare(String(a.fecha || '')));
+}
+
+async function _pintarPartesSaldo(cont, personaId) {
+  try {
+    const s = await dbFirestore.collection('brilloSaldoMovimientos').where('personaId', '==', personaId).get();
+    const partes = partesSaldoFavor(s.docs.map(d => d.data()), MI_SALDO_FAVOR);
+    if (!partes.length) { cont.innerHTML = ''; return; }
+    const fecha = f => (f ? new Date(f).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Sin fecha');
+    cont.innerHTML = `<p class="modal-sub"><strong>De dónde viene:</strong></p><ul class="saldo-partes">${partes.map(p => `<li><span>${_escSaldo(p.origen)} · ${fecha(p.fecha)}</span><strong>${textoSaldoFavor(p.monto)}</strong></li>`).join('')}</ul>`;
+  } catch (e) {
+    cont.innerHTML = '';
+  }
+}
+
 async function abrirSaldoFavorEL() {
   const overlay = document.getElementById('modalOverlay');
   const box = document.getElementById('modalBox');
@@ -59,11 +86,13 @@ async function abrirSaldoFavorEL() {
     <button class="modal-close" data-cerrar-saldo aria-label="Cerrar">&times;</button>
     <h3>Tu saldo a favor</h3>
     <p class="saldo-favor-grande">${textoSaldoFavor(MI_SALDO_FAVOR)}</p>
+    <div id="saldoFavorPartes"></div>
     <p class="modal-sub">Úsalo para pagar lo que quieras: al pagar un pedido, marca <strong>"Usar mi saldo a favor"</strong>; o úsalo en tu apartado aquí abajo. El equipo lo confirma y en ese momento se descuenta.</p>
     <div id="saldoFavorApartados"><p class="modal-sub">Buscando tus apartados…</p></div>`;
   overlay.classList.add('open');
   box.querySelector('[data-cerrar-saldo]').addEventListener('click', () => overlay.classList.remove('open'));
   const lista = box.querySelector('#saldoFavorApartados');
+  if (MI_SALDO_FAVOR > 0) _pintarPartesSaldo(box.querySelector('#saldoFavorPartes'), personaId);
   try {
     const s = await dbFirestore.collection('ventanasApartado').where('usuarioId', '==', personaId).get();
     const abiertas = s.docs.map(d => ({ id: d.id, ...d.data() }))
