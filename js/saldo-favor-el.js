@@ -68,10 +68,15 @@ function partesSaldoFavor(movs, saldo) {
 async function _pintarPartesSaldo(cont, personaId) {
   try {
     const s = await dbFirestore.collection('brilloSaldoMovimientos').where('personaId', '==', personaId).get();
-    const partes = partesSaldoFavor(s.docs.map(d => d.data()), MI_SALDO_FAVOR);
-    if (!partes.length) { cont.innerHTML = ''; return; }
+    const movs = s.docs.map(d => d.data());
+    const partes = MI_SALDO_FAVOR > 0 ? partesSaldoFavor(movs, MI_SALDO_FAVOR) : [];
+    const usos = movs.filter(m => m.tipo === 'uso' && Number(m.monto) > 0)
+      .sort((a, b) => String(b.fecha || '').localeCompare(String(a.fecha || ''))).slice(0, 10);
     const fecha = f => (f ? new Date(f).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Sin fecha');
-    cont.innerHTML = `<p class="modal-sub"><strong>De dónde viene:</strong></p><ul class="saldo-partes">${partes.map(p => `<li><span>${_escSaldo(p.origen)} · ${fecha(p.fecha)}</span><strong>${textoSaldoFavor(p.monto)}</strong></li>`).join('')}</ul>`;
+    let html = '';
+    if (partes.length) html += `<p class="modal-sub"><strong>De dónde viene:</strong></p><ul class="saldo-partes">${partes.map(p => `<li><span>${_escSaldo(p.origen)} · ${fecha(p.fecha)}</span><strong>${textoSaldoFavor(p.monto)}</strong></li>`).join('')}</ul>`;
+    if (usos.length) html += `<p class="modal-sub"><strong>En qué lo usaste:</strong></p><ul class="saldo-partes">${usos.map(m => `<li><span>${_escSaldo(m.nota || 'Pago')} · ${fecha(m.fecha)}</span><strong>−${textoSaldoFavor(Number(m.monto))}</strong></li>`).join('')}</ul>`;
+    cont.innerHTML = html;
   } catch (e) {
     cont.innerHTML = '';
   }
@@ -92,7 +97,7 @@ async function abrirSaldoFavorEL() {
   overlay.classList.add('open');
   box.querySelector('[data-cerrar-saldo]').addEventListener('click', () => overlay.classList.remove('open'));
   const lista = box.querySelector('#saldoFavorApartados');
-  if (MI_SALDO_FAVOR > 0) _pintarPartesSaldo(box.querySelector('#saldoFavorPartes'), personaId);
+  _pintarPartesSaldo(box.querySelector('#saldoFavorPartes'), personaId);
   try {
     const s = await dbFirestore.collection('ventanasApartado').where('usuarioId', '==', personaId).get();
     const abiertas = s.docs.map(d => ({ id: d.id, ...d.data() }))
@@ -113,7 +118,10 @@ async function abrirSaldoFavorEL() {
           </div>
           ${pedido
             ? `<span class="modal-sub">Ya pediste usar ${textoSaldoFavor(v.solicitudSaldo.monto)}: el equipo lo está revisando.</span>`
-            : `<button type="button" class="btn btn-primary" data-usar-saldo="${i}">Usar ${textoSaldoFavor(monto)}</button>`}
+            : para === 'deposito' && MI_SALDO_FAVOR < falta
+              ? `<span class="modal-sub">Tu saldo no alcanza para el depósito completo (${textoSaldoFavor(falta)}).</span>`
+              : MI_SALDO_FAVOR <= 0 ? ''
+              : `<button type="button" class="btn btn-primary" data-usar-saldo="${i}">Usar ${textoSaldoFavor(monto)}</button>`}
         </div>`;
     }).join('');
     lista.querySelectorAll('[data-usar-saldo]').forEach(btn => btn.addEventListener('click', async () => {
@@ -125,10 +133,8 @@ async function abrirSaldoFavorEL() {
       try {
         await dbFirestore.collection('ventanasApartado').doc(v.id).update({ solicitudSaldo: { monto, para, en: new Date().toISOString() } });
         if (typeof agregarNotificacion === 'function') {
-          agregarNotificacion({
-            texto: `${v.usuarioNombre || 'Una emprendedora'} pidió usar ${textoSaldoFavor(monto)} de su saldo a favor para ${para === 'deposito' ? 'el depósito de su apartado' : 'liquidar su apartado'}.`,
-            link: 'staff-apartados.html', rolDestino: 'staff', origen: 'emprendedora_lider'
-          });
+          const texto = `${v.usuarioNombre || 'Una emprendedora'} pidió usar ${textoSaldoFavor(monto)} de su saldo a favor para ${para === 'deposito' ? 'el depósito de su apartado' : 'liquidar su apartado'}. No manda comprobante: confírmalo en Apartados.`;
+          ['staff', 'encargado'].forEach(rolDestino => agregarNotificacion({ texto, link: 'staff-apartados.html', rolDestino, origen: 'emprendedora_lider' }));
         }
         btn.outerHTML = `<span class="modal-sub">Listo: el equipo confirmará el uso de ${textoSaldoFavor(monto)} de tu saldo.</span>`;
       } catch (e) {
