@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="es-MX">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tarjeta de regalo — MW Joyería</title>
+  <meta name="description" content="Tu tarjeta de regalo de MW Joyería: muéstrala en la tienda para pagar tus piezas.">
+  <meta name="robots" content="noindex">
+  <meta property="og:title" content="Tienes una tarjeta de regalo de MW Joyería">
+  <meta property="og:description" content="Oro laminado 18K y acero inoxidable. Muestra tu código QR en la tienda para usarla.">
+  <meta property="og:image" content="assets/images/favicon.png">
+  <link rel="icon" type="image/png" href="assets/images/favicon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Poppins:wght@300;400;500;600&display=swap">
+  <style>
+    :root { --morado: #5E1A8A; --morado-osc: #3b0f57; --lila: #C5ABF6; --marfil: #F8F4EF; --dorado: #CB924F; --texto: #2a1838; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; background: var(--marfil); color: var(--texto); font-family: 'Poppins', system-ui, sans-serif; display: flex; flex-direction: column; align-items: center; }
+    main { width: 100%; max-width: 480px; padding: 28px 16px 40px; display: flex; flex-direction: column; align-items: center; gap: 18px; }
+    .logo { font-family: 'Cinzel', serif; letter-spacing: .18em; color: var(--morado); font-size: 1.05rem; margin: 4px 0 0; }
+    h1 { font-family: 'Cinzel', serif; font-weight: 600; color: var(--morado); font-size: 1.5rem; text-align: center; margin: 0; text-wrap: balance; }
+    .sub { margin: -6px 0 0; text-align: center; color: #6b5a78; font-size: .92rem; }
+    .tarjeta { position: relative; width: 100%; aspect-ratio: 1.6 / 1; border-radius: 20px; padding: 22px 24px; color: #fff; overflow: hidden;
+      background: radial-gradient(120% 140% at 100% 0%, #8a3fc0 0%, var(--morado) 45%, var(--morado-osc) 100%);
+      box-shadow: 0 18px 40px rgba(59, 15, 87, .35); display: flex; flex-direction: column; justify-content: space-between;
+      opacity: 0; transform: translateY(10px) scale(.98); transition: opacity .6s cubic-bezier(.23,1,.32,1), transform .6s cubic-bezier(.23,1,.32,1); }
+    .tarjeta.lista { opacity: 1; transform: none; }
+    .tarjeta::before { content: ''; position: absolute; width: 260px; height: 260px; right: -90px; bottom: -120px; border-radius: 50%; background: radial-gradient(circle, rgba(203,146,79,.35), transparent 65%); }
+    .tarjeta::after { content: ''; position: absolute; inset: 11px; border: 1px solid rgba(203, 146, 79, .6); border-radius: 13px; pointer-events: none; }
+    .tarjeta.inactiva { filter: grayscale(.9); }
+    .t-cabeza { position: relative; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+    .t-marca { font-family: 'Cinzel', serif; letter-spacing: .16em; color: #e7c48f; font-size: 1.05rem; }
+    .t-tipo { font-size: .7rem; letter-spacing: .14em; text-transform: uppercase; opacity: .85; }
+    .t-cuerpo { position: relative; display: flex; flex-direction: column; gap: 2px; }
+    .t-et { font-size: .66rem; letter-spacing: .12em; text-transform: uppercase; opacity: .75; }
+    .t-para { font-size: 1.2rem; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .t-saldo { font-family: 'Cinzel', serif; font-size: 2.1rem; color: #f3d9a8; line-height: 1.1; }
+    .t-pie { position: relative; display: flex; flex-direction: column; gap: 2px; font-size: .74rem; }
+    .t-codigo { letter-spacing: .16em; opacity: .9; white-space: nowrap; }
+    #vence { opacity: .85; }
+    .qr-caja { width: 100%; background: #fff; border-radius: 18px; padding: 18px; display: flex; flex-direction: column; align-items: center; gap: 8px; box-shadow: 0 6px 20px rgba(94, 26, 138, .08); }
+    .qr-caja img { width: 210px; height: 210px; image-rendering: pixelated; }
+    .qr-caja p { margin: 0; text-align: center; font-size: .88rem; color: #5a4867; }
+    .estado { width: 100%; border-radius: 12px; padding: 12px 14px; font-size: .9rem; text-align: center; }
+    .estado.aviso { background: #fff3e2; color: #7a4a12; }
+    .estado.error { background: #fdecef; color: #8a1c35; }
+    .botones { width: 100%; display: flex; flex-direction: column; gap: 10px; }
+    .btn { display: flex; align-items: center; justify-content: center; min-height: 48px; border-radius: 999px; border: 1px solid var(--morado); font: 500 1rem 'Poppins', sans-serif; text-decoration: none; cursor: pointer; transition: transform .16s cubic-bezier(.23,1,.32,1), background .2s; }
+    .btn:active { transform: scale(.97); }
+    .btn-primario { background: var(--morado); color: #fff; }
+    .btn-sec { background: transparent; color: var(--morado); }
+    @media (hover: hover) and (pointer: fine) { .btn-primario:hover { background: #4b1470; } .btn-sec:hover { background: rgba(94, 26, 138, .06); } }
+    .donde { font-size: .82rem; color: #6b5a78; text-align: center; line-height: 1.5; }
+    .cargando { color: #6b5a78; }
+    @media (prefers-reduced-motion: reduce) { .tarjeta { transition: none; opacity: 1; transform: none; } .btn { transition: none; } }
+  </style>
+</head>
+<body>
+  <main>
+    <p class="logo">MW JOYERÍA</p>
+    <h1 id="titulo">Tu tarjeta de regalo</h1>
+    <p class="sub" id="sub">Cargando…</p>
+
+    <div class="tarjeta" id="tarjeta" aria-live="polite">
+      <div class="t-cabeza"><span class="t-marca">MW JOYERÍA</span><span class="t-tipo">Tarjeta de regalo</span></div>
+      <div class="t-cuerpo">
+        <span class="t-et">Para</span>
+        <span class="t-para" id="para">—</span>
+        <span class="t-et">Balance</span>
+        <span class="t-saldo" id="saldo">—</span>
+      </div>
+      <div class="t-pie"><span class="t-codigo" id="codigo"></span><span id="vence"></span></div>
+    </div>
+
+    <div class="estado" id="estado" hidden></div>
+
+    <div class="qr-caja" id="qrCaja" hidden>
+      <img id="qr" alt="Código QR de tu tarjeta de regalo">
+      <p>Muestra este código en la caja para pagar con tu tarjeta. Puedes usarla en varias compras hasta que se acabe.</p>
+    </div>
+
+    <div class="botones">
+      <button class="btn btn-primario" id="guardar" type="button" hidden>Guardar imagen de mi tarjeta</button>
+      <a class="btn btn-sec" href="https://wa.me/524448100805?text=Hola%2C%20tengo%20una%20tarjeta%20de%20regalo%20de%20MW%20Joyer%C3%ADa" target="_blank" rel="noopener">Escribir por WhatsApp a la tienda</a>
+      <a class="btn btn-sec" href="catalogo-publico.html">Ver el catálogo</a>
+    </div>
+    <p class="donde">Centro Joyero San Luis, Ignacio Aldama 400, local 21<br>Centro Histórico, San Luis Potosí · WhatsApp 444 810 0805</p>
+  </main>
+
+  <script src="js/vendor/qrcode-generator.js"></script>
+  <script src="js/vendor/html2canvas-1.4.1.min.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore-compat.js"></script>
+  <script src="js/firebase-config.js?v=2"></script>
+  <script src="js/firebase-init.js?v=4"></script>
+  <script src="js/tarjeta-regalo.js?v=1"></script>
+</body>
+</html>

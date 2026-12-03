@@ -817,6 +817,28 @@ service cloud.firestore {
         && getAfter(/databases/$(database)/documents/brilloSaldoMovimientos/$(request.resource.data.ultimoMovimiento)).data.personaId == personaId
         && request.resource.data.saldo >= resource.data.get('saldo', 0) - getAfter(/databases/$(database)/documents/brilloSaldoMovimientos/$(request.resource.data.ultimoMovimiento)).data.monto - 0.01;
     }
+    // tarjetasRegalo/{codigo} — Tarjetas de regalo digitales (BRILLO → Ventas).
+    // Cualquiera puede leer UNA tarjeta si conoce su código (su página
+    // pública con QR y balance), pero nadie puede listarlas. Administración
+    // las crea y ajusta; el equipo descuenta el balance al cobrar con ella
+    // (solo puede bajar, y solo esos campos) y Admin lo devuelve al cancelar.
+    match /tarjetasRegalo/{codigo} {
+      allow get: if true;
+      allow list: if esInterno();
+      allow create, delete: if esAdmin();
+      allow update: if esAdmin()
+        || (esInterno()
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['saldo', 'actualizadoEn'])
+            && request.resource.data.saldo is number
+            && request.resource.data.saldo >= 0
+            && request.resource.data.saldo < resource.data.saldo);
+    }
+    match /tarjetasRegaloMovimientos/{id} {
+      allow read: if esInterno();
+      allow create: if esInterno();
+      allow update, delete: if esAdmin();
+    }
+
     match /brilloSaldoMovimientos/{id} {
       allow read: if esInterno() || (estaAutenticado() && resource.data.personaId == miPerfil().personaId);
       // Admin edita o borra cualquier movimiento (historial editable; el saldo se recalcula en BRILLO).
