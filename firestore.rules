@@ -819,6 +819,9 @@ service cloud.firestore {
     }
     match /brilloSaldoMovimientos/{id} {
       allow read: if esInterno() || (estaAutenticado() && resource.data.personaId == miPerfil().personaId);
+      // Admin corrige solo la fecha de un movimiento (queda la fecha original).
+      allow update: if esAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['fecha', 'fechaOriginal', 'fechaCambiadaPor', 'fechaCambiadaEn']);
       allow create: if miRol() in ['encargado', 'admin'];
       allow create: if miRol() == 'staff'
         && miPerfil().get('permisosBrillo', {}).get('acciones', {}).get('abonarSaldo', true) != false
