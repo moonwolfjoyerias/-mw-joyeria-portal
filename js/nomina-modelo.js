@@ -95,18 +95,164 @@ function esEmpleadoNominaDePrueba(empleado) {
 // tarifa ordinaria por hora. pagoHoraExtra se sigue guardando en el
 // empleado (se recalcula en crearEmpleadoNomina/editarEmpleadoNomina)
 // solo para no romper nada que ya lo lea (ej. el comprobante en PDF).
+//
+// Sueldo POR SEMANA (el de siempre; también cuando el empleado no trae
+// tipoSueldo) o POR HORA (tipoSueldo 'hora' + tarifaHora). Por hora:
+// hora normal = tarifaHora, hora extra = 2 × tarifaHora, salario
+// diario = tarifaHora × horasPorDia, y salarioBase se guarda como
+// tarifaHora × diasPorSemana × horasPorDia (la semana normal estimada).
+// Mismas reglas que BRILLO (src/nomina/modelo.ts).
+function esSueldoPorHoraNomina(empleado) {
+  return empleado?.tipoSueldo === 'hora';
+}
+
 function calcularSalarioDiarioEmpleado(empleado) {
+  if (esSueldoPorHoraNomina(empleado)) return (Number(empleado.tarifaHora) || 0) * (Number(empleado.horasPorDia) || 8);
   const dias = Number(empleado?.diasPorSemana) || 6;
   return (Number(empleado?.salarioBase) || 0) / dias;
 }
 
 function calcularTarifaHoraNormalEmpleado(empleado) {
+  if (esSueldoPorHoraNomina(empleado)) return Number(empleado.tarifaHora) || 0;
   const horas = Number(empleado?.horasPorDia) || 8;
   return calcularSalarioDiarioEmpleado(empleado) / horas;
 }
 
 function calcularTarifaHoraExtraEmpleado(empleado) {
   return 2 * calcularTarifaHoraNormalEmpleado(empleado);
+}
+
+// ============================================================
+// TIPO DE SUELDO, PRIMA DOMINICAL (mismas reglas que BRILLO)
+// ============================================================
+
+const PRIMA_DOMINICAL = 0.25; // 25 % del salario diario por domingo trabajado
+const CONCEPTO_PRIMA_DOMINICAL = { id: 'prima_dominical', nombre: 'Prima dominical', tipo: 'percepcion', activo: true, fijo: true };
+const NOMBRE_SUELDO_POR_HORA_NOMINA = 'Sueldo base (por hora)';
+const TIPOS_SUELDO_NOMINA = { semana: 'Por semana', hora: 'Por hora' };
+const FALTA_HORARIO_NOMINA = 'Captura días por semana y horas por turno.';
+const AVISO_CAMBIO_SUELDO_NOMINA = 'El cambio aplica desde la próxima semana que se capture.';
+
+function redondearCentavosNomina(n) {
+  return Math.round((n + Number.EPSILON) * 100) / 100;
+}
+
+function formatearDineroModeloNomina(n) {
+  return `$${(Number(n) || 0).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+// Sueldo de una semana normal: el semanal, o pago por hora × días × horas.
+function calcularSemanaEstimadaNomina(empleado) {
+  if (!esSueldoPorHoraNomina(empleado)) return Number(empleado?.salarioBase) || 0;
+  return redondearCentavosNomina((Number(empleado.tarifaHora) || 0) * (Number(empleado.diasPorSemana) || 0) * (Number(empleado.horasPorDia) || 0));
+}
+
+// Cómo se muestra el sueldo en la ficha, la tabla y las solicitudes:
+// "Salario base semanal", o "Pago por hora" + "Semana estimada".
+function textoSueldoNomina(empleado) {
+  return esSueldoPorHoraNomina(empleado)
+    ? { etiqueta: 'Pago por hora', valor: Number(empleado.tarifaHora) || 0, unidad: '/hora', semanaEstimada: calcularSemanaEstimadaNomina(empleado) }
+    : { etiqueta: 'Salario base semanal', valor: Number(empleado?.salarioBase) || 0, unidad: '/semana', semanaEstimada: null };
+}
+
+// Días y horas son obligatorios (ya no se suponen 6 y 8); por hora,
+// también el pago por hora.
+function validarSueldoNomina(datos) {
+  if (!(Number(datos.diasPorSemana) > 0) || !(Number(datos.horasPorDia) > 0)) return FALTA_HORARIO_NOMINA;
+  if (esSueldoPorHoraNomina(datos) && !(Number(datos.tarifaHora) > 0)) return 'Captura el pago por hora.';
+  return null;
+}
+
+// Los campos de sueldo tal como se guardan.
+function camposSueldoNomina(datos) {
+  const diasPorSemana = Number(datos.diasPorSemana) || 0;
+  const horasPorDia = Number(datos.horasPorDia) || 0;
+  if (esSueldoPorHoraNomina(datos)) {
+    const tarifaHora = Number(datos.tarifaHora) || 0;
+    return { tipoSueldo: 'hora', tarifaHora, salarioBase: redondearCentavosNomina(tarifaHora * diasPorSemana * horasPorDia), diasPorSemana, horasPorDia };
+  }
+  return { tipoSueldo: 'semana', salarioBase: Number(datos.salarioBase) || 0, diasPorSemana, horasPorDia };
+}
+
+function describirSueldoNomina(empleado) {
+  return esSueldoPorHoraNomina(empleado)
+    ? `Por hora (${formatearDineroModeloNomina(empleado.tarifaHora)}/hora)`
+    : `Por semana (${formatearDineroModeloNomina(empleado.salarioBase)}/semana)`;
+}
+
+// Texto para el historial cuando cambia el tipo de sueldo (null si no cambió).
+function describirCambioTipoSueldoNomina(nombre, antes, despues) {
+  if ((antes?.tipoSueldo === 'hora' ? 'hora' : 'semana') === (despues?.tipoSueldo === 'hora' ? 'hora' : 'semana')) return null;
+  return `Tipo de sueldo de ${nombre}: ${describirSueldoNomina(antes)} → ${describirSueldoNomina(despues)}. ${AVISO_CAMBIO_SUELDO_NOMINA}`;
+}
+
+// Fila de sueldo base de quien cobra por hora: solo se cambia la
+// cantidad (horas); el importe viene de su ficha.
+function esFilaSueldoPorHoraNomina(fila) {
+  return fila?.conceptoId === 'sueldo_base' && (fila.porHora === true || fila.nombre === NOMBRE_SUELDO_POR_HORA_NOMINA);
+}
+
+// Total de una fila: cantidad × importe (la prima dominical, redondeada a centavos).
+function calcularTotalFilaNomina(fila) {
+  const total = (Number(fila.cantidad) || 0) * (Number(fila.importe) || 0);
+  return fila.conceptoId === CONCEPTO_PRIMA_DOMINICAL.id ? redondearCentavosNomina(total) : total;
+}
+
+// Fila de sueldo base de una semana nueva. Por hora: cantidad = días ×
+// horas, importe = pago por hora.
+function construirFilaSueldoBaseNomina(empleado, filaId) {
+  if (esSueldoPorHoraNomina(empleado)) {
+    const horas = (Number(empleado.diasPorSemana) || 0) * (Number(empleado.horasPorDia) || 0);
+    const tarifa = Number(empleado.tarifaHora) || 0;
+    return { filaId, conceptoId: 'sueldo_base', nombre: NOMBRE_SUELDO_POR_HORA_NOMINA, tipo: 'percepcion', cantidad: horas, importe: tarifa, total: horas * tarifa, porHora: true };
+  }
+  const salarioBase = Number(empleado.salarioBase) || 0;
+  return { filaId, conceptoId: 'sueldo_base', nombre: 'Sueldo base', tipo: 'percepcion', cantidad: 1, importe: salarioBase, total: salarioBase };
+}
+
+function tienePrimaDominicalNomina(conceptos) {
+  return (conceptos || []).some(f => f.conceptoId === CONCEPTO_PRIMA_DOMINICAL.id);
+}
+
+// "N domingo(s) × 25 % de $diario = $total".
+function resumenPrimaDominicalNomina(empleado, domingos) {
+  const diario = calcularSalarioDiarioEmpleado(empleado);
+  return { domingos, diario, importe: PRIMA_DOMINICAL * diario, total: redondearCentavosNomina(domingos * PRIMA_DOMINICAL * diario) };
+}
+
+// "+ Prima dominical": una sola fila por semana; los domingos son un
+// entero de 1 o más. Regresa la fila nueva (no la agrega).
+function construirFilaPrimaDominicalNomina(conceptos, empleado, domingos, filaId = `fila-${Date.now()}`) {
+  if (tienePrimaDominicalNomina(conceptos)) return { ok: false, error: 'Ya tiene prima dominical; cambia la cantidad en esa fila.' };
+  if (!Number.isInteger(domingos) || domingos < 1) return { ok: false, error: 'Captura cuántos domingos trabajó (1 o más).' };
+  const fila = {
+    filaId,
+    conceptoId: CONCEPTO_PRIMA_DOMINICAL.id,
+    nombre: CONCEPTO_PRIMA_DOMINICAL.nombre,
+    tipo: 'percepcion',
+    cantidad: domingos,
+    importe: PRIMA_DOMINICAL * calcularSalarioDiarioEmpleado(empleado)
+  };
+  fila.total = calcularTotalFilaNomina(fila);
+  return { ok: true, fila };
+}
+
+// Conceptos fijos que faltan en el catálogo guardado (hoy solo la prima
+// dominical).
+function conceptosFaltantesNomina(conceptos) {
+  return (conceptos || []).some(c => c.id === CONCEPTO_PRIMA_DOMINICAL.id) ? [] : [{ ...CONCEPTO_PRIMA_DOMINICAL }];
+}
+
+// Al abrir Nómina (Admin / Encargado con permiso): si el catálogo no
+// tiene la prima dominical, se agrega UNA vez, sin tocar los demás
+// conceptos. Si BRILLO ya la agregó, no se vuelve a escribir.
+function asegurarConceptosFijosNomina() {
+  const conceptos = obtenerConceptosNomina();
+  const faltan = conceptosFaltantesNomina(conceptos);
+  if (!faltan.length) return false;
+  conceptos.push(...faltan);
+  guardarConceptosNomina(conceptos);
+  return true;
 }
 
 // ============================================================
@@ -144,7 +290,26 @@ function calcularDiasDesfaseInicio(fechaInicioISO) {
 // sueltos (no entró justo un miércoles).
 function puedeAplicarDesfaseInicioNomina(empleado) {
   if (!empleado || empleado.desfaseInicioEstado) return false;
+  if (esSueldoPorHoraNomina(empleado)) return false; // se paga por hora
   return calcularDiasDesfaseInicio(empleado.fechaInicio) < 7;
+}
+
+// Por qué no se puede usar "De inicio" (null si sí se puede).
+function razonSinDesfaseInicioNomina(empleado) {
+  if (puedeAplicarDesfaseInicioNomina(empleado)) return null;
+  const d = empleado?.desfaseInicioEstado;
+  if (d) return d.pagado ? 'Ya se pagó su desfase de inicio; no se puede volver a aplicar.' : `Ya está aplicado (semana ${formatearRangoSemanaNomina(d.periodoAplicado)}), pendiente de pago.`;
+  if (esSueldoPorHoraNomina(empleado)) return 'No disponible: se paga por hora.';
+  return 'Este empleado no tiene desfase de inicio: su fecha de inicio coincide con el arranque de la semana de referencia (miércoles).';
+}
+
+// La ventana "Desfase de horas" abre en "De inicio" solo si se puede usar.
+function tipoInicialDesfaseNomina(empleado) {
+  return puedeAplicarDesfaseInicioNomina(empleado) ? 'inicio' : 'normal';
+}
+
+function opcionDesfaseInicioNomina(empleado) {
+  return `De inicio (primera semana incompleta)${puedeAplicarDesfaseInicioNomina(empleado) ? '' : ' — no disponible'}`;
 }
 
 // Aplica el ajuste UNA sola vez, directo sobre la fila de sueldo base
@@ -286,7 +451,7 @@ function existeNumeroEmpleado(numeroEmpleado, excluirId) {
   return obtenerEmpleadosNomina().some(e => e.numeroEmpleado.toLowerCase() === String(numeroEmpleado || '').toLowerCase() && e.id !== excluirId);
 }
 
-function crearEmpleadoNomina({ numeroEmpleado, nombre, cargo, fechaInicio, salarioBase, fotoUrl, metodoPago, diasPorSemana, horasPorDia }) {
+function crearEmpleadoNomina({ numeroEmpleado, nombre, cargo, fechaInicio, salarioBase, fotoUrl, metodoPago, diasPorSemana, horasPorDia, tipoSueldo, tarifaHora, datosPendientes }) {
 
   numeroEmpleado = String(numeroEmpleado || '').trim();
   nombre = String(nombre || '').trim();
@@ -300,6 +465,8 @@ function crearEmpleadoNomina({ numeroEmpleado, nombre, cargo, fechaInicio, salar
   if (existeNumeroEmpleado(numeroEmpleado)) {
     return { ok: false, error: 'Ya existe un empleado con ese número.' };
   }
+  const errorSueldo = validarSueldoNomina({ tipoSueldo, tarifaHora, diasPorSemana, horasPorDia });
+  if (errorSueldo) return { ok: false, error: errorSueldo };
 
   const empleados = obtenerEmpleadosNomina();
   const nuevo = {
@@ -309,14 +476,13 @@ function crearEmpleadoNomina({ numeroEmpleado, nombre, cargo, fechaInicio, salar
     cargo,
     fechaInicio: fechaInicio || new Date().toISOString().slice(0, 10),
     fechaBaja: null,
-    salarioBase: Number(salarioBase) || 0,
-    diasPorSemana: Number(diasPorSemana) || 6,
-    horasPorDia: Number(horasPorDia) || 8,
+    ...camposSueldoNomina({ tipoSueldo, tarifaHora, salarioBase, diasPorSemana, horasPorDia }),
     desfaseInicioEstado: null,
     estado: 'activo',
     fotoUrl: fotoUrl || '',
     metodoPago: metodoPago || 'Efectivo'
   };
+  if (datosPendientes) nuevo.datosPendientes = true;
   nuevo.pagoHoraExtra = calcularTarifaHoraExtraEmpleado(nuevo);
 
   empleados.push(nuevo);
@@ -336,22 +502,38 @@ function editarEmpleadoNomina(id, cambios) {
     return { ok: false, error: 'Ya existe un empleado con ese número.' };
   }
 
+  // Sueldo: lo que no venga en `cambios` se queda como estaba; días y
+  // horas ya no se suponen 6 y 8 (si faltan, no se guarda).
+  const sueldo = {
+    tipoSueldo: cambios.tipoSueldo !== undefined ? cambios.tipoSueldo : empleado.tipoSueldo,
+    tarifaHora: cambios.tarifaHora !== undefined ? cambios.tarifaHora : empleado.tarifaHora,
+    salarioBase: cambios.salarioBase !== undefined ? cambios.salarioBase : empleado.salarioBase,
+    diasPorSemana: cambios.diasPorSemana !== undefined ? cambios.diasPorSemana : empleado.diasPorSemana,
+    horasPorDia: cambios.horasPorDia !== undefined ? cambios.horasPorDia : empleado.horasPorDia
+  };
+  const errorSueldo = validarSueldoNomina(sueldo);
+  if (errorSueldo) return { ok: false, error: errorSueldo };
+
+  const antes = { tipoSueldo: empleado.tipoSueldo, tarifaHora: empleado.tarifaHora, salarioBase: empleado.salarioBase };
   Object.assign(empleado, {
     numeroEmpleado: cambios.numeroEmpleado ?? empleado.numeroEmpleado,
     nombre: cambios.nombre ?? empleado.nombre,
     cargo: CARGOS_NOMINA[cambios.cargo] ? cambios.cargo : empleado.cargo,
     fechaInicio: cambios.fechaInicio ?? empleado.fechaInicio,
-    salarioBase: cambios.salarioBase !== undefined ? Number(cambios.salarioBase) || 0 : empleado.salarioBase,
-    diasPorSemana: cambios.diasPorSemana !== undefined ? Number(cambios.diasPorSemana) || 6 : (empleado.diasPorSemana || 6),
-    horasPorDia: cambios.horasPorDia !== undefined ? Number(cambios.horasPorDia) || 8 : (empleado.horasPorDia || 8),
+    ...camposSueldoNomina(sueldo),
     fotoUrl: cambios.fotoUrl ?? empleado.fotoUrl,
     metodoPago: cambios.metodoPago ?? empleado.metodoPago ?? 'Efectivo',
     datosPendientes: false
   });
+  // tarifaHora solo existe cuando cobra por hora.
+  if (empleado.tipoSueldo !== 'hora') delete empleado.tarifaHora;
   empleado.pagoHoraExtra = calcularTarifaHoraExtraEmpleado(empleado);
 
   guardarEmpleadosNomina(empleados);
-  return { ok: true, empleado };
+  // Las semanas ya guardadas o pagadas no se recalculan: el cambio de
+  // tipo de sueldo solo afecta las semanas nuevas. Quien llama lo
+  // registra en la auditoría con este texto.
+  return { ok: true, empleado, cambioTipoSueldo: describirCambioTipoSueldoNomina(empleado.nombre, antes, empleado) };
 
 }
 
@@ -388,6 +570,7 @@ function construirConceptosNominaEjemplo() {
     { id: 'bono', nombre: 'Bono', tipo: 'percepcion', activo: true },
     { id: 'comision_especial', nombre: 'Comisión especial', tipo: 'percepcion', activo: true },
     { id: 'otro_percepcion', nombre: 'Otro (percepción)', tipo: 'percepcion', activo: true },
+    { ...CONCEPTO_PRIMA_DOMINICAL },
     { id: 'falta', nombre: 'Falta', tipo: 'deduccion', activo: true, fijo: true },
     { id: 'deduccion', nombre: 'Deducción', tipo: 'deduccion', activo: true },
     { id: 'otro_deduccion', nombre: 'Otro (deducción)', tipo: 'deduccion', activo: true }
@@ -590,11 +773,7 @@ function obtenerPeriodoNomina(empleadoId, periodoKey) {
   const empleado = obtenerEmpleadoNominaPorId(empleadoId);
   if (!empleado) return null;
 
-  const salarioBase = Number(empleado.salarioBase) || 0;
-
-  const conceptos = [
-    { filaId: `fila-${Date.now()}-1`, conceptoId: 'sueldo_base', nombre: 'Sueldo base', tipo: 'percepcion', cantidad: 1, importe: salarioBase, total: salarioBase }
-  ];
+  const conceptos = [construirFilaSueldoBaseNomina(empleado, `fila-${Date.now()}-1`)];
 
   const totales = calcularTotalesPeriodo(conceptos);
 
@@ -1003,7 +1182,7 @@ function guardarSolicitudesNomina(solicitudes) {
   guardarNominaSolicitudesRepo(solicitudes);
 }
 
-function crearSolicitudAltaNomina({ nombre, fechaInicio, salarioBase, pagoHoraExtra, numeroEmpleado, cargo, fotoUrl, correo, celular, solicitadoPor, solicitadoPorId }) {
+function crearSolicitudAltaNomina({ nombre, fechaInicio, salarioBase, pagoHoraExtra, numeroEmpleado, cargo, fotoUrl, correo, celular, solicitadoPor, solicitadoPorId, tipoSueldo, tarifaHora, diasPorSemana, horasPorDia }) {
 
   if (!nombre || !numeroEmpleado) {
     return { ok: false, error: 'Nombre y número de empleado son obligatorios.' };
@@ -1011,6 +1190,9 @@ function crearSolicitudAltaNomina({ nombre, fechaInicio, salarioBase, pagoHoraEx
   if (existeNumeroEmpleado(numeroEmpleado)) {
     return { ok: false, error: 'Ya existe un empleado con ese número.' };
   }
+  const errorSueldo = validarSueldoNomina({ tipoSueldo, tarifaHora, diasPorSemana, horasPorDia });
+  if (errorSueldo) return { ok: false, error: errorSueldo };
+  const sueldo = camposSueldoNomina({ tipoSueldo, tarifaHora, salarioBase, diasPorSemana, horasPorDia });
 
   const solicitudes = obtenerSolicitudesNomina();
   const nueva = {
@@ -1020,8 +1202,8 @@ function crearSolicitudAltaNomina({ nombre, fechaInicio, salarioBase, pagoHoraEx
     cuentaInternaId: null,
     datosAlta: {
       nombre, fechaInicio,
-      salarioBase: Number(salarioBase) || 0,
-      pagoHoraExtra: Number(pagoHoraExtra) || 0,
+      ...sueldo,
+      pagoHoraExtra: sueldo.tipoSueldo === 'hora' ? 2 * sueldo.tarifaHora : Number(pagoHoraExtra) || 0,
       numeroEmpleado, cargo: cargo || 'staff',
       fotoUrl: fotoUrl || '', correo: correo || '', celular: celular || ''
     },
@@ -1134,7 +1316,12 @@ async function aprobarSolicitudNomina(id, { usuarioAdminId, usuarioAdminNombre }
 
   if (solicitud.tipo === 'alta') {
 
-    const resultado = crearEmpleadoNomina(solicitud.datosAlta);
+    // Una solicitud de antes de este cambio no trae días ni horas: se
+    // crea como antes (6 y 8) pero queda marcada "Falta completar
+    // datos" para que se capturen al editarlo.
+    const datosAlta = solicitud.datosAlta || {};
+    const esVieja = !datosAlta.tipoSueldo && !(Number(datosAlta.diasPorSemana) > 0 && Number(datosAlta.horasPorDia) > 0);
+    const resultado = crearEmpleadoNomina(esVieja ? { ...datosAlta, diasPorSemana: 6, horasPorDia: 8, datosPendientes: true } : datosAlta);
     if (!resultado.ok) return resultado;
     solicitud.empleadoId = resultado.empleado.id;
     empleadoResultante = resultado.empleado;
