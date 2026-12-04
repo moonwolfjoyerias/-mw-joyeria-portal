@@ -888,8 +888,43 @@ service cloud.firestore {
     // El resto de las colecciones de BRILLO: personal interno.
     match /{coleccion}/{id} {
       allow read, write: if coleccion.matches('brillo[A-Z].*')
-        && !(coleccion in ['brilloVentas', 'brilloTicketsPersona', 'brilloSaldos', 'brilloSaldoMovimientos', 'brilloCambiosFisicos', 'brilloGarantias', 'brilloMovimientosStock', 'brilloConfig'])
+        && !(coleccion in ['brilloVentas', 'brilloTicketsPersona', 'brilloSaldos', 'brilloSaldoMovimientos', 'brilloCambiosFisicos', 'brilloGarantias', 'brilloMovimientosStock', 'brilloConfig', 'brilloArbol'])
         && esInterno();
+    }
+
+    // brilloArbol/{arbol|meta} — árbol de equipo de mi-equipo dentro de la
+    // Firebase de MW (ver src/arbol/fuente.ts en BRILLO):
+    //   arbol { value: JSON de la lista de personas, updatedAt }
+    //   meta  { value: JSON { lastTreeUpdate, lastPointsUpdate }, updatedAt }
+    // Leer: personal con cuenta activa. Crear (la mudanza, una vez): Admin.
+    // Actualizar: Admin, Encargado y Staff (cada compra en caja actualiza los
+    // puntos). Borrar: nadie (sin arbol, BRILLO volvería a mi-equipo con datos
+    // viejos). Solo `value` (texto, máx. 900 KB, sin contraseñas) y `updatedAt`
+    // (hora del servidor). Está fuera de la regla general de "brillo…" de arriba.
+    match /brilloArbol/{docId} {
+      function perfilArbol() {
+        return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+      }
+      function personalArbol(roles) {
+        return request.auth != null
+          && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+          && perfilArbol().rol in roles
+          && perfilArbol().get('activa', true) != false;
+      }
+      function formaArbol() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['value', 'updatedAt'])
+          && d.value is string
+          && d.value.size() <= 900000
+          && d.updatedAt == request.time
+          // Nunca contraseñas (BRILLO guarda el JSON en una sola línea).
+          && !d.value.matches('.*"(viewPassword|password|contrasena|contraseña)":.*');
+      }
+
+      allow read: if docId in ['arbol', 'meta'] && personalArbol(['admin', 'encargado', 'staff']);
+      allow create: if docId in ['arbol', 'meta'] && personalArbol(['admin']) && formaArbol();
+      allow update: if docId in ['arbol', 'meta'] && personalArbol(['admin', 'encargado', 'staff']) && formaArbol();
+      allow delete: if false;
     }
 
     // Copia congelada del árbol de mi-equipo (fuente oficial hasta nov 2026).
@@ -907,11 +942,6 @@ service cloud.firestore {
     // defecto hasta que tenga su propia migración y sus propias reglas.
     match /{document=**} {
       allow read, write: if false;
-    }
-    match /tickets/{archivo} {
-  allow write: if request.auth != null
-    && request.resource.contentType == 'application/pdf'
-    && request.resource.size < 2 * 1024 * 1024;
     }
 
   }
