@@ -747,6 +747,17 @@ service cloud.firestore {
         && esInterno();
     }
 
+    // Copia congelada del árbol de mi-equipo (fuente oficial hasta nov 2026).
+    // Solo Administración; nunca se borra.
+    match /historialMiEquipo/{id} {
+      allow read, create, update: if esAdmin();
+      allow delete: if false;
+    }
+    match /historialMiEquipoMiembros/{id} {
+      allow read, create, update: if esAdmin();
+      allow delete: if false;
+    }
+
     // Todo lo que no esté arriba sigue en localStorage — se deniega por
     // defecto hasta que tenga su propia migración y sus propias reglas.
     match /{document=**} {

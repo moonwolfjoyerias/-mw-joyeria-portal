@@ -143,7 +143,8 @@ function renderSeccionActual() {
     notificaciones: renderSeccionNotificaciones,
     correos: renderSeccionCorreos,
     sistema: renderSeccionSistema,
-    auditoria: renderSeccionAuditoria
+    auditoria: renderSeccionAuditoria,
+    historialMiEquipo: renderSeccionHistorialMiEquipo
   }[seccionActual];
   if (render) render();
   actualizarBarraGuardar();

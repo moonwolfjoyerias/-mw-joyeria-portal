@@ -4941,6 +4941,31 @@ h1 .icon-inline, h2 .icon-inline, h3 .icon-inline { width: 0.75em; height: 0.75e
 
 .cfg-notif-lista { display: flex; flex-direction: column; gap: 2px; }
 
+/* Configuración → Historial de mi-equipo */
+.hme-limite { display: inline-block; margin: 0 0 0.5rem; padding: 3px 10px; border-radius: 999px; background: var(--mw-lilac-soft); color: var(--mw-accent-text); font-size: 0.75rem; font-weight: 600; }
+.hme-datos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 16px; margin: 0 0 1rem; }
+.hme-datos div { border-left: 2px solid var(--mw-gold-soft); padding-left: 10px; }
+.hme-datos dt { font-size: 0.72rem; font-weight: 600; color: var(--mw-text-muted); margin: 0 0 2px; }
+.hme-datos dd { margin: 0; font-size: 0.9rem; color: var(--mw-text); font-weight: 600; }
+.hme-tabla { max-width: 460px; }
+.hme-tabla .hme-num { text-align: right; font-variant-numeric: tabular-nums; }
+.hme-tabla tfoot th { border-top: 1px solid var(--mw-border-b); }
+.hme-acciones { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 1.1rem; }
+.hme-acciones .btn { width: auto; min-height: 44px; }
+.hme-estado { font-size: 0.8rem; color: var(--mw-text-muted); }
+.hme-vacio { font-size: 0.85rem; color: var(--mw-text-muted); margin: 0; }
+.hme-ok { color: #1f6b3a; }
+.hme-mal, .hme-error { color: #a3231f; }
+.hme-error { font-size: 0.85rem; margin: 0.6rem 0 0; }
+.hme-verificada { margin: 0.9rem 0 0; padding: 0.75rem 1rem; border-radius: 10px; background: #eaf5ee; color: #1f6b3a; font-size: 0.85rem; font-weight: 600; }
+.hme-verificada span { font-weight: 400; }
+.hme-diferencias { margin: 0.9rem 0 0; padding: 0.75rem 1rem; border-radius: 10px; background: #fdecec; border: 1px solid #f5cccb; color: #a3231f; font-size: 0.82rem; max-height: 320px; overflow: auto; }
+.hme-diferencias ul { margin: 0.5rem 0 0; padding-left: 1.2rem; }
+@media (max-width: 720px) {
+  .hme-datos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .hme-acciones .btn { width: 100%; }
+}
+
 .cfg-tabla-wrap { max-height: 420px; overflow: auto; border-radius: 10px; border: 1px solid var(--mw-border-b); }
 .cfg-tabla-wrap thead th {
   position: sticky;
