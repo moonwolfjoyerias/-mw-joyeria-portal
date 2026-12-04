@@ -222,6 +222,16 @@ a:hover { color: var(--mw-gold); }
   color: #fff;
 }
 .btn-primary:hover { background: var(--mw-purple-dark); transform: translateY(-1px); }
+/* Deshabilitado se ve deshabilitado: gris, cursor de "no se puede" y
+   sin el efecto de hover. Los botones activos no cambian. */
+.btn-primary:disabled,
+.btn-primary:disabled:hover {
+  background: #bdb8c6;
+  color: #fff;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
 .btn-danger {
   background: #d9534f;
   color: #fff;
