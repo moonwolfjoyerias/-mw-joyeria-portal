@@ -126,3 +126,21 @@ test('si mi-equipo llega vacío no escribe nada', async () => {
   assert.equal(r.etapa, 'leer');
   assert.equal(db.datos.size, antes);
 });
+
+// ---------- ids de copia que no chocan ----------
+test('nuevoCopiaId: dos llamadas seguidas dan ids distintos, con fecha AAAAMMDD-HHMMSS y sufijo', () => {
+  const { nuevoCopiaId } = require('../js/historial-mi-equipo-sync.js');
+  const a = nuevoCopiaId(), b = nuevoCopiaId();
+  assert.notEqual(a, b);
+  assert.match(a, /^\d{8}-\d{6}-[0-9a-f]{8}$/);
+  assert.match(b, /^\d{8}-\d{6}-[0-9a-f]{8}$/);
+});
+
+test('nuevoCopiaId: sin crypto usa el id automático de Firestore', () => {
+  const { nuevoCopiaId } = require('../js/historial-mi-equipo-sync.js');
+  let n = 0;
+  const db = { collection: () => ({ doc: () => ({ id: 'AutoId' + (++n) + 'xyzXYZ' }) }) };
+  const a = nuevoCopiaId(db, null), b = nuevoCopiaId(db, null);
+  assert.notEqual(a, b);
+  assert.match(a, /^\d{8}-\d{6}-AutoId1x$/);
+});

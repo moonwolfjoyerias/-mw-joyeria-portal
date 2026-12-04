@@ -21,7 +21,18 @@
   const COL_MIEMBROS = 'historialMiEquipoMiembros';
   const SERVIDOR = { source: 'server' };
 
-  const nuevoCopiaId = () => new Date().toISOString().replace(/[-:.]/g, ''); // p. ej. 20261204T042603123Z
+  // Id de cada intento de copia: fecha y hora (UTC) AAAAMMDD-HHMMSS + 8 caracteres al azar,
+  // p. ej. 20261204-042603-3f9a1c2e, para que dos intentos nunca compartan id.
+  // El azar sale de crypto.randomUUID(); si no existe, del id automático de Firestore.
+  function nuevoCopiaId(db, cripto = raiz.crypto) {
+    const iso = new Date().toISOString(); // 2026-12-04T04:26:03.123Z
+    const fecha = iso.slice(0, 10).replace(/-/g, '') + '-' + iso.slice(11, 19).replace(/:/g, '');
+    let sufijo;
+    if (cripto && typeof cripto.randomUUID === 'function') sufijo = cripto.randomUUID().slice(0, 8);
+    else if (db && typeof db.collection === 'function') sufijo = db.collection(COL_MIEMBROS).doc().id.slice(0, 8);
+    else sufijo = Math.random().toString(36).slice(2, 10).padEnd(8, '0');
+    return `${fecha}-${sufijo}`;
+  }
   const idDocMiembro = (copiaId, idMiembro) => `${copiaId}__${idMiembro}`;
   const sinMetadatos = d => { const x = Object.assign({}, d); delete x.copiaId; return x; };
 
@@ -39,7 +50,7 @@
 
   // Regresa { ok, etapa, copiaId, resumen, diferencias, miembrosLeidos, error }.
   // etapa: 'leer' | 'lotes' | 'verificacion' | 'publicar' | 'listo'.
-  async function guardarCopiaMiEquipo({ dbDestino, dbOrigen, modelo, hechoPor, marcaServidor, alAvanzar = () => {}, tamanoLote = LOTE, copiaId = nuevoCopiaId() }) {
+  async function guardarCopiaMiEquipo({ dbDestino, dbOrigen, modelo, hechoPor, marcaServidor, alAvanzar = () => {}, tamanoLote = LOTE, copiaId = nuevoCopiaId(dbDestino) }) {
     const M = modelo || raiz.HistorialMiEquipoModelo;
     const res = { ok: false, etapa: 'leer', copiaId, resumen: null, diferencias: [], miembrosLeidos: 0, error: null };
     const fallo = (etapa, error) => Object.assign(res, { etapa, error: error && error.message ? error.message : String(error || '') });
@@ -109,7 +120,7 @@
     return Object.assign(res, { ok: true, etapa: 'listo' });
   }
 
-  const api = { guardarCopiaMiEquipo, leerCopiaVigente, leerMiembrosDeCopia, idDocMiembro, LOTE };
+  const api = { guardarCopiaMiEquipo, leerCopiaVigente, leerMiembrosDeCopia, idDocMiembro, nuevoCopiaId, LOTE };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else raiz.HistorialMiEquipoSync = api;
 
