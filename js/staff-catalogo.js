@@ -181,12 +181,14 @@ function renderCatalogo() {
 
 
   // Lo más nuevo hasta arriba (ver ordenarProductosMasRecientes).
-  const productos = ordenarProductosMasRecientes(catalogoStaff).filter(p => {
+  const filtrados = ordenarProductosMasRecientes(catalogoStaff).filter(p => {
 
     if (
       search &&
       !p.nombre.toLowerCase().includes(search) &&
+      !String(p.nombreNoem || '').toLowerCase().includes(search) &&
       !p.descripcion.toLowerCase().includes(search) &&
+      !codigosProducto(p).join(' ').toLowerCase().includes(search) &&
       !(p.id || '').toLowerCase().includes(search) &&
       !(p.codigo || '').toLowerCase().includes(search) &&
       !(p.categoria || '').toLowerCase().includes(search)
@@ -219,6 +221,12 @@ function renderCatalogo() {
 
   });
 
+  // Vista "Catálogo" o "Inventario e incompletos", y solo la página de 24 que toca.
+  const vista = window.MWVistasCatalogo
+    ? MWVistasCatalogo.preparar(grid, filtrados, [search, material, categoria, estado].join('|'), renderCatalogo)
+    : { todos: filtrados, pagina: filtrados };
+  const productos = vista.todos;
+
 
   const count = document.getElementById('resultCount');
 
@@ -242,7 +250,7 @@ function renderCatalogo() {
   }
 
 
-  grid.innerHTML = productos.map(renderProducto).join('');
+  grid.innerHTML = vista.pagina.map(renderProducto).join('');
 
   wirearZoomFotos(grid);
 
@@ -297,11 +305,13 @@ function renderCatalogo() {
 }
 
 function actualizarResumenCatalogo() {
-  const total = catalogoStaff.length;
-  const disponibles = catalogoStaff.filter(productoDisponible).length;
-  const oro = catalogoStaff.filter(producto => producto.material === 'oro-laminado').length;
+  // Solo lo que está en el catálogo (lo de solo tienda va en "Inventario e incompletos").
+  const enCatalogoResumen = window.MWVistasCatalogo ? catalogoStaff.filter(MWVistasCatalogo.enCatalogo) : catalogoStaff;
+  const total = enCatalogoResumen.length;
+  const disponibles = enCatalogoResumen.filter(productoDisponible).length;
+  const oro = enCatalogoResumen.filter(producto => producto.material === 'oro-laminado').length;
   const promedio = total
-    ? catalogoStaff.reduce((suma, producto) => suma + Number(producto.precioEtiqueta || 0), 0) / total
+    ? enCatalogoResumen.reduce((suma, producto) => suma + Number(producto.precioEtiqueta || 0), 0) / total
     : 0;
 
   const valores = {
@@ -354,7 +364,7 @@ function renderProducto(p) {
 
   return `
     <tr>
-      <td><span class="catalog-product-id">${escapeHTML(p.codigo || p.id)}</span>${p.mostrarEnCatalogo === false ? '<small class="chip-solo-tienda">Solo en tienda</small>' : ''}</td>
+      <td><span class="catalog-product-id">${escapeHTML(p.codigo || p.id)}</span>${p.mostrarEnCatalogo === false ? '<small class="chip-solo-tienda">Solo en tienda</small>' : ''}${window.MWVistasCatalogo ? MWVistasCatalogo.chipFaltantes(p) : ''}</td>
       <td>
         <div class="catalog-product-cell">
           <img src="${imagen}" alt="${escapeHTML(p.nombre)}" ${/isotipo-morado\.png/.test(imagen) ? '' : `data-zoom="${escapeAttribute(imagen)}" data-zoom-alt="${escapeAttribute(p.nombre)}"`}>
@@ -484,15 +494,20 @@ function abrirModalProducto(producto = null) {
 
       <div class="form-field full">
 
-        <label>Nombre del artículo *</label>
+        <label>Nombre público * <small>(el que ven las clientas)</small></label>
 
         <input
           id="productoNombre"
           type="text"
-          placeholder="Ej. Anillo Corazón"
+          placeholder="Ej. Anillo de corazón"
           value="${escapeAttribute(producto?.nombre || '')}"
         >
 
+      </div>
+
+      <div class="form-field full">
+        <label>Nombre NOEM * <small>(interno, no lo ven las clientas)</small></label>
+        <input id="productoNombreNoem" type="text" placeholder="Ej. AA AM 27 MZ" value="${escapeAttribute(producto?.nombreNoem || (producto?.grupoAronium !== undefined ? producto?.nombre || '' : ''))}">
       </div>
 
 
@@ -570,6 +585,12 @@ ${htmlCampoSubcategoriaDije(producto)}
 
         <small class="field-help">Solo lo ven Staff, Encargado y Admin (columna "ID del producto") — nunca Emprendedora/Líder.</small>
 
+      </div>
+
+      <div class="form-field">
+        <label>Códigos adicionales</label>
+        <input id="productoCodigosExtra" type="text" placeholder="Ej. AX-1234, ANIX0001" value="${escapeAttribute((producto?.codigosExtra || []).join(', '))}">
+        <small class="field-help">Otras etiquetas del mismo artículo, separadas por coma. Cualquiera lo encuentra en la caja.</small>
       </div>
 
       <div class="form-field full">
@@ -774,6 +795,10 @@ function renderVariantesTemporal() {
           <label>Talla</label>
           <input class="variante-talla" type="text" placeholder="Opcional" data-campo="talla" data-id="${v.id}" value="${escapeAttribute(v.talla)}">
         </div>
+        <div class="variante-field">
+          <label>Código propio</label>
+          <input class="variante-codigo" type="text" placeholder="Opcional" data-campo="codigo" data-id="${v.id}" value="${escapeAttribute(v.codigo || '')}">
+        </div>
         <div class="variante-field variante-field-stock">
           <label>Existencia</label>
           <input class="variante-stock" type="number" min="0" step="1" placeholder="0" data-campo="stock" data-id="${v.id}" value="${v.stock}">
@@ -917,6 +942,8 @@ function obtenerDatosProducto(idEditando) {
 
   const nombre =
     document.getElementById('productoNombre')?.value.trim();
+  // Nombre NOEM: interno (no lo ven las clientas). Obligatorio, igual que en BRILLO.
+  const nombreNoem = document.getElementById('productoNombreNoem')?.value.trim();
 
 
   const descripcion =
@@ -937,6 +964,7 @@ function obtenerDatosProducto(idEditando) {
 
   const codigo =
     document.getElementById('productoCodigo')?.value.trim();
+  const codigosExtra = separarCodigosProducto(document.getElementById('productoCodigosExtra')?.value);
 
 
   // Ya no hay calidad estándar (decisión del equipo): todo es Premium.
@@ -959,11 +987,12 @@ function obtenerDatosProducto(idEditando) {
 
   if (!nombre) {
 
-    mostrarToast('Escribe el nombre del producto.');
+    mostrarToast('Escribe el nombre público del producto.');
 
     return null;
 
   }
+  if (!nombreNoem) { mostrarToast('Escribe el nombre NOEM (el nombre interno, por ejemplo "AA AM 27 MZ").'); return null; }
 
 
   if (!descripcion) {
@@ -984,6 +1013,8 @@ function obtenerDatosProducto(idEditando) {
   }
 
 
+  const problemaCodigos = problemaCodigosProducto(catalogoStaff, idEditando, codigo, codigosExtra, variantesTemporal);
+  if (problemaCodigos) { mostrarToast(problemaCodigos); return null; }
   const productoMismoCodigo = productoConCodigo(catalogoStaff, codigo, idEditando);
 
   if (productoMismoCodigo) {
@@ -1040,6 +1071,9 @@ function obtenerDatosProducto(idEditando) {
   return {
 
     nombre,
+    nombreNoem,
+    nombrePublicoPendiente: false,
+    codigosExtra,
     descripcion,
     material,
     categoria,

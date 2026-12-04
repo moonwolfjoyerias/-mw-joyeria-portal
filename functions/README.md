@@ -1,8 +1,9 @@
 # Funciones de servidor de MW Joyería
 
-Aquí viven dos funciones que corren en el servidor de Firebase (requieren el plan Blaze). Se publican juntas con los pasos de abajo:
+Aquí viven tres funciones que corren en el servidor de Firebase (requieren el plan Blaze). Se publican juntas con los pasos de abajo:
 
-1. **Correo de las notificaciones** de Emprendedoras/Líderes (`correoNotificacionEmprendedoraLider`).
+1. **Avisos de las notificaciones** de Emprendedoras/Líderes por **WhatsApp y correo** (`correoNotificacionEmprendedoraLider`).
+3. **Ticket de cada compra** de una e/l (PDF) por **WhatsApp y correo** (`ticketEmprendedoraLider`): sale solo en cuanto se registra la venta, en la caja de BRILLO o al confirmar un pago en línea.
 2. **Cambiar contraseñas desde Administración** (`cambiarPasswordCuenta`): Configuración → Usuarios y permisos → "Restablecer contraseña" cambia la contraseña real de cualquier cuenta del portal (Staff, Encargado, Admin, Emprendedoras y Líderes). Solo la puede usar una cuenta de Administración activa; el servidor lo revisa en `users/{uid}`. Antes había que correr a mano `scripts/resetear-password.js`.
 
 ## Correo de las notificaciones de Emprendedoras/Líderes
@@ -80,3 +81,68 @@ git pull && npx firebase-tools deploy --only functions
 ## Costo
 
 Con el volumen del portal queda dentro de lo gratuito: Cloud Functions incluye 2 millones de ejecuciones al mes (cambiar una contraseña es una ejecución), Brevo da 300 correos al día y la clave en Secret Manager cuesta centavos de dólar al mes. Si un día se pasan de 300 correos diarios, Brevo deja de enviar hasta el día siguiente (queda `error` en `correosNotificaciones`) o se puede contratar su plan de pago.
+
+
+## WhatsApp: tickets y avisos directo (API de Meta)
+
+Usa la **misma app de Meta y el mismo número del bot** (668 515 1408). Cada notificación personal de una e/l y cada ticket de su compra (con el PDF) le llegan por WhatsApp; si no tiene teléfono o falla, igual le llega el correo (y al revés). En `correosNotificaciones/{id}` y `enviosTickets/{folio}` queda el estado de cada canal (`whatsapp`, `correo`: `enviado`, `sin_telefono`, `sin_correo`, `no_quiere` o `error` con el detalle).
+
+> Si una e/l contesta, su mensaje le llega al bot. Hay que ajustarlo para que la reconozca y no la trate como clienta nueva (ver el repositorio del bot).
+
+### 1. Plantillas en Meta (WhatsApp Manager → Plantillas de mensajes → Crear)
+
+Categoría **Utilidad**, idioma **Español (MEX)**. El texto tiene que quedar exactamente así (las `{{n}}` son las variables):
+
+**`ticket_compra_mw`**
+- Encabezado: **Documento** (el PDF del ticket se adjunta solo).
+- Cuerpo: `Hola {{1}}, gracias por tu compra en MW Joyería. Te enviamos tu ticket {{2}} por un total de {{3}}. Puedes ver todas tus compras en tu portal.`
+- Pie: `Mensaje automático de MW Joyería`
+- Ejemplos para Meta: `Valeria`, `26-200-000123`, `$730.80`.
+
+**`aviso_cuenta_mw`**
+- Cuerpo: `Hola {{1}}, tienes un aviso nuevo en tu cuenta de MW Joyería: {{2}}. También lo puedes ver en la campana de tu portal.`
+- Pie: `Mensaje automático de MW Joyería`
+- Ejemplos para Meta: `Valeria`, `Tu depósito de $50 quedó confirmado`.
+
+Meta las revisa (normalmente en minutos u horas). Si cambian el nombre de una plantilla, pónganlo al desplegar (`WHATSAPP_PLANTILLA_TICKET` / `WHATSAPP_PLANTILLA_AVISO`).
+
+### 2. Token y número
+
+1. **Business Settings → Usuarios del sistema → Agregar** (rol Admin) → **Agregar activos**: la app y la cuenta de WhatsApp, con control total.
+2. **Generar token** para esa app, sin vencimiento, con los permisos `whatsapp_business_messaging` y `whatsapp_business_management`. Cópialo; **no lo pegues en ningún chat ni archivo**.
+3. En **developers.facebook.com → tu app → WhatsApp → Configuración de la API**, copia el **Identificador del número de teléfono** del 668 515 1408 (es un número largo, no el teléfono).
+
+### 3. Publicar (Cloud Shell, como en el paso 3 de arriba)
+
+```bash
+npx firebase-tools functions:secrets:set WHATSAPP_TOKEN     # pega el token del paso 2
+npx firebase-tools functions:secrets:set BREVO_API_KEY      # si no lo hiciste antes
+npx firebase-tools deploy --only functions
+```
+
+`deploy` pregunta además `WHATSAPP_TELEFONO_ID` (el identificador del paso 2.3); las plantillas e idioma ya traen su valor (Enter).
+
+### 4. Probar
+
+1. Pon tu número y tu correo a una e/l de prueba.
+2. Cóbrale una pieza en BRILLO: llega el ticket en PDF por WhatsApp y por correo. Genera un aviso (por ejemplo, confirma un depósito de su apartado): llega por los dos.
+3. Revisa `enviosTickets` y `correosNotificaciones` en Firestore. Si `whatsapp` dice `error`, el detalle dice por qué (plantilla no aprobada, token, número…).
+
+**Costo:** Meta cobra cada mensaje de plantilla de utilidad (centavos de dólar en México, según su tabla de precios); Cloud Functions y Brevo quedan dentro de lo gratuito con el volumen de la tienda.
+
+**Quien no quiera WhatsApp:** en su ficha, el campo `avisosWhatsapp: false` hace que solo reciba correo.
+
+
+## El bot de WhatsApp reconoce a las e/l
+
+Como los tickets y avisos salen del mismo número del bot, si una e/l contesta, el bot le pregunta a `telefonoEmprendedoraLider` si ese número es de una e/l. Si sí, le responde que ese número es para avisos automáticos (con el WhatsApp de la tienda) y no la manda al reparto de clientas nuevas. La función solo contesta "sí/no" y el primer nombre, y solo a quien trae la clave compartida.
+
+1. Inventa una clave larga (por ejemplo, 30 letras y números al azar) y guárdala en Firebase:
+   `npx firebase-tools functions:secrets:set BOT_SECRET`
+2. Publica (`npx firebase-tools deploy --only functions`).
+3. En Cloudflare → el Worker del bot → **Settings → Variables and Secrets**:
+   - Secret `MW_BOT_SECRET` = la misma clave.
+   - Variable `MW_URL_CONSULTA_EL` = `https://us-central1-moonwolf-portal.cloudfunctions.net/telefonoEmprendedoraLider`
+4. Pega el código nuevo del bot y dale **Deploy**.
+
+La primera consulta arma el índice `telefonosEL` con el teléfono de cada e/l (lee a todas una sola vez); después se actualiza solo cuando cambia una persona.

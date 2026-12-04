@@ -1,9 +1,14 @@
 // MW JOYERÍA — Funciones de servidor
 //
-// 1. correoNotificacionEmprendedoraLider — correo de las notificaciones
-//    personales de Emprendedora/Líder (abajo).
+// 1. correoNotificacionEmprendedoraLider — cada notificación personal de
+//    una Emprendedora/Líder le llega por WhatsApp y por correo (abajo).
 // 2. cambiarPasswordCuenta — Admin cambia la contraseña real de una
-//    cuenta (al final del archivo).
+//    cuenta.
+// 3. ticketEmprendedoraLider — el ticket de cada compra de una e/l (PDF)
+//    le llega por WhatsApp y por correo en cuanto se registra la venta.
+// 4. telefonoEmprendedoraLider (+ indiceTelefonosEL) — el bot de WhatsApp
+//    pregunta si un número es de una e/l, para no tratarla como clienta
+//    nueva cuando contesta un ticket o aviso.
 //
 // ---------------------------------------------------------------------
 // 1. Correo de las notificaciones personales de Emprendedora/Líder
@@ -22,13 +27,15 @@
 // con Brevo (https://www.brevo.com, 300 correos/día gratis) — ver
 // functions/README.md para activarlo.
 
-const { onDocumentCreated } = require('firebase-functions/v2/firestore');
-const { onCall, HttpsError } = require('firebase-functions/v2/https');
+const { onDocumentCreated, onDocumentWritten } = require('firebase-functions/v2/firestore');
+const { onCall, onRequest, HttpsError } = require('firebase-functions/v2/https');
 const { defineSecret, defineString } = require('firebase-functions/params');
 const logger = require('firebase-functions/logger');
 const { initializeApp } = require('firebase-admin/app');
 const { getFirestore, FieldValue } = require('firebase-admin/firestore');
 const { getAuth } = require('firebase-admin/auth');
+const { numeroWhatsapp, subirPdf, enviarPlantilla } = require('./whatsapp');
+const { pdfTicket, MXN } = require('./ticket-pdf');
 
 initializeApp();
 const db = getFirestore();
@@ -38,6 +45,15 @@ const db = getFirestore();
 // guardan en functions/.env.moonwolf-portal (tampoco se sube, ver
 // .gitignore).
 const BREVO_API_KEY = defineSecret('BREVO_API_KEY');
+// WhatsApp (API oficial de Meta, el mismo número del bot): token permanente
+// de un usuario del sistema y el ID del número (Meta → WhatsApp → API Setup).
+const WHATSAPP_TOKEN = defineSecret('WHATSAPP_TOKEN');
+const WHATSAPP_TELEFONO_ID = defineString('WHATSAPP_TELEFONO_ID', { description: 'ID del número de WhatsApp (Meta → WhatsApp → Configuración de la API), no el número en sí' });
+const PLANTILLA_AVISO = defineString('WHATSAPP_PLANTILLA_AVISO', { default: 'aviso_cuenta_mw' });
+const PLANTILLA_TICKET = defineString('WHATSAPP_PLANTILLA_TICKET', { default: 'ticket_compra_mw' });
+const IDIOMA_PLANTILLAS = defineString('WHATSAPP_IDIOMA', { default: 'es_MX' });
+// Clave compartida con el bot (la misma en Cloudflare como MW_BOT_SECRET).
+const BOT_SECRET = defineSecret('BOT_SECRET');
 const REMITENTE_CORREO = defineString('REMITENTE_CORREO', { description: 'Correo remitente ya verificado en Brevo (ej. hola@tudominio.com)' });
 const REMITENTE_NOMBRE = defineString('REMITENTE_NOMBRE', { default: 'MW Joyería' });
 // Debe coincidir con la ubicación de la base de datos de Firestore
@@ -97,8 +113,45 @@ function cuerpoCorreo({ nombre, texto, url }) {
 </body></html>`;
 }
 
+/** Persona e/l que puede recibir avisos (ni de baja ni inactiva). */
+async function personaParaAvisos(personaId) {
+  const snap = await db.collection('personas').doc(String(personaId)).get();
+  const p = snap.exists ? snap.data() : null;
+  if (!p || p.estado === 'baja' || p.estado === 'inactiva') return null;
+  return p;
+}
+const nombreDe = p => [p.nombre, p.apellidos].filter(Boolean).join(' ').trim() || 'emprendedora';
+const primerNombre = p => String(p.nombre || nombreDe(p)).trim().split(/\s+/)[0];
+
+async function correoBrevo({ para, nombre, asunto, html, texto, adjunto }) {
+  const r = await fetch('https://api.brevo.com/v3/smtp/email', {
+    method: 'POST',
+    headers: { 'api-key': BREVO_API_KEY.value(), 'content-type': 'application/json', accept: 'application/json' },
+    body: JSON.stringify({
+      sender: { email: REMITENTE_CORREO.value(), name: REMITENTE_NOMBRE.value() },
+      to: [{ email: String(para).trim(), name: nombre }],
+      subject: asunto, htmlContent: html, textContent: texto,
+      ...(adjunto ? { attachment: [{ name: adjunto.nombre, content: adjunto.contenido.toString('base64') }] } : {})
+    })
+  });
+  if (!r.ok) throw new Error(`Brevo ${r.status} ${(await r.text()).slice(0, 300)}`);
+}
+
+/** Manda por cada canal; un canal que falla no detiene al otro. Regresa el estado de cada uno. */
+async function porCanales(canales) {
+  const estado = {};
+  for (const [canal, f] of Object.entries(canales)) {
+    try { estado[canal] = await f(); } catch (error) {
+      logger.error(`No salió por ${canal}`, { error: error && error.message });
+      estado[canal] = 'error';
+      estado[`${canal}Detalle`] = String((error && error.message) || error).slice(0, 400);
+    }
+  }
+  return estado;
+}
+
 exports.correoNotificacionEmprendedoraLider = onDocumentCreated(
-  { document: 'notificaciones/{notifId}', region: REGION, secrets: [BREVO_API_KEY], retry: false },
+  { document: 'notificaciones/{notifId}', region: REGION, secrets: [BREVO_API_KEY, WHATSAPP_TOKEN], retry: false },
   async (event) => {
     const notif = event.data && event.data.data();
     if (!notif) return;
@@ -116,38 +169,39 @@ exports.correoNotificacionEmprendedoraLider = onDocumentCreated(
     try {
       await registro.create({ paraId: String(notif.paraId), estado: 'enviando', fecha: FieldValue.serverTimestamp() });
     } catch (error) {
-      logger.info('Correo ya procesado antes, se omite', { notifId });
+      logger.info('Aviso ya procesado antes, se omite', { notifId });
       return;
     }
 
-    const personaSnap = await db.collection('personas').doc(String(notif.paraId)).get();
-    const persona = personaSnap.exists ? personaSnap.data() : null;
-    if (!persona || persona.estado === 'baja' || persona.estado === 'inactiva' || !correoValido(persona.correo)) {
-      await registro.update({ estado: 'sin_correo' });
-      return;
-    }
-
-    const nombre = [persona.nombre, persona.apellidos].filter(Boolean).join(' ').trim() || 'emprendedora';
+    const persona = await personaParaAvisos(notif.paraId);
+    if (!persona) { await registro.update({ estado: 'sin_cuenta' }); return; }
     const texto = String(notif.texto || '').trim();
-    const respuesta = await fetch('https://api.brevo.com/v3/smtp/email', {
-      method: 'POST',
-      headers: { 'api-key': BREVO_API_KEY.value(), 'content-type': 'application/json', accept: 'application/json' },
-      body: JSON.stringify({
-        sender: { email: REMITENTE_CORREO.value(), name: REMITENTE_NOMBRE.value() },
-        to: [{ email: String(persona.correo).trim(), name: nombre }],
-        subject: texto.length > 70 ? `MW Joyería: ${texto.slice(0, 67)}…` : `MW Joyería: ${texto}`,
-        htmlContent: cuerpoCorreo({ nombre: persona.nombre || nombre, texto, url: linkPortal(persona.tipo, notif.link) }),
-        textContent: `Hola ${persona.nombre || nombre},\n\n${texto}\n\nAbre tu portal: ${linkPortal(persona.tipo, notif.link)}`
-      })
-    });
+    const url = linkPortal(persona.tipo, notif.link);
 
-    if (!respuesta.ok) {
-      const detalle = (await respuesta.text()).slice(0, 300);
-      logger.error('Brevo rechazó el correo', { notifId, status: respuesta.status, detalle });
-      await registro.update({ estado: 'error', detalle: `${respuesta.status} ${detalle}` });
-      return;
-    }
-    await registro.update({ estado: 'enviado' });
+    const estado = await porCanales({
+      whatsapp: async () => {
+        const para = numeroWhatsapp(persona.telefono);
+        if (!para) return 'sin_telefono';
+        if (persona.avisosWhatsapp === false) return 'no_quiere';
+        await enviarPlantilla({
+          token: WHATSAPP_TOKEN.value(), telefonoId: WHATSAPP_TELEFONO_ID.value(), para,
+          plantilla: PLANTILLA_AVISO.value(), idioma: IDIOMA_PLANTILLAS.value(), variables: [primerNombre(persona), texto]
+        });
+        return 'enviado';
+      },
+      correo: async () => {
+        if (!correoValido(persona.correo)) return 'sin_correo';
+        await correoBrevo({
+          para: persona.correo, nombre: nombreDe(persona),
+          asunto: texto.length > 70 ? `MW Joyería: ${texto.slice(0, 67)}…` : `MW Joyería: ${texto}`,
+          html: cuerpoCorreo({ nombre: persona.nombre || nombreDe(persona), texto, url }),
+          texto: `Hola ${persona.nombre || nombreDe(persona)},\n\n${texto}\n\nAbre tu portal: ${url}`
+        });
+        return 'enviado';
+      }
+    });
+    // estado: el del correo (como antes) + el de WhatsApp aparte.
+    await registro.update({ ...estado, estado: estado.correo === 'enviado' || estado.whatsapp === 'enviado' ? 'enviado' : estado.correo || 'error' });
   }
 );
 
@@ -197,4 +251,115 @@ exports.cambiarPasswordCuenta = onCall({ region: 'us-central1' }, async (request
   const datos = destino.data();
   logger.info('Contraseña cambiada por Administración', { uid, usuario: datos.usuario || '', por: perfil.usuario || request.auth.uid });
   return { ok: true };
+});
+
+// ---------------------------------------------------------------------
+// 3. Ticket de cada compra de una Emprendedora/Líder (WhatsApp y correo)
+// ---------------------------------------------------------------------
+//
+// Al registrarse una venta (caja de BRILLO o pago en línea confirmado) de
+// una e/l, el servidor arma el PDF del ticket y se lo manda por WhatsApp
+// (plantilla con el PDF) y por correo (adjunto). Una sola vez por ticket:
+// el registro queda en enviosTickets/{folio}.
+exports.ticketEmprendedoraLider = onDocumentCreated(
+  { document: 'brilloVentas/{folio}', region: REGION, secrets: [BREVO_API_KEY, WHATSAPP_TOKEN], retry: false, memory: '512MiB' },
+  async (event) => {
+    const venta = event.data && event.data.data();
+    if (!venta || venta.estado !== 'completada') return;
+    const cliente = venta.cliente || {};
+    if (!cliente.personaId || cliente.tipo === 'publico') return;
+
+    const folio = String(venta.folio || event.params.folio);
+    const registro = db.collection('enviosTickets').doc(folio);
+    try {
+      await registro.create({ personaId: String(cliente.personaId), estado: 'enviando', fecha: FieldValue.serverTimestamp() });
+    } catch (error) {
+      logger.info('Ticket ya enviado antes, se omite', { folio });
+      return;
+    }
+
+    const persona = await personaParaAvisos(cliente.personaId);
+    if (!persona) { await registro.update({ estado: 'sin_cuenta' }); return; }
+    const pdf = await pdfTicket(venta);
+    const archivo = `Ticket ${folio}.pdf`;
+    const total = MXN(venta.totales && venta.totales.total);
+
+    const estado = await porCanales({
+      whatsapp: async () => {
+        const para = numeroWhatsapp(persona.telefono);
+        if (!para) return 'sin_telefono';
+        if (persona.avisosWhatsapp === false) return 'no_quiere';
+        const token = WHATSAPP_TOKEN.value(); const telefonoId = WHATSAPP_TELEFONO_ID.value();
+        const id = await subirPdf({ token, telefonoId, pdf, nombre: archivo });
+        await enviarPlantilla({
+          token, telefonoId, para, plantilla: PLANTILLA_TICKET.value(), idioma: IDIOMA_PLANTILLAS.value(),
+          variables: [primerNombre(persona), folio, total], documento: { id, nombre: archivo }
+        });
+        return 'enviado';
+      },
+      correo: async () => {
+        if (!correoValido(persona.correo)) return 'sin_correo';
+        const texto = `Gracias por tu compra. Te enviamos tu ticket ${folio} por ${total} (va adjunto en PDF).`;
+        await correoBrevo({
+          para: persona.correo, nombre: nombreDe(persona), asunto: `MW Joyería: tu ticket ${folio}`,
+          html: cuerpoCorreo({ nombre: persona.nombre || nombreDe(persona), texto, url: linkPortal(persona.tipo, 'compras') }),
+          texto: `Hola ${persona.nombre || nombreDe(persona)},\n\n${texto}`, adjunto: { nombre: archivo, contenido: pdf }
+        });
+        return 'enviado';
+      }
+    });
+    await registro.update({ ...estado, estado: estado.correo === 'enviado' || estado.whatsapp === 'enviado' ? 'enviado' : 'sin_enviar' });
+  }
+);
+
+// ---------------------------------------------------------------------
+// 4. ¿Este número es de una Emprendedora/Líder? (para el bot de WhatsApp)
+// ---------------------------------------------------------------------
+//
+// El bot (Cloudflare) usa el mismo número que los tickets y avisos. Si una
+// e/l contesta, el bot pregunta aquí y, si es e/l, no la manda al reparto
+// de clientas nuevas. Para no leer a todas las personas en cada mensaje, se
+// mantiene un índice telefonosEL/{52XXXXXXXXXX} (1 lectura por consulta).
+// Solo responde sí/no y el primer nombre, y solo a quien trae la clave.
+const COL_TELEFONOS = 'telefonosEL';
+
+function entradaIndice(p) {
+  return { esEL: p.estado !== 'baja' && p.estado !== 'inactiva', nombre: primerNombre(p), actualizado: FieldValue.serverTimestamp() };
+}
+
+exports.indiceTelefonosEL = onDocumentWritten({ document: 'personas/{personaId}', region: REGION, retry: false }, async (event) => {
+  const antes = event.data.before.exists ? event.data.before.data() : null;
+  const despues = event.data.after.exists ? event.data.after.data() : null;
+  const telAntes = antes ? numeroWhatsapp(antes.telefono) : '';
+  const telDespues = despues ? numeroWhatsapp(despues.telefono) : '';
+  const lote = db.batch();
+  if (telAntes && telAntes !== telDespues) lote.delete(db.collection(COL_TELEFONOS).doc(telAntes));
+  if (telDespues) lote.set(db.collection(COL_TELEFONOS).doc(telDespues), { ...entradaIndice(despues), personaId: event.params.personaId });
+  await lote.commit();
+});
+
+/** La primera vez arma el índice con todas las personas (después lo mantiene indiceTelefonosEL). */
+async function asegurarIndice() {
+  const meta = db.collection(COL_TELEFONOS).doc('_meta');
+  if ((await meta.get()).exists) return;
+  const snap = await db.collection('personas').get();
+  let lote = db.batch(); let n = 0;
+  for (const d of snap.docs) {
+    const tel = numeroWhatsapp(d.data().telefono);
+    if (!tel) continue;
+    lote.set(db.collection(COL_TELEFONOS).doc(tel), { ...entradaIndice(d.data()), personaId: d.id });
+    if (++n % 400 === 0) { await lote.commit(); lote = db.batch(); }
+  }
+  lote.set(meta, { armado: FieldValue.serverTimestamp(), personas: n });
+  await lote.commit();
+}
+
+exports.telefonoEmprendedoraLider = onRequest({ region: 'us-central1', secrets: [BOT_SECRET] }, async (req, res) => {
+  if (!BOT_SECRET.value() || req.get('x-mw-bot') !== BOT_SECRET.value()) { res.status(403).json({ error: 'sin permiso' }); return; }
+  const tel = numeroWhatsapp(req.query.tel);
+  if (!tel) { res.json({ esEL: false }); return; }
+  await asegurarIndice();
+  const d = await db.collection(COL_TELEFONOS).doc(tel).get();
+  const x = d.exists ? d.data() : null;
+  res.json(x && x.esEL ? { esEL: true, nombre: x.nombre || '' } : { esEL: false });
 });

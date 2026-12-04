@@ -4,21 +4,26 @@
 // datos de ejemplo (NOTIFICACIONES_EJEMPLO, EVENTOS_EJEMPLO).
 
 document.addEventListener('DOMContentLoaded', async () => {
-  initMiCarritoForanea();
+  // Lo que no depende de datos va primero: en celular con poca señal el
+  // menú (hamburguesa), el perfil y los modales deben funcionar desde el
+  // primer momento, aunque Firebase todavía esté cargando (antes el menú
+  // no aparecía hasta que llegaban apartados y notificaciones).
+  const seguro = (fn) => { try { fn(); } catch (e) { /* una parte no debe tumbar las demás */ } };
+  seguro(initSidebarMovil);
+  seguro(initProfileMenu);
+  seguro(initTemaMenu);
+  seguro(initModal);
+  seguro(initResumenDatePill);
+  seguro(initTablasMovil);
+  seguro(initMiCarritoForanea);
+  seguro(renderEventos);
+  seguro(initEventsScroll);
   // FASE 2 (Firebase): el badge de notificaciones de Admin (dentro de
   // initNotifPanel → admin-comun.js) revisa apartados vencidos — espera
   // a que la caché tenga datos reales antes de calcular ese conteo.
-  if (typeof apartadosRepoListo !== 'undefined') await apartadosRepoListo;
-  if (typeof notificacionesRepoListo !== 'undefined') await notificacionesRepoListo;
-  initNotifPanel();
-  initProfileMenu();
-  initTemaMenu();
-  initModal();
-  renderEventos();
-  initEventsScroll();
-  initResumenDatePill();
-  initSidebarMovil();
-  initTablasMovil();
+  try { if (typeof apartadosRepoListo !== 'undefined') await apartadosRepoListo; } catch (e) { /* sigue con lo que haya */ }
+  try { if (typeof notificacionesRepoListo !== 'undefined') await notificacionesRepoListo; } catch (e) { /* sigue con lo que haya */ }
+  seguro(initNotifPanel);
 });
 
 // ---------- Foráneas: "Mis apartados" se llama "Mi carrito" ----------
@@ -47,8 +52,8 @@ function initMiCarritoForanea() {
 
 function aplicarNombreMiCarrito(foranea) {
   const cambiar = (texto) => foranea
-    ? texto.replace(/Mis apartados/g, 'Mi carrito').replace(/mis apartados/g, 'mi carrito')
-    : texto.replace(/Mi carrito/g, 'Mis apartados').replace(/mi carrito/g, 'mis apartados');
+    ? texto.replace(/Mi pedido/g, 'Mi carrito').replace(/mi pedido/g, 'mi carrito')
+    : texto.replace(/Mi carrito/g, 'Mi pedido').replace(/mi carrito/g, 'mi pedido');
   const enNodosDeTexto = (el) => {
     const recorrido = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
     let nodo;
@@ -57,8 +62,8 @@ function aplicarNombreMiCarrito(foranea) {
       if (nuevo !== nodo.nodeValue) nodo.nodeValue = nuevo;
     }
   };
-  document.querySelectorAll('a[href*="-apartados.html"]').forEach(enNodosDeTexto);
-  if (/-apartados\.html$/.test(window.location.pathname)) {
+  document.querySelectorAll('a[href*="-apartados"]').forEach(enNodosDeTexto);
+  if (/-apartados(\.html)?$/.test(window.location.pathname)) {
     const h1 = document.querySelector('.portal-header h1');
     if (h1) enNodosDeTexto(h1);
     document.title = cambiar(document.title);
@@ -73,6 +78,13 @@ function aplicarNombreMiCarrito(foranea) {
 // portal que cargan este archivo) un botón de hamburguesa que colapsa
 // <nav> dentro de .sidebar; la regla de qué se ve en cada ancho vive en
 // css/styles.css (.sidebar nav / .sidebar.sidebar-abierta nav).
+// Celular, o tablet en vertical: menú arriba y tablas como tarjetas
+// (mismo media que css/styles.css).
+const MEDIA_COMPACTA_PORTAL = '(max-width: 720px), (max-width: 1100px) and (orientation: portrait)';
+function esPantallaCompactaPortal() {
+  return typeof window.matchMedia === 'function' ? window.matchMedia(MEDIA_COMPACTA_PORTAL).matches : window.innerWidth <= 720;
+}
+
 function initSidebarMovil() {
   const sidebar = document.querySelector('.sidebar');
   const nav = sidebar?.querySelector('nav');
@@ -94,7 +106,7 @@ function initSidebarMovil() {
   // Si cambia de tamaño (o al navegar a otra página del portal) nunca
   // debe quedar "abierta" heredada en un ancho donde ya no aplica.
   window.addEventListener('resize', () => {
-    if (window.innerWidth > 720) sidebar.classList.remove('sidebar-abierta');
+    if (!esPantallaCompactaPortal()) sidebar.classList.remove('sidebar-abierta');
   });
 }
 
@@ -116,7 +128,7 @@ function initTablasMovil() {
   let pendiente = false;
   const etiquetarTodas = () => {
     pendiente = false;
-    if (window.innerWidth > ANCHO_MAX_TABLAS_TARJETA) return;
+    if (!esPantallaCompactaPortal()) return;
     document.querySelectorAll('.main-content table:not(.sin-tarjetas):not(.tabla-tarjetas)').forEach(etiquetarTablaMovil);
     document.querySelectorAll('.main-content table.tabla-tarjetas').forEach(etiquetarFilasTablaMovil);
   };
@@ -139,7 +151,10 @@ function etiquetarTablaMovil(tabla) {
   // scrollWidth del contenedor: en tablas de ancho fijo (Apartados) la
   // tabla mide lo mismo que su contenedor y lo que se sale son las celdas.
   const anchoContenido = Math.max(tabla.offsetWidth, contenedor.scrollWidth);
-  if (anchoContenido <= contenedor.clientWidth + 2) return;
+  // Con 6 columnas o más se pasa a tarjetas aunque "quepa": en tablet
+  // vertical las palabras se partían letra por letra para caber.
+  const columnas = tabla.tHead?.rows[0]?.cells.length || tabla.rows[0]?.cells.length || 0;
+  if (columnas < 6 && anchoContenido <= contenedor.clientWidth + 2) return;
   tabla.classList.add('tabla-tarjetas');
   etiquetarFilasTablaMovil(tabla);
 }
@@ -221,8 +236,15 @@ function initResumenDatePill() {
 // notificaciones-modelo.js) — se agrega como ?apartar=<id> a la URL ya
 // resuelta por PORTAL_LINKS, para que catalogo.js abra el modal de
 // Apartar directo en ese producto en vez de solo llevarla al catálogo.
+// Los avisos guardados traen "pagina.html?…" (la Cloud Function de
+// notificaciones push los lee así); al mostrarlos se quita el .html para
+// que la dirección quede limpia, igual que el resto de la página.
+function sinExtensionHtml(link) {
+  return typeof link === 'string' ? link.replace(/\.html(?=[?#]|$)/, '') : link;
+}
+
 function resolverHrefNotificacion(n) {
-  const base = (typeof PORTAL_LINKS !== 'undefined' && PORTAL_LINKS[n.link]) || n.link;
+  const base = sinExtensionHtml((typeof PORTAL_LINKS !== 'undefined' && PORTAL_LINKS[n.link]) || n.link);
   if (!n.productoId) return base;
   return `${base}${base.includes('?') ? '&' : '?'}apartar=${encodeURIComponent(n.productoId)}`;
 }

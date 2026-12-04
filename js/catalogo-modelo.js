@@ -22,5 +22,5 @@ function descuentoSugerido(material) {
 function calcularPrecioEmprendedora(precioEtiqueta, descuento) {
   const precio = Number(precioEtiqueta) || 0;
   const pct = Number(descuento) || 0;
-  return Math.round(precio * (1 - pct / 100));
+  return Math.round(precio * (1 - pct / 100) * 100) / 100; // con centavos (sin redondear al peso)
 }

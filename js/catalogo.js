@@ -48,6 +48,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   await catalogoRepoListo; // FASE 2 (Firebase): espera a que obtenerCatalogoReal() tenga datos reales, no un caché vacío
   await apartadosRepoListo; // ídem para obtenerVentanasApartado() — el botón "Apartar" lo necesita listo
+  if (typeof carritoRepoListo !== 'undefined') await carritoRepoListo; // las − N + cuentan lo que hay en su carrito
 
   renderFiltroMateriales();
   renderFiltroCategorias();
@@ -57,6 +58,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   // Los − N + de cada pieza siguen en vivo lo que cambie en su apartado
   // (desde Mis apartados en otra pestaña, o lo que haga el equipo).
   let refrescoApartadosCatalogo = null;
+  window.addEventListener('mw:carrito-actualizado', () => aplicarFiltros());
   window.addEventListener('mw:apartados-actualizados', () => {
     clearTimeout(refrescoApartadosCatalogo);
     refrescoApartadosCatalogo = setTimeout(aplicarFiltros, 150);
@@ -65,6 +67,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   const clearBtn = document.getElementById('clearFiltersBtn');
   if (clearBtn) clearBtn.addEventListener('click', limpiarFiltros);
 
+  // Escanear el QR de la etiqueta para buscar la pieza (js/escaner-qr.js).
+  window.MWEscaner?.conectarBuscador('catalogoBuscar');
   document.getElementById('catalogoBuscar')?.addEventListener('input', (e) => {
     filtro.texto = e.target.value;
     aplicarFiltros();
@@ -95,7 +99,7 @@ let tituloCatalogoActual = '';
 const TITULO_CATALOGO_MAX = 60;
 
 function urlCatalogoClientas() {
-  return new URL(`../../catalogo-vivo.html?e=${encodeURIComponent(usuarioIdActual)}`, window.location.href).href;
+  return new URL(`../../catalogo-vivo?e=${encodeURIComponent(usuarioIdActual)}`, window.location.href).href;
 }
 
 function datosTarjetaCatalogo() {
@@ -353,7 +357,7 @@ function productoCoincideBusqueda(p) {
   if (!palabras.length) return true;
   const material = MATERIALES.find(m => m.key === p.material)?.label || p.material || '';
   const donde = _normalizarBusquedaCatalogo([
-    p.nombre, p.descripcion, p.categoria, etiquetaCategoriaProducto(p), p.colorOro, material,
+    p.nombre, p.codigo, p.codigoAronium, ...(typeof codigosProducto === 'function' ? codigosProducto(p) : []), p.descripcion, p.categoria, etiquetaCategoriaProducto(p), p.colorOro, material,
     ...(p.variantes || []).map(v => [v.color, v.talla].filter(Boolean).join(' '))
   ].join(' '));
   return palabras.every(palabra => donde.includes(palabra));
@@ -369,8 +373,15 @@ function aplicarFiltros() {
     if (filtro.talla && !variantes.some(v => v.talla === filtro.talla)) return false;
     return true;
   });
-  renderProductos(ordenarProductosCatalogo(resultado));
+  renderProductos(ordenarProductosCatalogo(resultado), firmaFiltrosCatalogo());
 }
+
+// Si cambia algo de esto se regresa a la página 1 (sumar/restar piezas no).
+function firmaFiltrosCatalogo() {
+  return JSON.stringify([filtro.texto || '', [...filtro.materiales], [...filtro.categorias], [...filtro.coloresOro], filtro.talla || '', document.getElementById('ordenCatalogo')?.value || '']);
+}
+
+let paginasCatalogo = null;
 
 // "Ordenar" de la barra (si la página lo tiene): más nuevas (como
 // siempre), o por el precio de la e/l de menor a mayor y al revés.
@@ -381,12 +392,15 @@ function ordenarProductosCatalogo(productos) {
   return [...productos].sort((a, b) => signo * (Number(precioConDescuento(a)) - Number(precioConDescuento(b))));
 }
 
-function renderProductos(productos) {
+function renderProductos(todos, firma) {
   const grid = document.getElementById('catalogGrid');
   const count = document.getElementById('resultCount');
   if (!grid) return;
 
-  if (count) count.textContent = `${productos.length} modelo${productos.length === 1 ? '' : 's'}`;
+  if (count) count.textContent = `${todos.length} modelo${todos.length === 1 ? '' : 's'}`;
+  if (!paginasCatalogo && typeof crearPaginasCatalogo === 'function') paginasCatalogo = crearPaginasCatalogo({ grid, alCambiar: aplicarFiltros });
+  const productos = paginasCatalogo ? paginasCatalogo.cortar(todos, firma) : todos;
+  if (paginasCatalogo) paginasCatalogo.pintar(todos.length);
 
   if (productos.length === 0) {
     grid.innerHTML = '<div class="catalog-empty">No hay piezas que coincidan con tu búsqueda o filtros.</div>';
@@ -401,14 +415,14 @@ function renderProductos(productos) {
     return `
     <div class="catalog-product-card" data-producto="${p.id}">
       <div class="cp-photo" data-detalle="${p.id}" role="button" tabindex="0" aria-label="Ver detalles: ${escapeAttribute(p.nombre)}">
-        <img src="${fotoProducto}" alt="${escapeAttribute(p.nombre)}" class="${fotoGenerica ? 'foto-generica' : ''}">
+        <img loading="lazy" decoding="async" src="${fotoProducto}" alt="${escapeAttribute(p.nombre)}" class="${fotoGenerica ? 'foto-generica' : ''}">
       </div>
       <div class="cp-body">
         <h4>${escapeHTMLCatalogoVariantes(p.nombre)}</h4>
         <div class="cp-meta">${escapeHTMLCatalogoVariantes([p.colorOro, etiquetaCategoriaProducto(p), metaVariantes].filter(Boolean).join(' · ')) || '&nbsp;'}</div>
         <div class="cp-price">
           <span class="price-public">$${p.precioEtiqueta} MXN</span>
-          <span class="price-emprendedora">$${precioConDescuento(p)} MXN</span>
+          <span class="price-emprendedora">$${Number(precioConDescuento(p)).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} MXN</span>
         </div>
         ${controlCantidadCatalogo(p, disponibles)}
       </div>
@@ -417,7 +431,7 @@ function renderProductos(productos) {
   }).join('');
 
   grid.querySelectorAll('[data-cat-mas]').forEach(btn => {
-    btn.addEventListener('click', () => sumarPiezaCatalogo(btn.getAttribute('data-cat-mas'), btn));
+    btn.addEventListener('click', () => sumarPiezaCatalogo(btn.getAttribute('data-cat-mas')));
   });
   grid.querySelectorAll('[data-cat-menos]').forEach(btn => {
     btn.addEventListener('click', () => restarPiezaCatalogo(btn.getAttribute('data-cat-menos')));
@@ -450,7 +464,7 @@ function renderProductos(productos) {
       if (!producto) return;
       const disponibles = variantesDisponibles(producto);
       if (!disponibles.length) { mostrarToast('Ya no hay existencia de esta pieza.'); return; }
-      if (disponibles.length === 1) { mostrarPasoConfirmarApartar(producto, disponibles[0]); return; }
+      if (disponibles.length === 1) { agregarAlCarritoCatalogo(producto, disponibles[0]); return; }
       abrirModalDetalleProducto(productoId);
     });
   });
@@ -462,95 +476,82 @@ function renderProductos(productos) {
 // "− N +": el − quita la última que apartó de ese modelo (como en Mis
 // apartados) y el + aparta otra al momento si solo hay una opción
 // disponible, o abre el elegir color/talla si hay varias.
+// Ahora cuenta las de su CARRITO (js/pedidos-modelo.js): elegir ya no
+// aparta ni avisa a nadie; eso pasa al Apartar o Pagar en Mi pedido.
 function piezasPropiasDeProductoCatalogo(productoId) {
-  if (!usuarioIdActual || typeof obtenerVentanasApartado !== 'function') return [];
-  return obtenerVentanasApartado()
-    .filter(v => v.usuarioId === usuarioIdActual && v.estado !== 'cerrada' && Array.isArray(v.apartados))
-    .flatMap(ventana => ventana.apartados
-      .filter(p => p.estado === 'activa' && p.productoId === productoId)
-      .map(pieza => ({ pieza, ventana })));
+  if (typeof obtenerCarrito !== 'function') return [];
+  return obtenerCarrito().filter(p => p.productoId === productoId);
 }
 
 function controlCantidadCatalogo(p, disponibles) {
   const n = piezasPropiasDeProductoCatalogo(p.id).length;
   if (!n) {
     return disponibles.length
-      ? `<button class="btn btn-primary btn-apartar" data-apartar="${p.id}">Apartar</button>`
+      ? `<button class="btn btn-primary btn-apartar" data-apartar="${p.id}">Seleccionar</button>`
       : `<button class="btn btn-outline btn-apartar" disabled style="opacity:0.5;cursor:not-allowed;">No disponible</button>`;
   }
   const nombre = escapeAttribute(p.nombre);
   const hayMas = disponibles.length > 0;
   return `
-    <div class="cp-cantidad" role="group" aria-label="Piezas de ${nombre} en tu apartado">
-      <button type="button" data-cat-menos="${p.id}" aria-label="Quitar una pieza de tu apartado" title="Quitar una de tu apartado">−</button>
-      <span class="cp-cantidad-num" title="${n} en tu apartado">${n}</span>
-      <button type="button" data-cat-mas="${p.id}" aria-label="Apartar otra pieza" ${hayMas ? '' : 'disabled'} title="${hayMas ? (disponibles.length > 1 ? 'Apartar otra (elige color/talla)' : 'Apartar otra') : 'Ya no hay más piezas disponibles'}">+</button>
+    <div class="cp-cantidad" role="group" aria-label="Piezas de ${nombre} en tu carrito">
+      <button type="button" data-cat-menos="${p.id}" aria-label="Quitar una pieza de tu carrito" title="Quitar una de tu carrito">−</button>
+      <span class="cp-cantidad-num" title="${n} en tu carrito">${n}</span>
+      <button type="button" data-cat-mas="${p.id}" aria-label="Seleccionar otra pieza" ${hayMas ? '' : 'disabled'} title="${hayMas ? (disponibles.length > 1 ? 'Seleccionar otra (elige color/talla)' : 'Seleccionar otra') : 'Ya no hay más piezas disponibles'}">+</button>
     </div>
-    <small class="cp-cantidad-ayuda">${n === 1 ? 'Ya está en tu apartado' : `${n} en tu apartado`}</small>`;
+    <small class="cp-cantidad-ayuda">${n === 1 ? 'En tu carrito' : `${n} en tu carrito`}</small>`;
 }
 
-let sumandoPiezaCatalogo = false;
-async function sumarPiezaCatalogo(productoId, boton) {
-  if (sumandoPiezaCatalogo) return;
+function sumarPiezaCatalogo(productoId) {
   const producto = obtenerCatalogoReal().find(p => p.id === productoId);
   if (!producto) return;
   const disponibles = variantesDisponibles(producto);
   if (!disponibles.length) { mostrarToast('Ya no hay más piezas disponibles de este modelo.'); return; }
   if (disponibles.length > 1) { abrirModalDetalleProducto(productoId); return; }
-  const ventana = buscarVentanaParaApartar(obtenerVentanasApartado(), usuarioIdActual);
-  // Sin ventana abierta (p. ej. ya venció) sigue el camino normal, que
-  // pide el depósito si hace falta.
-  if (!ventana) { mostrarPasoConfirmarApartar(producto, disponibles[0]); return; }
-  const variante = disponibles[0];
-  const datosPieza = {
-    producto: producto.nombre, variante: etiquetaVariante(variante), colorOro: producto.colorOro || '',
-    total: precioConDescuento(producto), productoId: producto.id, varianteId: variante.id
-  };
-  sumandoPiezaCatalogo = true;
-  if (boton) boton.disabled = true;
-  try {
-    const resultado = await agregarPiezaAVentana(ventana, datosPieza, null);
-    if (!resultado.ok) { mostrarToast(resultado.error || 'Ya no hay más piezas de este modelo.'); return; }
-    guardarVentanasApartado(obtenerVentanasApartado().map(v => v.id === ventana.id ? ventana : v));
-    notificarEquipoCatalogo(`${ventana.usuarioNombre || usuarioNombreActual} apartó otra pieza de "${producto.nombre}" (${datosPieza.variante}).`, ventana.usuarioNombre || usuarioNombreActual);
-    if (ventana.estado !== 'activa') notificarDisponibilidadCondicionadaADeposito(ventana);
-    mostrarToast(ventana.estado === 'activa' ? 'Se apartó otra pieza' : 'Se apartó otra pieza. Sigue pendiente tu depósito.');
-  } finally {
-    sumandoPiezaCatalogo = false;
-    aplicarFiltros();
-  }
+  agregarAlCarritoCatalogo(producto, disponibles[0], { sinModal: true });
 }
 
 function restarPiezaCatalogo(productoId) {
-  const propias = piezasPropiasDeProductoCatalogo(productoId);
-  if (!propias.length) { aplicarFiltros(); return; }
-  // La última que apartó, de preferencia una sin abonos (igual que Mis apartados).
-  const elegida = propias.slice().reverse().find(({ pieza }) => !(pieza.pagos || []).length) || propias[propias.length - 1];
-  const { pieza } = elegida;
-  // Pide confirmación y le dice si ya estaba guardada en su bolsita.
-  if (typeof confirmarQuitarPiezasEL === 'function') confirmarQuitarPiezasEL([pieza], () => quitarPiezaCatalogo(elegida));
-  else quitarPiezaCatalogo(elegida);
-}
-
-function quitarPiezaCatalogo(elegida) {
-  const { pieza } = elegida;
-  const ventanas = obtenerVentanasApartado();
-  const ventana = ventanas.find(v => v.id === elegida.ventana.id);
-  const real = ventana && ventana.apartados.find(x => x.id === pieza.id && x.estado === 'activa');
-  if (!real) { aplicarFiltros(); return; }
-  real.estado = 'cancelada';
-  real.cancelacion = { motivo: 'La quitaste tú', fecha: new Date().toISOString(), propia: true };
-  if (typeof restaurarStockVariante === 'function') restaurarStockVariante(real.productoId, real.varianteId);
-  ventana.cambioClienteSinRevisar = { texto: `Quitó "${real.producto}" (${real.variante}) · ${real.enBolsita ? 'estaba en bolsita' : 'no estaba en bolsita'}`, fecha: new Date().toISOString() };
-  guardarVentanasApartado(ventanas);
-  const textoBolsita = typeof textoBolsitaPiezasQuitadas === 'function' ? textoBolsitaPiezasQuitadas([real]) : '';
-  notificarEquipoCatalogo(`Se quitó "${real.producto}" (${real.variante}) del apartado de ${ventana.usuarioNombre}. ${textoBolsita}`.trim(), ventana.usuarioNombre);
+  if (typeof quitarUnaDelCarrito !== 'function') return;
+  const quitada = quitarUnaDelCarrito(productoId);
   aplicarFiltros();
-  mostrarToast(`Se quitó 1 pieza (${real.variante}) de tu apartado. Se le avisó al equipo.`);
+  if (quitada) mostrarToast(`Se quitó 1 pieza (${quitada.variante || quitada.producto}) de tu carrito.`);
 }
 
-// Mismo aviso que manda Mis apartados (js/apartados.js
-// notificarEquipoOperativo), que no se carga en esta página.
+// Agrega al carrito. Sin avisos al equipo ni existencia guardada: eso pasa
+// al Apartar o Pagar en Mi pedido.
+function agregarAlCarritoCatalogo(producto, variante, { sinModal = false } = {}) {
+  if (typeof agregarAlCarrito !== 'function') { mostrarToast('No se pudo abrir tu carrito. Recarga la página.'); return; }
+  const r = agregarAlCarrito(producto, variante);
+  aplicarFiltros();
+  if (!r.ok) { mostrarToast(r.error); return; }
+  if (sinModal) { mostrarToast('Se agregó otra pieza a tu carrito.'); return; }
+  mostrarPasoEnCarrito(producto, r.pieza);
+}
+
+function mostrarPasoEnCarrito(producto, pieza) {
+  const overlay = document.getElementById('modalOverlay');
+  const box = document.getElementById('modalBox');
+  box.classList.remove('modal-box-xwide');
+  const n = typeof obtenerCarrito === 'function' ? obtenerCarrito().length : 1;
+  const miPedido = window.location.pathname.includes('/portal/lider/') ? 'lider-apartados' : 'emprendedora-apartados';
+  box.innerHTML = `
+    <button class="modal-close" data-close>&times;</button>
+    <div class="confirm-box">
+      <div class="check-circle">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>
+      </div>
+      <h3>Agregada a tu carrito</h3>
+      <p class="modal-sub">${escapeHTMLCatalogoVariantes(producto.nombre)}${pieza.variante && pieza.variante !== 'Única' ? ` · ${escapeHTMLCatalogoVariantes(pieza.variante)}` : ''}. Llevas ${n} pieza${n === 1 ? '' : 's'}.</p>
+      <p class="modal-sub" style="margin-top:-.35rem;">Todavía no está guardada: cuando termines de elegir, ve a tu carrito y elige <strong>Apartar</strong> o <strong>Pagar</strong>. Tu carrito se vacía al terminar el día.</p>
+      <div class="carrito-paso-botones">
+        <button class="btn btn-outline" type="button" data-close>Seguir eligiendo</button>
+        <a class="btn btn-primary" href="${miPedido}">Ir a mi carrito</a>
+      </div>
+    </div>
+  `;
+  overlay.classList.add('open');
+}
+
 function notificarEquipoCatalogo(texto, nombrePersona) {
   if (typeof agregarNotificacion !== 'function') return;
   const query = nombrePersona ? `?buscar=${encodeURIComponent(nombrePersona)}` : '';
@@ -599,7 +600,7 @@ function abrirModalDetalleProducto(productoId) {
           <p class="detalle-meta">${escapeHTMLCatalogoVariantes([material, producto.colorOro].filter(Boolean).join(' · '))}</p>
         </div>
         <div class="detalle-precio">
-          <b>$${precioEl} MXN</b>
+          <b>$${Number(precioEl).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} MXN</b>
           <s>$${producto.precioEtiqueta} MXN</s>
           ${ganancia > 0 ? `<span class="detalle-ganas">Ganas $${ganancia} al venderla</span>` : ''}
         </div>
@@ -632,7 +633,7 @@ function abrirModalDetalleProducto(productoId) {
               <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2z"/></svg>
               Compartir
             </button>` : ''}
-          ${disponibles.length ? `<button class="btn btn-primary" type="button" id="detalleApartarBtn" ${seleccionUnica ? '' : 'disabled'}>${seleccionUnica ? 'Apartar' : 'Elige color / talla'}</button>` : ''}
+          ${disponibles.length ? `<button class="btn btn-primary" type="button" id="detalleApartarBtn" ${seleccionUnica ? '' : 'disabled'}>${seleccionUnica ? 'Seleccionar' : 'Elige color / talla'}</button>` : ''}
         </div>
       </div>
     </div>
@@ -714,7 +715,7 @@ function abrirModalDetalleProducto(productoId) {
     if (!irAFotoDeVariante(variante) && img) img.src = variante ? fotoVarianteProducto(producto, variante) : normalizarImagenProducto(producto, true);
     if (apartarBtn) {
       apartarBtn.disabled = !select.value;
-      apartarBtn.textContent = select.value ? 'Apartar' : 'Elige color / talla';
+      apartarBtn.textContent = select.value ? 'Seleccionar' : 'Elige color / talla';
     }
   });
   // Los botones de color/talla solo mueven el <select> (que sigue
@@ -730,7 +731,7 @@ function abrirModalDetalleProducto(productoId) {
   apartarBtn?.addEventListener('click', () => {
     const variante = buscarVariante(producto, select.value);
     if (!variante) return;
-    mostrarPasoConfirmarApartar(producto, variante);
+    agregarAlCarritoCatalogo(producto, variante);
   });
 }
 
@@ -758,7 +759,7 @@ async function mostrarPasoConfirmarApartar(producto, variante) {
       mostrarPasoExito('Esta pieza se agregó a tu ventana activa — no necesitas volver a depositar.');
     } else {
       notificarDisponibilidadCondicionadaADeposito(ventanaExistente);
-      mostrarPasoExito('Esta pieza se agregó a tu apartado. Sigue pendiente tu depósito — deposita pronto: mientras no se confirme, tu pieza no está garantizada.');
+      mostrarPasoExito('Esta pieza se agregó a tu pedido. Sigue pendiente tu depósito — deposita pronto: mientras no se confirme, tu pieza no está garantizada.');
     }
     return;
   }
@@ -779,7 +780,7 @@ async function mostrarPasoConfirmarApartar(producto, variante) {
   aplicarFiltros(); // refresca el grid: la existencia de la variante ya bajó
 
   if (nuevaVentana.estado === 'activa') {
-    mostrarPasoExito('Ya tenías depósito guardado de una ventana anterior — esta pieza quedó apartada de una vez, sin volver a depositar.');
+    mostrarPasoExito('Ya tenías depósito guardado de una ventana anterior — esta pieza quedó seleccionada de una vez, sin volver a depositar.');
   } else {
     notificarDisponibilidadCondicionadaADeposito(nuevaVentana);
     mostrarPasoPedirDeposito(nuevaVentana);
@@ -810,7 +811,7 @@ function mostrarPasoExito(mensaje) {
       <div class="check-circle">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>
       </div>
-      <h3>¡Apartado!</h3>
+      <h3>¡Pieza seleccionada!</h3>
       <p class="modal-sub">${mensaje}</p>
       <button class="btn btn-primary" style="width:100%;" data-close>Cerrar</button>
     </div>
@@ -848,7 +849,7 @@ function mostrarPasoPedirDeposito(ventana) {
 
     <p class="whatsapp-note">
       Manda tu comprobante a este WhatsApp:<br>
-      <a href="https://wa.me/524448100805?text=${mensajeWa}" target="_blank" rel="noopener">444 810 0805</a>
+      <a href="https://wa.me/526685151408?text=${mensajeWa}" target="_blank" rel="noopener">668 515 1408</a>
     </p>
 
     <button class="btn btn-primary" style="width:100%;" id="yaPagueDepositoBtn">Ya pagué mi depósito</button>
@@ -877,7 +878,7 @@ function mostrarPasoPedirDeposito(ventana) {
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>
         </div>
         <h3>¡Listo!</h3>
-        <p class="modal-sub">Ya se notificó al equipo, en breve confirmarán tu depósito y se abrirá tu ventana para apartar.</p>
+        <p class="modal-sub">Ya se notificó al equipo, en breve confirmarán tu depósito y se abrirá tu ventana para seleccionar piezas.</p>
         <button class="btn btn-primary" style="width:100%;" data-close>Cerrar</button>
       </div>
     `;

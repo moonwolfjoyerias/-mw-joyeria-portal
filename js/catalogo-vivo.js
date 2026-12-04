@@ -214,12 +214,17 @@ function productoCoincideVivo(p) {
 }
 
 function aplicarFiltrosVivo() {
-  renderProductosVivo(ordenarProductosMasRecientes(CATALOGO_VIVO.filter(productoCoincideVivo)));
+  const firma = JSON.stringify([filtroVivo.texto || '', [...filtroVivo.materiales], [...filtroVivo.categorias], [...filtroVivo.coloresOro], filtroVivo.talla || '']);
+  renderProductosVivo(ordenarProductosMasRecientes(CATALOGO_VIVO.filter(productoCoincideVivo)), firma);
 }
 
-function renderProductosVivo(productos) {
+let paginasVivo = null;
+function renderProductosVivo(todos, firma) {
   const grid = document.getElementById('catalogGrid');
-  document.getElementById('resultCount').textContent = `${productos.length} pieza${productos.length === 1 ? '' : 's'}`;
+  document.getElementById('resultCount').textContent = `${todos.length} pieza${todos.length === 1 ? '' : 's'}`;
+  if (!paginasVivo && typeof crearPaginasCatalogo === 'function') paginasVivo = crearPaginasCatalogo({ grid, alCambiar: aplicarFiltrosVivo });
+  const productos = paginasVivo ? paginasVivo.cortar(todos, firma) : todos;
+  if (paginasVivo) paginasVivo.pintar(todos.length);
 
   if (!productos.length) {
     grid.innerHTML = '<div class="catalog-empty">No hay piezas que coincidan con tu búsqueda.</div>';
@@ -330,7 +335,7 @@ async function abrirDetalleVivo(productoId) {
     const variante = select ? buscarVariante(producto, select.value) : null;
     const opcion = variante ? ` (${etiquetaVariante(variante)})` : '';
     const nombre = _primerNombreVivo();
-    const wa = linkWhatsappVivo(`¡Hola${nombre ? ` ${nombre}` : ''}! Me interesa la pieza "${producto.nombre}"${opcion} de $${producto.precioEtiqueta} MXN que vi en tu catálogo.`);
+    const wa = linkWhatsappVivo(`¡Hola${nombre ? ` ${nombre}` : ''}! Me interesa la pieza "${producto.nombre}"${opcion}${producto.codigo ? ` (código ${producto.codigo})` : ''} de $${producto.precioEtiqueta} MXN que vi en tu catálogo.`);
     pedirBtn.style.display = wa ? '' : 'none';
     if (wa) pedirBtn.href = wa;
   };

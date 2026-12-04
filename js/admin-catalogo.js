@@ -100,12 +100,14 @@ function renderCatalogo() {
   const estado = document.getElementById('filterEstado')?.value || '';
 
   // Lo más nuevo hasta arriba (ver ordenarProductosMasRecientes).
-  const productos = ordenarProductosMasRecientes(catalogoAdmin).filter(p => {
+  const filtrados = ordenarProductosMasRecientes(catalogoAdmin).filter(p => {
 
     if (
       search &&
       !p.nombre.toLowerCase().includes(search) &&
+      !String(p.nombreNoem || '').toLowerCase().includes(search) &&
       !p.descripcion.toLowerCase().includes(search) &&
+      !codigosProducto(p).join(' ').toLowerCase().includes(search) &&
       !(p.id || '').toLowerCase().includes(search) &&
       !(p.codigo || '').toLowerCase().includes(search) &&
       !(p.categoria || '').toLowerCase().includes(search)
@@ -119,6 +121,12 @@ function renderCatalogo() {
     return true;
 
   });
+
+  // Vista "Catálogo" o "Inventario e incompletos", y solo la página de 24 que toca.
+  const vista = window.MWVistasCatalogo
+    ? MWVistasCatalogo.preparar(grid, filtrados, [search, material, categoria, estado].join('|'), renderCatalogo)
+    : { todos: filtrados, pagina: filtrados };
+  const productos = vista.todos;
 
   const count = document.getElementById('resultCount');
   if (count) count.textContent = `${productos.length} producto${productos.length === 1 ? '' : 's'}`;
@@ -135,7 +143,7 @@ function renderCatalogo() {
     return;
   }
 
-  grid.innerHTML = productos.map(renderProducto).join('');
+  grid.innerHTML = vista.pagina.map(renderProducto).join('');
 
   wirearZoomFotos(grid);
 
@@ -158,11 +166,13 @@ function renderCatalogo() {
 }
 
 function actualizarResumenCatalogo() {
+  // Solo lo que está en el catálogo (lo de solo tienda va en "Inventario e incompletos").
+  const enCatalogoResumen = window.MWVistasCatalogo ? catalogoAdmin.filter(MWVistasCatalogo.enCatalogo) : catalogoAdmin;
 
-  const total = catalogoAdmin.length;
-  const disponibles = catalogoAdmin.filter(productoDisponible).length;
-  const oro = catalogoAdmin.filter(p => p.material === 'oro-laminado').length;
-  const promedio = total ? catalogoAdmin.reduce((suma, p) => suma + Number(p.precioEtiqueta || 0), 0) / total : 0;
+  const total = enCatalogoResumen.length;
+  const disponibles = enCatalogoResumen.filter(productoDisponible).length;
+  const oro = enCatalogoResumen.filter(p => p.material === 'oro-laminado').length;
+  const promedio = total ? enCatalogoResumen.reduce((suma, p) => suma + Number(p.precioEtiqueta || 0), 0) / total : 0;
 
   const valores = {
     totalProductos: total,
@@ -206,7 +216,7 @@ function renderProducto(p) {
 
   return `
     <tr>
-      <td><span class="catalog-product-id">${escapeHTML(p.codigo || p.id)}</span>${p.mostrarEnCatalogo === false ? '<small class="chip-solo-tienda">Solo en tienda</small>' : ''}</td>
+      <td><span class="catalog-product-id">${escapeHTML(p.codigo || p.id)}</span>${p.mostrarEnCatalogo === false ? '<small class="chip-solo-tienda">Solo en tienda</small>' : ''}${window.MWVistasCatalogo ? MWVistasCatalogo.chipFaltantes(p) : ''}</td>
       <td>
         <div class="catalog-product-cell">
           <img src="${imagen}" alt="${escapeHTML(p.nombre)}" ${/isotipo-morado\.png/.test(imagen) ? '' : `data-zoom="${escapeAttribute(imagen)}" data-zoom-alt="${escapeAttribute(p.nombre)}"`}>
@@ -292,8 +302,13 @@ function abrirModalProducto(producto = null) {
 
     <div class="form-grid">
       <div class="form-field full">
-        <label>Nombre del artículo *</label>
-        <input id="productoNombre" type="text" placeholder="Ej. Anillo Corazón" value="${escapeAttribute(producto?.nombre || '')}">
+        <label>Nombre público * <small>(el que ven las clientas)</small></label>
+        <input id="productoNombre" type="text" placeholder="Ej. Anillo de corazón" value="${escapeAttribute(producto?.nombre || '')}">
+      </div>
+
+      <div class="form-field full">
+        <label>Nombre NOEM * <small>(interno, no lo ven las clientas)</small></label>
+        <input id="productoNombreNoem" type="text" placeholder="Ej. AA AM 27 MZ" value="${escapeAttribute(producto?.nombreNoem || (producto?.grupoAronium !== undefined ? producto?.nombre || '' : ''))}">
       </div>
 
       <div class="form-field full">
@@ -328,6 +343,12 @@ ${htmlCampoSubcategoriaDije(producto)}
         <label>Código del producto *</label>
         <input id="productoCodigo" type="text" placeholder="Ej. AN-045" value="${escapeAttribute(producto?.codigo || '')}">
         <small class="field-help">Solo lo ven Staff, Encargado y Admin (columna "ID del producto") — nunca Emprendedora/Líder.</small>
+      </div>
+
+      <div class="form-field">
+        <label>Códigos adicionales</label>
+        <input id="productoCodigosExtra" type="text" placeholder="Ej. AX-1234, ANIX0001" value="${escapeAttribute((producto?.codigosExtra || []).join(', '))}">
+        <small class="field-help">Otras etiquetas del mismo artículo, separadas por coma. Cualquiera lo encuentra en la caja.</small>
       </div>
 
       <div class="form-field full">
@@ -446,6 +467,10 @@ function renderVariantesTemporalAdmin() {
         <div class="variante-field">
           <label>Talla</label>
           <input class="variante-talla" type="text" placeholder="Opcional" data-campo="talla" data-id="${v.id}" value="${escapeAttribute(v.talla)}">
+        </div>
+        <div class="variante-field">
+          <label>Código propio</label>
+          <input class="variante-codigo" type="text" placeholder="Opcional" data-campo="codigo" data-id="${v.id}" value="${escapeAttribute(v.codigo || '')}">
         </div>
         <div class="variante-field variante-field-stock">
           <label>Existencia</label>
@@ -589,11 +614,14 @@ async function manejarGaleria(e) {
 function obtenerDatosProducto(idEditando) {
 
   const nombre = document.getElementById('productoNombre')?.value.trim();
+  // Nombre NOEM: interno (no lo ven las clientas). Obligatorio, igual que en BRILLO.
+  const nombreNoem = document.getElementById('productoNombreNoem')?.value.trim();
   const descripcion = document.getElementById('productoDescripcion')?.value.trim();
   const material = document.getElementById('productoMaterial')?.value;
   const categoria = document.getElementById('productoCategoria')?.value;
   const colorOro = document.getElementById('productoColorOro')?.value || '';
   const codigo = document.getElementById('productoCodigo')?.value.trim();
+  const codigosExtra = separarCodigosProducto(document.getElementById('productoCodigosExtra')?.value);
   // Ya no hay calidad estándar (decisión del equipo): todo es Premium.
   // Se sigue guardando el campo para que BRILLO y los productos viejos
   // lo encuentren igual.
@@ -604,7 +632,8 @@ function obtenerDatosProducto(idEditando) {
     ? Number(document.getElementById('productoDescuentoOtro')?.value)
     : Number(descuentoSelect);
 
-  if (!nombre) { mostrarToast('Escribe el nombre del producto.'); return null; }
+  if (!nombre) { mostrarToast('Escribe el nombre público del producto.'); return null; }
+  if (!nombreNoem) { mostrarToast('Escribe el nombre NOEM (el nombre interno, por ejemplo "AA AM 27 MZ").'); return null; }
   if (!descripcion) { mostrarToast('Agrega una descripción.'); return null; }
   if (!codigo) { mostrarToast('Escribe el código del producto.'); return null; }
   const productoMismoCodigo = productoConCodigo(catalogoAdmin, codigo, idEditando);
@@ -613,6 +642,8 @@ function obtenerDatosProducto(idEditando) {
     document.getElementById('productoCodigo')?.focus();
     return null;
   }
+  const problemaCodigos = problemaCodigosProducto(catalogoAdmin, idEditando, codigo, codigosExtra, variantesTemporalAdmin);
+  if (problemaCodigos) { mostrarToast(problemaCodigos); return null; }
   if (!variantesTemporalAdmin.length || variantesTemporalAdmin.some(v => Number.isNaN(Number(v.stock)) || Number(v.stock) < 0)) {
     mostrarToast('La existencia de alguna variante no es válida.');
     return null;
@@ -629,7 +660,7 @@ function obtenerDatosProducto(idEditando) {
   const variantes = variantesTemporalAdmin.map(v => crearVarianteProducto(v));
 
   return {
-    nombre, descripcion, material, categoria, calidad, codigo,
+    nombre, nombreNoem, nombrePublicoPendiente: false, codigosExtra, descripcion, material, categoria, calidad, codigo,
     colorOro: colorOroParaGuardar(material, colorOro),
     subcategoria: leerCampoSubcategoriaDije(categoria),
     variantes, precioEtiqueta, descuento,

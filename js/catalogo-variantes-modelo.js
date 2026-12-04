@@ -44,7 +44,9 @@ function crearVarianteProducto(datos = {}) {
     color: datos.color || '', // color de la piedra/zirconia (texto libre) — el color de oro ya no vive aquí, ver producto.colorOro
     talla: datos.talla || '',
     stock: Math.max(0, Math.floor(Number(datos.stock) || 0)),
-    fotoId: datos.fotoId || null // referencia a una foto de producto.galeria; null = usa la foto principal del producto
+    fotoId: datos.fotoId || null, // referencia a una foto de producto.galeria; null = usa la foto principal del producto
+    // Código propio de la variante (opcional): en la caja se agrega esa variante directo.
+    ...(String(datos.codigo || '').trim() ? { codigo: String(datos.codigo).trim() } : {})
   };
 }
 
@@ -172,9 +174,29 @@ function fotoPrincipalProducto(producto, completa = false) {
 // Foto asignada a esta variante (por fotoId) si existe en la galería del
 // producto; si la variante no tiene foto propia, usa la foto principal.
 // Siempre en tamaño completo (la usa el detalle del producto).
+// Foto propia de la variante (sin límite de variantes; se sube en BRILLO):
+// vive aparte, en productosFotosVariantes/{productoId}__{varianteId}.
+const _fotosPropiasVariante = new Map();
+async function cargarFotoPropiaVariante(productoId, varianteId) {
+  const clave = `${productoId}__${varianteId}`;
+  if (_fotosPropiasVariante.has(clave)) return _fotosPropiasVariante.get(clave);
+  return _descargarUnaVez('propia:' + clave, async () => {
+    const d = await dbFirestore.collection('productosFotosVariantes').doc(clave).get();
+    const src = d.exists ? String(d.data().src || '') : '';
+    _fotosPropiasVariante.set(clave, src);
+    return src;
+  });
+}
+
 function fotoVarianteProducto(producto, variante) {
   const fotoId = variante && variante.fotoId;
   if (!fotoId) return fotoPrincipalProducto(producto, true);
+  if (fotoId === 'propia') {
+    const clave = `${producto.id}__${variante.id}`;
+    if (_fotosPropiasVariante.get(clave)) return _fotosPropiasVariante.get(clave);
+    if (!_hayFotosEnServidor()) return fotoPrincipalProducto(producto, true);
+    return _fotoPendiente(String(producto.id), 'propia:' + variante.id, true);
+  }
   const embebidas = fotosEmbebidasProducto(producto);
   const galeria = embebidas.length ? embebidas : (_galeriasProducto.get(String(producto.id)) || null);
   if (galeria) return (galeria.find(f => f.id === fotoId) || galeria[0] || {}).src || '';
@@ -193,15 +215,99 @@ function _descargarUnaVez(clave, fn) {
   return _descargasFotosProducto.get(clave);
 }
 
+// ------------------------------------------------------------
+// Fotos guardadas en este dispositivo (IndexedDB)
+// ------------------------------------------------------------
+// Cada foto de producto cuesta una lectura de Firestore. Para no volver
+// a pagarla en cada visita, la miniatura y la galería se guardan en el
+// navegador junto con una "firma" del producto (ids de sus fotos + fecha
+// de su última edición). Si el producto se edita, la firma cambia y la
+// foto se vuelve a leer del servidor. Las galerías (más pesadas) se
+// limitan a las GALERIAS_GUARDADAS_MAX abiertas más recientemente.
+const _FOTOS_LOCALES_DB = 'mw-fotos-productos';
+const _GALERIAS_GUARDADAS_MAX = 80;
+let _fotosLocalesDb = null;
+
+function _abrirFotosLocales() {
+  if (_fotosLocalesDb) return _fotosLocalesDb;
+  _fotosLocalesDb = new Promise((resolve) => {
+    try {
+      if (typeof indexedDB === 'undefined') { resolve(null); return; }
+      const req = indexedDB.open(_FOTOS_LOCALES_DB, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains('miniaturas')) db.createObjectStore('miniaturas');
+        if (!db.objectStoreNames.contains('galerias')) db.createObjectStore('galerias');
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+      req.onblocked = () => resolve(null);
+    } catch (error) { resolve(null); }
+  });
+  return _fotosLocalesDb;
+}
+
+async function _leerFotoLocal(almacen, id, firma) {
+  if (!firma) return undefined;
+  const db = await _abrirFotosLocales();
+  if (!db) return undefined;
+  return new Promise((resolve) => {
+    try {
+      const req = db.transaction(almacen, 'readonly').objectStore(almacen).get(id);
+      req.onsuccess = () => { const r = req.result; resolve(r && r.firma === firma ? r.valor : undefined); };
+      req.onerror = () => resolve(undefined);
+    } catch (error) { resolve(undefined); }
+  });
+}
+
+async function _guardarFotoLocal(almacen, id, firma, valor) {
+  if (!firma) return;
+  const db = await _abrirFotosLocales();
+  if (!db) return;
+  try {
+    const tx = db.transaction(almacen, 'readwrite');
+    const store = tx.objectStore(almacen);
+    store.put({ firma, valor, usado: Date.now() }, id);
+    if (almacen === 'galerias') {
+      // Solo las más recientes: se borran las más viejas si hay de más.
+      const todas = [];
+      const cursor = store.openCursor();
+      cursor.onsuccess = () => {
+        const c = cursor.result;
+        if (c) { todas.push([c.key, c.value.usado || 0]); c.continue(); return; }
+        if (todas.length > _GALERIAS_GUARDADAS_MAX) {
+          todas.sort((a, b) => a[1] - b[1]).slice(0, todas.length - _GALERIAS_GUARDADAS_MAX).forEach(([k]) => store.delete(k));
+        }
+      };
+    }
+  } catch (error) { /* sin espacio o bloqueado: se queda solo en memoria */ }
+}
+
+// Firma de las fotos de un producto según el catálogo cargado ('' si no se conoce).
+function _firmaFotosProducto(id) {
+  const lista = typeof CATALOGO_CACHE !== 'undefined' && Array.isArray(CATALOGO_CACHE) ? CATALOGO_CACHE : [];
+  const p = lista.find(x => String(x.id) === id);
+  if (!p || !Array.isArray(p.fotosIds)) return '';
+  return p.fotosIds.join(',') + '|' + ((p.ultimaAccion && p.ultimaAccion.fecha) || p.fechaAlta || '');
+}
+
 // Galería completa de un producto (productosFotos/{id}).
 function cargarGaleriaProducto(productoId) {
   const id = String(productoId);
   if (_galeriasProducto.has(id)) return Promise.resolve(_galeriasProducto.get(id));
   if (!_hayFotosEnServidor()) return Promise.resolve([]);
   return _descargarUnaVez('g:' + id, async () => {
+    const firma = _firmaFotosProducto(id);
+    const local = await _leerFotoLocal('galerias', id, firma);
+    if (Array.isArray(local)) {
+      _galeriasProducto.set(id, local);
+      _guardarFotoLocal('galerias', id, firma, local); // marca como usada
+      return local;
+    }
     const doc = await dbFirestore.collection(FOTOS_PRODUCTO_COLECCION).doc(id).get();
     const galeria = doc.exists && Array.isArray(doc.data().galeria) ? doc.data().galeria : [];
     _galeriasProducto.set(id, galeria);
+    _guardarFotoLocal('galerias', id, firma, galeria);
     return galeria;
   });
 }
@@ -214,11 +320,18 @@ function cargarMiniaturaProducto(productoId) {
   if (_miniaturasProducto.has(id)) return Promise.resolve(_miniaturasProducto.get(id));
   if (!_hayFotosEnServidor()) return Promise.resolve('');
   return _descargarUnaVez('m:' + id, async () => {
+    const firma = _firmaFotosProducto(id);
+    const local = await _leerFotoLocal('miniaturas', id, firma);
+    if (typeof local === 'string') {
+      _miniaturasProducto.set(id, local);
+      return local;
+    }
     const doc = await dbFirestore.collection(MINIATURAS_PRODUCTO_COLECCION).doc(id).get();
     const src = doc.exists && doc.data().src
       ? doc.data().src
       : ((await cargarGaleriaProducto(id))[0]?.src || '');
     _miniaturasProducto.set(id, src);
+    _guardarFotoLocal('miniaturas', id, firma, src);
     return src;
   });
 }
@@ -244,6 +357,12 @@ async function resolverFotoPendienteProducto(src, completa = false) {
   if (!esFotoPendienteProducto(src)) return src;
   const pendiente = _leerFotoPendiente(src);
   const { productoId, fotoId } = pendiente;
+  if (fotoId && fotoId.startsWith('propia:')) {
+    const propia = await cargarFotoPropiaVariante(productoId, fotoId.slice(7)).catch(() => '');
+    if (propia) return propia;
+    const galeriaP = await cargarGaleriaProducto(productoId);
+    return (galeriaP[0] || {}).src || '';
+  }
   if (!completa && !pendiente.completa && !fotoId) return cargarMiniaturaProducto(productoId);
   const galeria = await cargarGaleriaProducto(productoId);
   return ((fotoId && galeria.find(f => f.id === fotoId)) || galeria[0] || {}).src || '';
@@ -374,7 +493,7 @@ function buscarVariante(producto, varianteId) {
 function precioConDescuento(producto) {
   const precio = Number(producto.precioEtiqueta) || 0;
   const descuento = Number(producto.descuento) || 0;
-  return Math.round(precio * (1 - descuento / 100));
+  return Math.round(precio * (1 - descuento / 100) * 100) / 100; // con centavos, igual que BRILLO
 }
 
 // ============================================================
@@ -394,10 +513,35 @@ function obtenerCatalogoStaffStorage() {
 // El código del producto es obligatorio y único en todo el catálogo
 // (sin distinguir mayúsculas ni espacios). idExcluir es el producto que
 // se está editando, para que no choque consigo mismo.
+// Un artículo puede tener varios códigos: el principal, códigos adicionales
+// (codigosExtra) y uno propio por variante. Ninguno se repite en el catálogo.
+const _normalCodigo = c => String(c || '').trim().toLowerCase().replace(/\s+/g, '');
+function codigosProducto(p) {
+  return [p.codigo, ...(Array.isArray(p.codigosExtra) ? p.codigosExtra : []), ...(Array.isArray(p.variantes) ? p.variantes.map(v => v.codigo) : [])]
+    .map(c => String(c || '').trim()).filter(Boolean);
+}
+function separarCodigosProducto(texto) {
+  return [...new Set(String(texto || '').split(/[\s,;]+/).map(c => c.trim()).filter(Boolean))];
+}
+
 function productoConCodigo(catalogo, codigo, idExcluir) {
-  const normalizado = String(codigo || '').trim().toLowerCase();
+  const normalizado = _normalCodigo(codigo);
   if (!normalizado) return null;
-  return catalogo.find(p => p.id !== idExcluir && String(p.codigo || '').trim().toLowerCase() === normalizado) || null;
+  return catalogo.find(p => p.id !== idExcluir && codigosProducto(p).some(c => _normalCodigo(c) === normalizado)) || null;
+}
+
+// Revisa los códigos adicionales y de variantes de un artículo: null si todo
+// está bien, o el mensaje de error (repetido en el artículo o en otro).
+function problemaCodigosProducto(catalogo, idEditando, codigo, extras, variantes) {
+  const deVariantes = (variantes || []).map(v => String(v.codigo || '').trim()).filter(Boolean);
+  const todos = [String(codigo || '').trim(), ...extras, ...deVariantes].filter(Boolean);
+  const rep = todos.find((c, i) => todos.findIndex(x => _normalCodigo(x) === _normalCodigo(c)) !== i);
+  if (rep) return `El código "${rep}" está repetido en este artículo.`;
+  for (const c of [...extras, ...deVariantes]) {
+    const otro = productoConCodigo(catalogo, c, idEditando);
+    if (otro) return `El código "${c}" ya lo tiene "${otro.nombre}". Usa un código distinto.`;
+  }
+  return null;
 }
 
 function guardarCatalogoStaffStorage(catalogo) {

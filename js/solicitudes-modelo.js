@@ -484,6 +484,15 @@ async function generarCredenciales(nombreCompleto) {
 // liderId (opcional): la líder que se eligió al aprobar ("¿Debajo de quién
 // queda?"). undefined = como antes (el solicitante, o sin líder si se
 // registró ella misma).
+// Líder por omisión (BRILLO → Emprendedoras y Líderes): brilloConfig/plan.liderPorOmision.
+async function liderPorOmisionSolicitud() {
+  try {
+    if (typeof dbFirestore === 'undefined' || !dbFirestore) return null;
+    const d = await dbFirestore.collection('brilloConfig').doc('plan').get();
+    return d.exists ? (d.data().liderPorOmision || null) : null;
+  } catch (e) { return null; }
+}
+
 async function aprobarSolicitud(solicitudId, { adminId, adminNombre, liderId }) {
 
   const solicitud = await obtenerSolicitudPorId(solicitudId);
@@ -515,7 +524,7 @@ async function aprobarSolicitud(solicitudId, { adminId, adminNombre, liderId }) 
     apellidos,
     tipo: 'emprendedora', // SIEMPRE Emprendedora, aunque el solicitante sea Líder
     // Si contestó que NO vive en San Luis Potosí o zonas cercanas, la
-    // cuenta nace foránea (15 días de apartado, envío gratis desde $4,000).
+    // cuenta nace foránea (5 días de apartado, envío gratis desde $4,000).
     categoria: solicitud.viveEnSLP === false ? 'foranea' : 'normal',
     viveEnSLP: typeof solicitud.viveEnSLP === 'boolean' ? solicitud.viveEnSLP : null,
     estado: 'activa',
@@ -525,7 +534,8 @@ async function aprobarSolicitud(solicitudId, { adminId, adminNombre, liderId }) 
     password: credenciales.passwordTemporal,
     numeroCuenta: credenciales.numeroCuenta,
     fechaAlta: new Date().toISOString(),
-    liderId: liderId !== undefined ? liderId : solicitud.solicitanteId,   // el solicitante queda como su líder directa
+    // el solicitante queda como su líder directa; sin nadie, la líder por omisión que eligió Admin en BRILLO
+    liderId: (liderId !== undefined ? liderId : solicitud.solicitanteId) || await liderPorOmisionSolicitud(),
     invitadaPor: solicitud.solicitanteId || liderId || null
   });
 

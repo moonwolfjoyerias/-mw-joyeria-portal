@@ -141,6 +141,11 @@ service cloud.firestore {
       allow read: if true;
       allow write: if puedeModuloInterno('catalogo');
     }
+    // Foto propia de cada variante (sin límite de variantes): {productoId}__{varianteId}.
+    match /productosFotosVariantes/{id} {
+      allow read: if true;
+      allow write: if puedeModuloInterno('catalogo');
+    }
 
     // catalogoResumen/{parte} — todos los productos (sin fotos) en pocos
     // documentos, para abrir el catálogo con ~12 lecturas en vez de una
@@ -308,8 +313,11 @@ service cloud.firestore {
     // lo que lleva acumulado cada e/l en su reto y sus premios entregados.
     // Lo lee la persona misma y Administración; solo Administración escribe.
     match /planConstancia/{id} {
-      allow read: if estaAutenticado() && (esAdmin() || miPerfil().personaId == id);
+      allow read: if estaAutenticado() && (esAdmin() || miRol() == 'encargado' || miPerfil().personaId == id);
       allow write: if estaAutenticado() && esAdmin();
+      // Encargado: al cobrar, BRILLO pone la compra del mes (solo `meses`).
+      allow update: if estaAutenticado() && miRol() == 'encargado'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['meses', 'actualizadoEn']);
     }
 
     // personasMeta/estado — igual que catalogoMeta/apartadosMeta: solo
@@ -591,6 +599,87 @@ service cloud.firestore {
         || (estaAutenticado() && resource.data.personaId == miPerfil().personaId);
     }
 
+    // fotosPerfil/{clave} — foto de perfil (solo la imagen, ~25 KB). Va
+    // aparte de personas/ para que la Líder vea las fotos de su equipo sin
+    // poder leer nada más de ellas. Clave: personaId de la e/l, o
+    // "interna-{uid}" para Encargado/Admin (Staff no tiene foto: su cuenta
+    // es compartida). Solo la dueña sube o cambia la suya; Admin y
+    // Encargado pueden quitar una que no sea apropiada.
+    function esMiFotoPerfil(clave) {
+      return estaAutenticado() && miRol() != 'staff'
+        && (clave == 'interna-' + request.auth.uid
+            || (!esInterno() && clave == miPerfil().get('personaId', request.auth.uid)));
+    }
+    // carritos/{personaId} — lo que la e/l va eligiendo en el Catálogo
+    // antes de Apartar o Pagar (ver js/pedidos-modelo.js). Solo ella lo
+    // lee y escribe; no descuenta existencia ni avisa a nadie. El equipo
+    // puede leerlo (para ayudarle si pregunta).
+    function esMiPersona(personaId) {
+      return estaAutenticado() && !esInterno() && personaId == miPerfil().get('personaId', request.auth.uid);
+    }
+    // comisionesDestino/{personaId} — cómo quiere recibir sus comisiones la
+    // líder: 'pago' (dinero) o 'saldo' (saldo a favor). Ella lo elige en
+    // Mi equipo; Administración lo confirma o lo cambia en BRILLO al pagar.
+    match /comisionesDestino/{personaId} {
+      allow read: if esInterno() || esMiPersona(personaId);
+      allow write: if esAdmin()
+        || (esMiPersona(personaId)
+            && request.resource.data.personaId == personaId
+            && request.resource.data.destino in ['pago', 'saldo']
+            && request.resource.data.keys().hasOnly(['personaId', 'nombre', 'destino', 'actualizadoEn']));
+    }
+
+    match /carritos/{personaId} {
+      allow read: if esMiPersona(personaId) || esInterno();
+      allow write: if esMiPersona(personaId)
+        && (request.method == 'delete' || (request.resource.data.personaId == personaId && request.resource.data.piezas is list && request.resource.data.piezas.size() <= 200));
+    }
+
+    // pedidosPagados/{id} — pedidos que la e/l pagó por transferencia
+    // (o apartados ya liquidados). Para pedidos del carrito, primero crea
+    // una reserva esperando confirmación en bolsita; después solo puede
+    // enviar el comprobante desde pago_disponible o volver a enviarlo si
+    // se lo rechazaron. Todo lo demás es del equipo.
+    match /pedidosPagados/{id} {
+      allow read: if esInterno() || (estaAutenticado() && resource.data.personaId == miPerfil().get('personaId', request.auth.uid));
+      allow create: if esInterno()
+        || (esMiPersona(request.resource.data.personaId)
+            && request.resource.data.estado in ['esperando_bolsita', 'por_confirmar']
+            && request.resource.data.origen == 'carrito');
+      allow update: if esInterno()
+        || (esMiPersona(resource.data.personaId)
+            && (
+              (resource.data.estado == 'rechazado'
+                && request.resource.data.estado in ['por_confirmar', 'vencido']
+                && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado', 'comprobante', 'historial', 'actualizadoEn']))
+              || (resource.data.estado == 'pago_disponible'
+                && request.resource.data.estado == 'por_confirmar'
+                && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado', 'comprobante', 'historial', 'actualizadoEn']))
+            ));
+      allow delete: if esAdmin();
+    }
+
+    // comprobantesPedidos/{id} — foto del comprobante de cada pedido pagado.
+    match /comprobantesPedidos/{id} {
+      allow read: if esInterno() || (estaAutenticado() && resource.data.personaId == miPerfil().get('personaId', request.auth.uid));
+      allow create, update: if (esInterno() || esMiPersona(request.resource.data.personaId))
+        && request.resource.data.keys().hasOnly(['personaId', 'fotoUrl', 'subidoEn'])
+        && request.resource.data.fotoUrl is string
+        && request.resource.data.fotoUrl.size() < 250000
+        && request.resource.data.fotoUrl.matches('data:image/jpeg;base64,[A-Za-z0-9+/=]+');
+      allow delete: if esAdmin();
+    }
+
+    match /fotosPerfil/{clave} {
+      allow read: if estaAutenticado();
+      allow create, update: if esMiFotoPerfil(clave)
+        && request.resource.data.keys().hasOnly(['fotoUrl', 'usuario', 'nombre', 'actualizadoEn'])
+        && request.resource.data.fotoUrl is string
+        && request.resource.data.fotoUrl.size() < 250000
+        && request.resource.data.fotoUrl.matches('data:image/jpeg;base64,[A-Za-z0-9+/=]+');
+      allow delete: if esMiFotoPerfil(clave) || miRol() in ['admin', 'encargado'];
+    }
+
     // auditoria/{id} — Bitácora de actividad ("Actividad"): quién hizo
     // qué y cuándo. Leerla sigue siendo exclusivo de Staff/Encargado/
     // Admin (Emprendedora/Líder no tiene esta pestaña), pero CREAR un
@@ -690,7 +779,9 @@ service cloud.firestore {
     // cambioFisico). Una venta nunca se borra.
     match /brilloVentas/{id} {
       allow read: if esInterno() || (estaAutenticado() && resource.data.cliente.personaId == miPerfil().personaId);
-      allow create: if miRol() in ['encargado', 'admin'];
+      allow create: if miRol() in ['encargado', 'admin']
+        // Staff confirma pagos de pedidos en línea (venta de la Caja en línea).
+        || (miRol() == 'staff' && request.resource.data.origen == 'en_linea');
       allow update: if esAdmin()
         || (miRol() == 'encargado' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cambioFisico']));
       allow delete: if false;
@@ -699,18 +790,72 @@ service cloud.firestore {
     // e/l lee solo los suyos (también los meses sin compras: el id lo dice).
     match /brilloTicketsPersona/{id} {
       allow read: if esInterno() || (estaAutenticado() && id.split('__')[0] == miPerfil().personaId);
-      allow create, update: if miRol() in ['encargado', 'admin'];
-      allow delete: if false;
+      // Staff: al confirmar el pago de un pedido en línea se agrega el ticket a su historial.
+      allow create, update: if miRol() in ['staff', 'encargado', 'admin'];
+      // Admin: al fusionar dos cuentas los tickets pasan a la cuenta nueva.
+      allow delete: if esAdmin();
     }
     // Saldo a favor (cambio físico) de cada e/l y sus movimientos.
     match /brilloSaldos/{personaId} {
       allow read: if esInterno() || (estaAutenticado() && personaId == miPerfil().personaId);
       allow write: if miRol() in ['encargado', 'admin'];
+      // Staff solo puede AGREGAR saldo a favor (nunca bajarlo), si Admin no le quitó el permiso.
+      allow create, update: if miRol() == 'staff'
+        && miPerfil().get('permisosBrillo', {}).get('acciones', {}).get('abonarSaldo', true) != false
+        && request.resource.data.personaId == personaId
+        && request.resource.data.saldo is number
+        && request.resource.data.saldo > (resource == null ? 0 : resource.data.get('saldo', 0));
+      // Staff: al confirmar un pago o un apartado pagado con saldo a favor, lo baja
+      // SOLO con un movimiento de uso escrito en la misma operación, y no más que ese monto.
+      allow update: if miRol() == 'staff'
+        && request.resource.data.personaId == personaId
+        && request.resource.data.saldo is number
+        && request.resource.data.saldo >= 0
+        && request.resource.data.get('ultimoMovimiento', '') is string
+        && request.resource.data.get('ultimoMovimiento', '') != resource.data.get('ultimoMovimiento', '')
+        && getAfter(/databases/$(database)/documents/brilloSaldoMovimientos/$(request.resource.data.ultimoMovimiento)).data.tipo == 'uso'
+        && getAfter(/databases/$(database)/documents/brilloSaldoMovimientos/$(request.resource.data.ultimoMovimiento)).data.personaId == personaId
+        && request.resource.data.saldo >= resource.data.get('saldo', 0) - getAfter(/databases/$(database)/documents/brilloSaldoMovimientos/$(request.resource.data.ultimoMovimiento)).data.monto - 0.01;
     }
+    // tarjetasRegalo/{codigo} — Tarjetas de regalo digitales (BRILLO → Ventas).
+    // Cualquiera puede leer UNA tarjeta si conoce su código (su página
+    // pública con QR y balance), pero nadie puede listarlas. Administración
+    // las crea y ajusta; el equipo descuenta el balance al cobrar con ella
+    // (solo puede bajar, y solo esos campos) y Admin lo devuelve al cancelar.
+    match /tarjetasRegalo/{codigo} {
+      allow get: if true;
+      allow list: if esInterno();
+      allow create, delete: if esAdmin();
+      allow update: if esAdmin()
+        || (esInterno()
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['saldo', 'actualizadoEn'])
+            && request.resource.data.saldo is number
+            && request.resource.data.saldo >= 0
+            && request.resource.data.saldo < resource.data.saldo);
+    }
+    match /tarjetasRegaloMovimientos/{id} {
+      allow read: if esInterno();
+      allow create: if esInterno();
+      allow update, delete: if esAdmin();
+    }
+
     match /brilloSaldoMovimientos/{id} {
       allow read: if esInterno() || (estaAutenticado() && resource.data.personaId == miPerfil().personaId);
+      // Admin edita o borra cualquier movimiento (historial editable; el saldo se recalcula en BRILLO).
+      allow update, delete: if esAdmin();
       allow create: if miRol() in ['encargado', 'admin'];
-      allow update, delete: if false;
+      allow create: if miRol() == 'staff'
+        && miPerfil().get('permisosBrillo', {}).get('acciones', {}).get('abonarSaldo', true) != false
+        && request.resource.data.tipo == 'abono'
+        && request.resource.data.monto is number && request.resource.data.monto > 0;
+      // Staff: el movimiento de uso que acompaña a la baja del saldo (ver brilloSaldos).
+      allow create: if miRol() == 'staff'
+        && request.resource.data.tipo == 'uso'
+        && request.resource.data.monto is number && request.resource.data.monto > 0
+        && getAfter(/databases/$(database)/documents/brilloSaldos/$(request.resource.data.personaId)).data.get('ultimoMovimiento', '') == id;
+      // Admin: al fusionar dos cuentas el movimiento pasa a la cuenta nueva (solo personaId).
+      allow update: if esAdmin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['personaId']);
+      allow delete: if false;
     }
     // Configuración de BRILLO: tipos de pago (solo Administración) y mínimo
     // de poco stock (también Encargado).
@@ -763,5 +908,11 @@ service cloud.firestore {
     match /{document=**} {
       allow read, write: if false;
     }
+    match /tickets/{archivo} {
+  allow write: if request.auth != null
+    && request.resource.contentType == 'application/pdf'
+    && request.resource.size < 2 * 1024 * 1024;
+    }
+
   }
 }

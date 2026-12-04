@@ -345,7 +345,8 @@ function editarEmpleadoNomina(id, cambios) {
     diasPorSemana: cambios.diasPorSemana !== undefined ? Number(cambios.diasPorSemana) || 6 : (empleado.diasPorSemana || 6),
     horasPorDia: cambios.horasPorDia !== undefined ? Number(cambios.horasPorDia) || 8 : (empleado.horasPorDia || 8),
     fotoUrl: cambios.fotoUrl ?? empleado.fotoUrl,
-    metodoPago: cambios.metodoPago ?? empleado.metodoPago ?? 'Efectivo'
+    metodoPago: cambios.metodoPago ?? empleado.metodoPago ?? 'Efectivo',
+    datosPendientes: false
   });
   empleado.pagoHoraExtra = calcularTarifaHoraExtraEmpleado(empleado);
 
@@ -1277,7 +1278,10 @@ function revisarEmpleadosNominaContraCuentas() {
     return { cuenta, coincide };
   });
   const dePrueba = empleados.filter(e => esEmpleadoNominaDePrueba(e) && !enlazados.has(e.id));
-  return { sinEmpleado, dePrueba };
+  // Activos que ya no corresponden a ninguna cuenta con acceso (eliminada,
+  // sin acceso o marcada sin nómina): las bajas solo se hacen en Cuentas.
+  const activosSinCuenta = empleados.filter(e => e.estado === 'activo' && !enlazados.has(e.id) && !dePrueba.includes(e));
+  return { sinEmpleado, dePrueba, sinCuenta: activosSinCuenta };
 }
 
 function siguienteNumeroEmpleadoNomina(empleados = obtenerEmpleadosNomina()) {
@@ -1293,7 +1297,7 @@ function siguienteNumeroEmpleadoNomina(empleados = obtenerEmpleadosNomina()) {
 // son una persona con sueldo (p. ej. la cuenta general compartida de
 // Staff) — se marcan para no volver a sugerirlas. quitarIds: personas de
 // prueba a borrar, junto con sus semanas e historial de prueba.
-async function aplicarRevisionEmpleadosNomina({ agregar = [], sinNominaIds = [], quitarIds = [] }) {
+async function aplicarRevisionEmpleadosNomina({ agregar = [], sinNominaIds = [], quitarIds = [], inactivarIds = [] }) {
   const revision = revisarEmpleadosNominaContraCuentas();
   const quitar = new Set(quitarIds.filter(id => revision.dePrueba.some(e => e.id === id)));
   let empleados = obtenerEmpleadosNomina().filter(e => !quitar.has(e.id));
@@ -1330,6 +1334,10 @@ async function aplicarRevisionEmpleadosNomina({ agregar = [], sinNominaIds = [],
     cuentasEnlazadas.push({ cuenta: pendiente.cuenta, empleadoId: empleado.id });
   });
 
+  const inactivar = new Set(inactivarIds.filter(id => revision.sinCuenta.some(e => e.id === id)));
+  const hoyBaja = new Date().toISOString().slice(0, 10);
+  empleados.forEach((e) => { if (inactivar.has(e.id)) { e.estado = 'inactivo'; e.fechaBaja = hoyBaja; } });
+
   guardarEmpleadosNomina(empleados);
 
   if (quitar.size) {
@@ -1360,7 +1368,7 @@ async function aplicarRevisionEmpleadosNomina({ agregar = [], sinNominaIds = [],
     guardarCuentasInternas(cuentas);
   }
 
-  return { ok: true, creados: creados.length, enlazados: cuentasEnlazadas.length - creados.length, sinNomina: sinNominaIds.length, quitados: quitar.size };
+  return { ok: true, creados: creados.length, enlazados: cuentasEnlazadas.length - creados.length, sinNomina: sinNominaIds.length, quitados: quitar.size, inactivos: inactivar.size };
 }
 
 // Arranca la carga de nomina-firestore-sync.js — tiene que ser AQUÍ (no

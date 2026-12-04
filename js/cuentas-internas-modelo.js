@@ -56,7 +56,7 @@ const MODULOS_PERMISO_ENCARGADO = {
   nomina: 'Nómina',
   actividadesStaff: 'Actividades del Staff',
   catalogo: 'Catálogo',
-  apartados: 'Apartados',
+  apartados: 'Pedidos',
   listaDeseos: 'Lista de deseos',
   calendario: 'Calendario',
   actividad: 'Actividad'
@@ -218,6 +218,7 @@ async function crearCuentaInterna({ usuario, nombre, rol, password, empleadoNomi
 
   cuentas.push(nueva);
   guardarCuentasInternas(cuentas);
+  await seguirCuentaEnNomina(nueva, 'crear');
 
   if (typeof registrarAuditoriaAdmin === 'function') {
     registrarAuditoriaAdmin({
@@ -229,6 +230,49 @@ async function crearCuentaInterna({ usuario, nombre, rol, password, empleadoNomi
 
   return { ok: true, cuenta: nueva };
 
+}
+
+
+// Nómina sigue a Cuentas: toda cuenta del equipo es un empleado de Nómina
+// (las altas y bajas se hacen SOLO aquí, en Cuentas). Al crear una cuenta
+// se crea su empleado "Falta completar datos"; al quitarle el acceso o
+// eliminarla, su empleado queda inactivo (con todo su historial); al
+// devolverle el acceso, vuelve a activo. Se escribe directo en Firestore
+// (nominaEmpleados) porque esta página no carga Nómina. Si falla, la
+// cuenta queda igual y Admin → Nómina lo ofrece en su revisión.
+async function seguirCuentaEnNomina(cuenta, accion) {
+  if (typeof dbFirestore === 'undefined' || !dbFirestore || !cuenta) return;
+  if (cuenta.sinNomina || !['staff', 'encargado', 'admin'].includes(cuenta.rol)) return;
+  try {
+    const col = dbFirestore.collection('nominaEmpleados');
+    const snap = await col.get();
+    const empleados = snap.docs.map(d => ({ ...d.data(), id: d.id }));
+    const ids = [cuenta.id, cuenta.firebaseUid].filter(Boolean);
+    const suyos = empleados.filter(e => e.id === cuenta.empleadoNominaId || (e.cuentaInternaId && ids.includes(e.cuentaInternaId)));
+    const hoy = new Date().toISOString().slice(0, 10);
+    if (accion === 'crear') {
+      if (suyos.length) return;
+      const maximo = empleados.reduce((m, e) => {
+        const x = /^EMP(\d+)$/i.exec(String(e.numeroEmpleado || ''));
+        return x ? Math.max(m, Number(x[1])) : m;
+      }, 0);
+      const id = `emp-${Date.now()}`;
+      await col.doc(id).set({
+        id, numeroEmpleado: 'EMP' + String(maximo + 1).padStart(3, '0'), nombre: cuenta.nombre, cargo: cuenta.rol,
+        fechaInicio: String(cuenta.fechaAlta || new Date().toISOString()).slice(0, 10), fechaBaja: null,
+        salarioBase: 0, diasPorSemana: 6, horasPorDia: 8, pagoHoraExtra: 0, desfaseInicioEstado: null,
+        estado: 'activo', fotoUrl: '', metodoPago: 'Efectivo', cuentaInternaId: cuenta.id, datosPendientes: true
+      });
+      return;
+    }
+    const activo = accion === 'activar';
+    for (const e of suyos) {
+      if ((e.estado === 'activo') === activo) continue;
+      await col.doc(e.id).set({ estado: activo ? 'activo' : 'inactivo', fechaBaja: activo ? null : hoy }, { merge: true });
+    }
+  } catch (error) {
+    console.warn('No se pudo actualizar Nómina con la cuenta', error && error.message);
+  }
 }
 
 // Baja de empleado (sección 6 del flujo de alta/baja): nunca se borra
@@ -248,6 +292,7 @@ async function desactivarCuentaInterna(id) {
   }
 
   guardarCuentasInternas(cuentas);
+  await seguirCuentaEnNomina(cuenta, 'desactivar');
 
   if (typeof registrarAuditoriaAdmin === 'function') {
     registrarAuditoriaAdmin({
@@ -276,6 +321,7 @@ async function activarCuentaInterna(id) {
   }
 
   guardarCuentasInternas(cuentas);
+  await seguirCuentaEnNomina(cuenta, 'activar');
 
   if (typeof registrarAuditoriaAdmin === 'function') {
     registrarAuditoriaAdmin({
@@ -315,6 +361,7 @@ async function eliminarCuentaInterna(id) {
   }
 
   guardarCuentasInternas(cuentas.filter(c => c.id !== id));
+  await seguirCuentaEnNomina(cuenta, 'eliminar');
 
   if (typeof registrarAuditoriaAdmin === 'function') {
     registrarAuditoriaAdmin({

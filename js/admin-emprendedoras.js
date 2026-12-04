@@ -141,6 +141,7 @@ function renderResultadosPersonas(personas) {
   const todas = obtenerPersonas();
 
   lista.innerHTML = personas.map(p => crearTarjetaResultadoPersona(p, todas)).join('');
+  window.MWFotoPerfil?.pintarEn(lista);
 
   lista.querySelectorAll('.persona-result-card[data-ver-perfil]').forEach(card => {
     card.addEventListener('click', () => seleccionarPersonaAdmin(card.getAttribute('data-ver-perfil')));
@@ -163,7 +164,7 @@ function crearTarjetaResultadoPersona(p, todas) {
 
   return `
     <div class="persona-result-card ${activa ? 'active' : ''}" data-ver-perfil="${p.id}">
-      <span class="persona-result-avatar">${escapeHTMLPersonas(inicial)}</span>
+      <span class="persona-result-avatar" data-foto-persona="${escapeHTMLPersonas(p.id)}">${escapeHTMLPersonas(inicial)}</span>
       <span class="persona-result-body">
         <strong>${escapeHTMLPersonas(nombreCompletoPersona(p))}</strong>
         <span class="persona-result-meta">
@@ -276,6 +277,40 @@ function seleccionarPersonaAdmin(id) {
 
 }
 
+// Foto de perfil de la persona (la sube ella desde Mi cuenta). Admin solo
+// puede quitarla si no es apropiada — no subir otra por ella.
+async function conectarFotoPerfilAdmin(persona) {
+  const F = window.MWFotoPerfil;
+  const caja = document.getElementById('fotoPerfilAdminAcciones');
+  if (!F || !caja) return;
+  const url = await F.obtener(persona.id);
+  const avatar = caja.closest('.people-detail-header')?.querySelector('.people-detail-avatar');
+  if (avatar && url) F.pintar(avatar, url, '', `Foto de ${nombreCompletoPersona(persona)}`);
+  if (!url || !caja.isConnected) { caja.hidden = true; return; }
+  caja.hidden = false;
+  caja.innerHTML = '<button type="button" class="btn btn-outline btn-sm" data-quitar-foto>Quitar foto de perfil</button>';
+  caja.querySelector('[data-quitar-foto]').addEventListener('click', () => {
+    caja.innerHTML = `<span>¿Quitar la foto de ${escapeHTMLPersonas(persona.nombre)}? Ella podrá subir otra.</span>
+      <button type="button" class="btn btn-outline btn-sm" data-no>No</button>
+      <button type="button" class="btn btn-primary btn-sm" data-si>Sí, quitar</button>`;
+    caja.querySelector('[data-no]').addEventListener('click', () => conectarFotoPerfilAdmin(persona));
+    caja.querySelector('[data-si]').addEventListener('click', async (e) => {
+      e.target.disabled = true;
+      try {
+        await F.quitar(persona.id);
+        if (avatar) F.pintar(avatar, '', (persona.nombre || '?').trim().charAt(0).toUpperCase(), '');
+        caja.hidden = true;
+        if (typeof registrarAuditoriaAdmin === 'function') registrarAuditoriaAdmin({ modulo: 'personas', accion: 'quitar_foto_perfil', descripcion: `Foto de perfil de ${nombreCompletoPersona(persona)} quitada por Admin` });
+        document.querySelectorAll(`.persona-result-avatar[data-foto-persona="${CSS.escape(String(persona.id))}"]`).forEach(el => F.pintar(el, '', (persona.nombre || '?').trim().charAt(0).toUpperCase(), ''));
+        mostrarToast('Se quitó la foto de perfil.');
+      } catch (err) {
+        mostrarToast('No se pudo quitar la foto: ' + (err && err.message ? err.message : 'intenta de nuevo.'));
+        conectarFotoPerfilAdmin(persona);
+      }
+    });
+  });
+}
+
 function renderDetallePersona() {
 
   const empty = document.getElementById('personaDetailEmpty');
@@ -298,9 +333,10 @@ function renderDetallePersona() {
 
   content.innerHTML = `
     <div class="people-detail-header">
-      <span class="people-detail-avatar">${escapeHTMLPersonas(inicial)}</span>
+      <span class="people-detail-avatar" data-foto-persona="${escapeHTMLPersonas(persona.id)}">${escapeHTMLPersonas(inicial)}</span>
       <div>
         <h3>${escapeHTMLPersonas(nombreCompletoPersona(persona))}</h3>
+        <div class="fp-quitar-admin" id="fotoPerfilAdminAcciones" hidden></div>
         <div class="people-detail-badges">
           <span class="badge">${esLider ? 'Líder' : 'Emprendedora'}</span>
           <span class="badge estado-badge ${persona.estado}">${ESTADOS_CUENTA_PERSONA[persona.estado] || persona.estado}</span>
@@ -317,7 +353,7 @@ function renderDetallePersona() {
     <div class="profile-tabs" id="profileTabs">
       <button type="button" class="profile-tab-btn active" data-tab="info">Información</button>
       <button type="button" class="profile-tab-btn" data-tab="compras">Compras</button>
-      <button type="button" class="profile-tab-btn" data-tab="apartados">Apartados</button>
+      <button type="button" class="profile-tab-btn" data-tab="apartados">Pedidos</button>
       <button type="button" class="profile-tab-btn" data-tab="planmw">Plan MW</button>
       ${esLider ? `<button type="button" class="profile-tab-btn" data-tab="equipo">Equipo y Rango</button>` : ''}
     </div>
@@ -330,6 +366,7 @@ function renderDetallePersona() {
 
     <div class="profile-actions" id="profileActions"></div>
   `;
+  conectarFotoPerfilAdmin(persona);
 
   document.getElementById('cerrarPerfilBtn')?.addEventListener('click', () => {
     personaSeleccionadaId = null;
@@ -689,7 +726,7 @@ function guardarInformacionPersona(persona) {
           const etiqueta = (CATEGORIAS_PERSONA[cambios.categoria] || cambios.categoria);
           if (typeof agregarNotificacion === 'function') {
             agregarNotificacion({
-              texto: `Tu cuenta ahora es ${etiqueta}: ${cambiadas.length === 1 ? 'tu apartado se actualizó' : `tus ${cambiadas.length} apartados se actualizaron`} con las condiciones de ${etiqueta}.`,
+              texto: `Tu cuenta ahora es ${etiqueta}: ${cambiadas.length === 1 ? 'tu pedido se actualizó' : `tus ${cambiadas.length} pedidos se actualizaron`} con las condiciones de ${etiqueta}.`,
               link: 'apartados',
               paraId: actual.id,
               rolDestino: 'emprendedora_lider'
@@ -1057,7 +1094,7 @@ function renderSeccionComprasPersona(persona) {
       <h4 class="profile-section-title">Compras</h4>
       <div class="catalog-empty-cell" style="padding:2rem 1rem;">
         <strong>Sin compras registradas todavía</strong>
-        <span>Aquí aparecerán las piezas que ${escapeHTMLPersonas(persona.nombre)} liquide en Apartados.</span>
+        <span>Aquí aparecerán las piezas que ${escapeHTMLPersonas(persona.nombre)} liquide en Pedidos.</span>
       </div>
     `;
     return;
@@ -1094,7 +1131,7 @@ function renderSeccionComprasPersona(persona) {
     abrirAutorizacionAdmin({
       titulo: 'Limpiar historial de compras',
       peligrosa: true,
-      mensaje: `Se quitarán las ${compras.length} compra${compras.length === 1 ? '' : 's'} de ${escapeHTMLPersonas(nombreCompletoPersona(persona))} ($${formatearDineroPersonas(totalAcumulado)} MXN). Dejarán de contar para su rango, comisiones, rifa y constancia. Sus apartados no se borran: siguen apareciendo en la pestaña Apartados.`,
+      mensaje: `Se quitarán las ${compras.length} compra${compras.length === 1 ? '' : 's'} de ${escapeHTMLPersonas(nombreCompletoPersona(persona))} ($${formatearDineroPersonas(totalAcumulado)} MXN). Dejarán de contar para su rango, comisiones, rifa y constancia. Sus pedidos no se borran: siguen apareciendo en la pestaña Pedidos.`,
       onConfirmar: () => limpiarHistorialComprasPersona(persona)
     });
   });
@@ -1152,17 +1189,17 @@ function renderSeccionApartadosPersona(persona) {
 
   if (!ventanas.length) {
     sec.innerHTML = `
-      <h4 class="profile-section-title">Apartados</h4>
+      <h4 class="profile-section-title">Pedidos</h4>
       <div class="catalog-empty-cell" style="padding:2rem 1rem;">
-        <strong>Sin apartados registrados</strong>
-        <span>${escapeHTMLPersonas(persona.nombre)} no tiene ventanas de apartado activas ni anteriores.</span>
+        <strong>Sin pedidos registrados</strong>
+        <span>${escapeHTMLPersonas(persona.nombre)} no tiene ventanas de pedido activas ni anteriores.</span>
       </div>
     `;
     return;
   }
 
   sec.innerHTML = `
-    <h4 class="profile-section-title">Apartados</h4>
+    <h4 class="profile-section-title">Pedidos</h4>
     ${ventanas.map(v => `
       <div class="apartado-item">
         <div class="apartado-item-head">
@@ -1322,7 +1359,7 @@ function renderSeccionEquipoPersona(persona) {
       </div>
     ` : ''}
 
-    <a class="btn btn-outline" style="display:inline-block;margin-top:16px;" href="admin-comisiones.html">Ver comisiones →</a>
+    <a class="btn btn-outline" style="display:inline-block;margin-top:16px;" href="admin-comisiones">Ver comisiones →</a>
   `;
 
   renderNivelesEquipoAdmin(persona);

@@ -149,6 +149,7 @@
     if (!overlay || !box) return;
     box.className = 'modal-box modal-box-xwide' + (extra ? ' ' + extra : '');
     box.innerHTML = `<button type="button" class="modal-close" id="arbolMeCerrar" aria-label="Cerrar">×</button>${html}`;
+    window.MWFotoPerfil?.pintarEn(box);
     overlay.classList.add('open');
     const cerrar = () => { overlay.classList.remove('open'); box.className = 'modal-box'; };
     document.getElementById('arbolMeCerrar').addEventListener('click', cerrar);
@@ -214,7 +215,7 @@
       <div class="lm-encabezado" aria-hidden="true"><span>Persona</span><span>P1</span><span>P2</span><span>Total</span></div>
       <ul class="lm-lista">${filas.map(f => `
         <li class="lm-fila${f.total ? '' : ' sin-compra'}">
-          <span class="lm-avatar" aria-hidden="true">${esc(iniciales(f.m.fullName))}</span>
+          <span class="lm-avatar" aria-hidden="true"${f.m.portalPersonaId ? ` data-foto-persona="${esc(f.m.portalPersonaId)}"` : ''}${(separarCodigo(f.m.fullName).codigo || f.m.clientCode) ? ` data-foto-usuario="${esc(separarCodigo(f.m.fullName).codigo || f.m.clientCode)}"` : ''}>${esc(iniciales(f.m.fullName))}</span>
           <span class="lm-persona">
             <span class="lm-nombre">${esc(separarCodigo(f.m.fullName).nombre)}${(separarCodigo(f.m.fullName).codigo || f.m.clientCode) ? ` <span class="lm-codigo">${esc(separarCodigo(f.m.fullName).codigo || f.m.clientCode)}</span>` : ''}</span>
             <span class="lm-barra" aria-hidden="true"><span style="width:${Math.round((f.total / maximo) * 100)}%"></span></span>
@@ -246,8 +247,8 @@
     const filas = info.evaluaciones.map(e => `<tr class="${e.rango.key === info.rango.key ? 'arbol-me-gana' : ''}">
       <td><b>${e.rango.label}</b></td>
       <td>${ok(e.okProduccion)} ${pts(e.validaMes)} / ${pts(e.rango.produccion)}</td>
-      <td>${ok(e.okActivas)} ${info.activas} / ${e.rango.activas}</td>
-      <td>${ok(e.okCalificadas)} ${info.calificadas} / ${e.rango.calificadas}</td>
+      <td>${ok(e.okActivas)} ${info.activas} / ${e.rango.activas}<br><small>≥500 sumando el mes</small></td>
+      <td>${ok(e.okCalificadas)} ${info.calificadas} / ${e.rango.calificadas}<br><small>P1: ${info.calificadasP1} · P2: ${info.calificadasP2} (en cada periodo)</small></td>
       <td>${ok(e.okCompra)} ${mxn(e.valorCompra)} / ${mxn(e.rango.compraLider)}<br><small>${e.soloUnPeriodo ? 'el mayor de P1 o P2' : 'el menor de P1 y P2'}</small></td>
       <td>${e.rango.key === info.rango.key ? '<b class="arbol-me-ok">Recalifica</b>' : (e.califica ? 'También cumple' : '<span class="arbol-me-no">No</span>')}</td></tr>`).join('');
     const lineas = info.lines.map((l, i) => {
@@ -259,17 +260,17 @@
         ${dato('Rango histórico', hist.label)}
         ${dato('Rango recalificado este mes', info.rango.label + (info.consolidaEn ? ` (consolida en P${info.consolidaEn})` : ''))}
         ${dato('Producción mensual', pts(info.produccion) + ' pts')}
-        ${dato(`Activas (≥${A().MIN_ACTIVA} en P1 y P2)`, info.activas)}
-        ${dato(`Calificadas (≥${A().MIN_CALIFICADA} en P1 y P2)`, info.calificadas)}
+        ${dato(`Activas del mes (≥${A().MIN_ACTIVA} sumando P1 + P2)`, `${info.activas}<br><small>de ellas compraron en P1: ${info.activasP1} · en P2: ${info.activasP2}</small>`)}
+        ${dato(`Calificadas (≥${A().MIN_CALIFICADA}, en cada periodo)`, `${info.calificadas}<br><small>P1: ${info.calificadasP1} · P2: ${info.calificadasP2}</small>`)}
         ${dato('Compra personal P1 / P2', `${mxn(info.compraP1)} / ${mxn(info.compraP2)}`)}
         ${dato('Puntos válidos para rango', pts(info.validaMes) + ' pts')}
-        ${dato(`Niveles que cobra desde ${etiquetaMes(mesSiguiente(mk))}`, tasasTexto(info.rango.key))}
+        ${dato(`Niveles que cobra desde ${etiquetaMes(mesSiguiente(mk))}`, tasasTexto(info.rango.key, mesSiguiente(mk)))}
         ${dato(`Comisión de ${etiquetaMes(mk)} (neto sin IVA)`, `${mxn(vig.total)} · rango vigente ${vig.info.rango.label}${vig.esManual ? ' (asignado)' : ''}`)}
       </div>
       <p class="hint">El rango recalificado en ${etiquetaMes(mk)} se aplica a las comisiones de ${etiquetaMes(mesSiguiente(mk))}. La línea más fuerte cuenta 100% de la compra de quien la encabeza y 50% de su equipo; las demás líneas cuentan completas.</p>
       <div class="arbol-me-tabla"><table><thead><tr><th>Rango</th><th>Producción válida</th><th>Activas</th><th>Calificadas</th><th>Compra personal</th><th>Resultado</th></tr></thead><tbody>${filas}</tbody></table></div>
       <h4>Producción por líneas</h4>
-      ${info.lines.length ? `<div class="arbol-me-tabla"><table><thead><tr><th>Patrocinada directa</th><th>Personas</th><th>P1</th><th>P2</th><th>Producción</th><th>Válidos para rango</th></tr></thead><tbody>${lineas}</tbody></table></div>` : '<p class="hint">No tienes patrocinadas directas.</p>'}`);
+      ${info.lines.length ? `<div class="arbol-me-tabla"><table><thead><tr><th>Patrocinada directa</th><th>Personas</th><th>P1</th><th>P2</th><th>Producción</th><th>Válidos para rango</th></tr></thead><tbody>${lineas}</tbody></table></div>` : '<p class="hint">No tienes patrocinadas directas.</p>'}`, 'modal-box-pantalla');
   }
 
   function descargarExcel() {

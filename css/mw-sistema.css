@@ -315,6 +315,7 @@ body.mw2 .apartado-photo { border-radius: 10px; }
 body.mw2 .apartado-info h4 { font-family: var(--font-body); font-size: 0.95rem; font-weight: 600; line-height: 1.3; color: var(--mw-text); margin: 0 0 2px; }
 body.mw2 .apartado-info .variant { font-size: 0.8rem; }
 body.mw2 .apartado-aviso-bolsita { display: inline-block; margin-top: 6px; padding: 4px 10px; border-radius: var(--mw2-r-campo); font-size: 0.75rem; max-width: none; }
+body.mw2 .apartado-estado-bolsita { display: inline-block; margin-top: 6px; padding: 4px 10px; border-radius: var(--mw2-r-campo); font-size: 0.75rem; max-width: none; }
 body.mw2 .apartado-prices .price-emprendedora { font-family: var(--font-body); font-size: 1.05rem; }
 body.mw2 .apartado-cantidad { border-color: var(--mw-border-d); }
 body.mw2 .apartado-cantidad button { width: 40px; height: 40px; transition: background-color 150ms ease, transform 120ms var(--mw2-ease); }
@@ -388,3 +389,477 @@ body.mw2 .lightbox-overlay,
 body.mw2 .donde-fondo,
 body.mw2 .lider-fondo,
 body.mw2 .escaner-qr-fondo { z-index: 970; }
+
+/* =====================================================================
+   RESTO DEL PORTAL DE E/L (Inicio, Mis compras, Lista de deseos,
+   Calendario, Mi cuenta) — mismas piezas que Catálogo y Mi pedido.
+   ===================================================================== */
+
+/* Botones y campos en todo el contenido (antes solo catálogo y ventanas). */
+body.mw2 .main-content .btn {
+  min-height: var(--mw2-toque); border-radius: var(--mw2-r-campo); font-weight: 600;
+  transition: transform 160ms var(--mw2-ease), background-color 160ms ease, border-color 160ms ease, color 160ms ease;
+}
+body.mw2 .main-content .btn:active:not(:disabled) { transform: scale(0.97); }
+body.mw2 .main-content input[type="text"], body.mw2 .main-content input[type="search"], body.mw2 .main-content input[type="date"],
+body.mw2 .main-content input[type="tel"], body.mw2 .main-content input[type="email"], body.mw2 .main-content input[type="number"],
+body.mw2 .main-content select, body.mw2 .main-content textarea {
+  min-height: var(--mw2-toque); border-radius: var(--mw2-r-campo); border: 1.5px solid var(--mw-border-d);
+  font-size: 1rem; background: var(--surface); color: var(--mw-text);
+}
+body.mw2 .main-content textarea { min-height: 96px; }
+body.mw2 .main-content input:focus, body.mw2 .main-content select:focus, body.mw2 .main-content textarea:focus { outline: none; border-color: var(--mw-purple); box-shadow: var(--mw2-enfoque); }
+body.mw2 .main-content form label, body.mw2 .mis-tickets-filtros label { font-family: var(--font-body); font-weight: 600; font-size: 0.875rem; color: var(--mw-text); }
+
+/* Tarjetas: mismas esquinas, sin sombras pesadas. */
+body.mw2 .stat-card, body.mw2 .promo-banner, body.mw2 .event-card, body.mw2 .wishlist-hero, body.mw2 .solicitud-card,
+body.mw2 .calendar-main, body.mw2 .upcoming-panel, body.mw2 .profile-card, body.mw2 .benefit-panel,
+body.mw2 .compra-quincena, body.mw2 .mis-ticket, body.mw2 #misTicketsBuscador > *, body.mw2 #misComprasContenido > section,
+body.mw2 .org-tree-card {
+  border-radius: var(--mw2-r-tarjeta); box-shadow: none;
+}
+/* Títulos de tarjeta en Poppins: Cinzel queda para el título de la pantalla. */
+body.mw2 .benefit-panel h3, body.mw2 .upcoming-panel h3, body.mw2 .wishlist-hero-head h2, body.mw2 .compra-quincena-cabeza h3,
+body.mw2 #misTicketsBuscador h3, body.mw2 #misComprasContenido h3, body.mw2 .profile-card h2 {
+  font-family: var(--font-body); font-weight: 600; font-size: 1.05rem; color: var(--mw-text); letter-spacing: 0;
+}
+body.mw2 .benefit-panel h3 .icon-inline svg { color: var(--mw-accent-text); }
+
+/* ---------- Inicio ---------- */
+body.mw2 .stat-cards { gap: 10px; margin-bottom: 20px; }
+body.mw2 .stat-card { padding: 14px; gap: 12px; }
+body.mw2 .stat-card .icon-circle { width: 40px; height: 40px; }
+body.mw2 .stat-card .icon-circle svg { width: 19px; height: 19px; }
+body.mw2 .stat-card h4 { font-size: 0.8rem; margin-bottom: 2px; }
+body.mw2 .stat-card .stat-num { font-family: var(--font-body); font-size: 1.6rem; line-height: 1.15; margin-bottom: 4px; font-variant-numeric: tabular-nums; }
+body.mw2 .stat-card .stat-num.stat-num-text { font-size: 1.05rem; }
+body.mw2 .stat-card a.stat-link { font-weight: 600; min-height: 32px; }
+body.mw2 .promo-banner { margin-bottom: 24px; }
+body.mw2 .promo-banner h2 { font-size: clamp(1.6rem, 5vw, 2.2rem); }
+body.mw2 .events-section-header h2 { font-size: 1.15rem; }
+@media (max-width: 720px) {
+  /* Mi pedido y vencimientos lado a lado; la tercera tarjeta abajo a todo lo ancho. */
+  body.mw2 .stat-cards { grid-template-columns: 1fr 1fr; }
+  body.mw2 .stat-card { flex-direction: column; gap: 8px; }
+  body.mw2 .stat-card:nth-child(3):last-child { grid-column: 1 / -1; flex-direction: row; }
+  body.mw2 .stat-card .icon-circle { width: 34px; height: 34px; }
+  body.mw2 .promo-banner { min-height: 0; }
+  body.mw2 .promo-banner .promo-content { padding: 22px 20px; }
+  body.mw2 .event-card { flex-basis: 82%; }
+}
+
+/* ---------- Lista de deseos ---------- */
+body.mw2 .wishlist-hero { padding: 20px; }
+body.mw2 .wishlist-hero-head .icon-circle { width: 42px; height: 42px; }
+body.mw2 .wishlist-hero-head h2 { font-size: 1.1rem; line-height: 1.3; }
+body.mw2 .solicitudes-heading { font-size: 1.15rem; }
+body.mw2 .solicitudes-grid { gap: 10px; }
+@media (max-width: 720px) { body.mw2 .wishlist-hero .submit-row .btn { width: 100%; } }
+
+/* ---------- Mis compras ---------- */
+body.mw2 #misTicketsBuscador > *, body.mw2 #misComprasContenido > section { padding: 18px; }
+body.mw2 .mis-tickets-filtros { gap: 10px; }
+body.mw2 .mis-tickets-filtros input { min-height: var(--mw2-toque); border-radius: var(--mw2-r-campo); }
+body.mw2 .mis-ticket { min-height: 56px; padding: 12px 14px; }
+@media (max-width: 720px) {
+  body.mw2 .mis-tickets-filtros { display: grid; grid-template-columns: 1fr 1fr; }
+  body.mw2 .mis-tickets-filtros .mis-tickets-pieza, body.mw2 .mis-tickets-filtros .btn { grid-column: 1 / -1; width: 100%; }
+}
+
+/* ---------- Calendario ---------- */
+body.mw2 .calendar-main { padding: 16px; }
+body.mw2 .calendar-nav h2 { font-family: var(--font-body); font-weight: 600; font-size: 1.15rem; }
+body.mw2 .calendar-nav button { min-height: 40px; border-radius: var(--mw2-r-campo); }
+body.mw2 .upcoming-panel { padding: 18px; }
+body.mw2 .team-section-header h2 { font-size: 1.15rem; }
+
+/* ---------- Mi cuenta: pestañas ---------- */
+body.mw2 .cuenta-pestanas { margin-bottom: 16px; }
+body.mw2 .pestanas { display: flex; gap: 24px; overflow-x: auto; border-bottom: 1px solid var(--mw-border); scrollbar-width: none; }
+body.mw2 .pestanas::-webkit-scrollbar { display: none; }
+body.mw2 .pestana {
+  flex: none; font: inherit; font-size: 0.9rem; font-weight: 500; color: var(--mw-text-muted); background: none; border: 0;
+  padding: 0 2px; min-height: var(--mw2-toque); position: relative; cursor: pointer; transition: color 150ms ease;
+}
+body.mw2 .pestana::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; border-radius: 2px; background: var(--mw-purple); transform: scaleX(0); transition: transform 220ms var(--mw2-ease); }
+body.mw2 .pestana[aria-selected="true"] { color: var(--mw-accent-text); font-weight: 600; }
+body.mw2 .pestana[aria-selected="true"]::after { transform: scaleX(1); }
+body.mw2 .pestana:focus-visible { outline: none; box-shadow: var(--mw2-enfoque); border-radius: 6px; }
+body.mw2 .pestana-oculta { display: none !important; }
+body.mw2 .account-layout { gap: 16px; }
+body.mw2 .account-layout:not([data-pestana="perfil"]) { grid-template-columns: 1fr; }
+body.mw2 .benefits-col { display: grid; gap: 16px; }
+body.mw2 .profile-card { padding: 20px; }
+body.mw2 .profile-photo-lg { width: 72px; height: 72px; font-size: 1.4rem; }
+body.mw2 .profile-field label { letter-spacing: 0.04em; }
+body.mw2 .profile-field button.change-link { min-height: 36px; font-weight: 600; }
+body.mw2 .benefit-panel { padding: 18px; }
+body.mw2 .progress-track { height: 10px; }
+body.mw2 .progress-message { border-radius: var(--mw2-r-campo); }
+/* Montos de comisiones en Poppins, igual que el resto de cifras. */
+body.mw2 .commission-ticket, body.mw2 .commission-ticket * { font-family: var(--font-body); }
+body.mw2 .commission-ticket { border-radius: var(--mw2-r-tarjeta); }
+
+/* =====================================================================
+   FOTO DE PERFIL (js/foto-perfil.js) — sin body.mw2: también se usa en
+   las páginas de Admin y Encargado que todavía no tienen el diseño nuevo.
+   ===================================================================== */
+.fp-img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; display: block; }
+.profile-avatar.con-foto, .profile-photo-lg.con-foto, .lm-avatar.con-foto, .persona-result-avatar.con-foto,
+.people-detail-avatar.con-foto, .on-foto.con-foto { padding: 0; overflow: hidden; background: none; }
+.fp-fondo {
+  position: fixed; inset: 0; z-index: 990; background: rgba(23, 14, 31, 0.55);
+  display: flex; align-items: center; justify-content: center; padding: 16px;
+}
+.fp-caja {
+  width: min(420px, 100%); max-height: 92vh; overflow-y: auto; background: var(--surface); color: var(--mw-text);
+  border-radius: 22px; padding: 20px; box-shadow: 0 20px 50px rgb(36 23 49 / 0.3); display: grid; gap: 14px;
+  animation: fp-aparece 220ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+@keyframes fp-aparece { from { opacity: 0; transform: scale(0.96); } }
+.fp-cabeza { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.fp-cabeza h3 { margin: 0; font-size: 1.2rem; }
+.fp-cerrar { width: 40px; height: 40px; border-radius: 50%; border: 0; background: var(--mw-lilac-soft); color: var(--mw-text); font-size: 1.3rem; cursor: pointer; flex: none; }
+.fp-paso { display: grid; gap: 14px; justify-items: center; text-align: center; }
+.fp-paso[hidden] { display: none; }
+.fp-actual {
+  width: 132px; height: 132px; border-radius: 50%; overflow: hidden; display: grid; place-items: center;
+  background: var(--mw-lilac-soft); color: var(--mw-accent-text); font-family: var(--font-heading); font-size: 2.4rem; font-weight: 700;
+}
+.fp-ayuda { margin: 0; font-size: 0.85rem; color: var(--mw-text-muted); line-height: 1.45; }
+.fp-acciones { display: grid; grid-template-columns: 1fr; gap: 8px; width: 100%; }
+.fp-paso-recorte .fp-acciones { grid-template-columns: 1fr 1.4fr; }
+.fp-acciones .btn { width: 100%; min-height: 44px; border-radius: 10px; font-weight: 600; margin: 0; }
+.fp-quitar { color: #B03A3A; border-color: color-mix(in srgb, #B03A3A 35%, var(--mw-border)); }
+.fp-marco {
+  position: relative; width: min(280px, 72vw); aspect-ratio: 1; border-radius: 14px; overflow: hidden;
+  background: #fff; touch-action: none;
+}
+.fp-lienzo { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+.fp-lienzo:active { cursor: grabbing; }
+.fp-lienzo:focus-visible { outline: 3px solid var(--mw-purple); outline-offset: -3px; }
+/* Todo lo que queda fuera del círculo se oscurece: así se ve cómo quedará. */
+.fp-marco::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none; border-radius: 14px;
+  background: radial-gradient(circle closest-side at center, transparent 0 99%, rgba(23, 14, 31, 0.55) 100%);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.06);
+}
+.fp-zoom { display: flex; align-items: center; gap: 10px; width: min(280px, 100%); font-size: 0.85rem; font-weight: 600; color: var(--mw-text); }
+.fp-zoom input { flex: 1; accent-color: var(--mw-purple); min-height: 32px; }
+.fp-error { margin: 0; font-size: 0.85rem; color: #B03A3A; background: #FCEAEA; padding: 10px 12px; border-radius: 10px; }
+.fp-error[hidden] { display: none; }
+:root[data-theme="dark"] .fp-error { color: #F19A9A; background: #3D1D21; }
+/* Botón "Cambiar foto" en Mi cuenta. */
+.fp-boton-perfil {
+  margin-top: 10px; min-height: 40px; padding: 0 16px; border-radius: 10px; border: 1.5px solid var(--mw-border-d);
+  background: var(--surface); color: var(--mw-accent-text); font: inherit; font-size: 0.85rem; font-weight: 600; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 6px;
+}
+.fp-boton-perfil svg { width: 16px; height: 16px; }
+@media (prefers-reduced-motion: reduce) { .fp-caja { animation: none; } }
+/* Foto (o iniciales) en cada persona del árbol de Mi equipo. */
+.org-node .on-foto {
+  width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; margin-bottom: 4px;
+  background: var(--mw-lilac-soft); color: var(--mw-accent-text); font-size: 0.75rem; font-weight: 700; font-family: var(--font-body);
+}
+.org-node.self .on-foto { background: rgba(255, 255, 255, 0.18); color: #fff; }
+/* Admin → perfil de la e/l: quitar su foto. */
+.fp-quitar-admin { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0; font-size: 0.85rem; }
+.fp-quitar-admin[hidden] { display: none; }
+.people-detail-avatar.con-foto img, .persona-result-avatar.con-foto img { width: 100%; height: 100%; }
+/* Mi cuenta: el botón queda pegado a la foto. */
+.profile-photo-wrap:has(+ .fp-boton-perfil) { margin-bottom: 8px; }
+.profile-card .fp-boton-perfil { margin: 0 auto 14px; }
+
+/* =====================================================================
+   PORTAL DE STAFF / ENCARGADO / ADMIN — mismo sistema que e/l.
+   En celular y tablet vertical la barra lateral ya es barra de arriba
+   con menú (css/styles.css) y las tablas anchas se vuelven tarjetas.
+   ===================================================================== */
+
+/* Buscadores con su recuadro: el campo de adentro no lleva otro borde. */
+body.mw2 .main-content .catalog-search,
+body.mw2 .main-content .search {
+  min-height: var(--mw2-toque); border-radius: var(--mw2-r-campo); border: 1.5px solid var(--mw-border-d);
+}
+body.mw2 .main-content .catalog-search:focus-within,
+body.mw2 .main-content .search:focus-within { border-color: var(--mw-purple); box-shadow: var(--mw2-enfoque); }
+body.mw2 .main-content .catalog-search input,
+body.mw2 .main-content .search input {
+  min-height: 0; height: auto; border: 0; border-radius: 0; background: transparent; box-shadow: none; padding: 0; font-size: 1rem;
+}
+body.mw2 .main-content .catalog-search input:focus,
+body.mw2 .main-content .search input:focus { box-shadow: none; }
+body.mw2 .main-content .catalog-toolbar select,
+body.mw2 .main-content .filter-select { min-height: var(--mw2-toque); height: auto; border-radius: var(--mw2-r-campo); }
+
+/* Títulos de sección: Poppins con el destello dorado de siempre. */
+body.mw2 .section-head { gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+body.mw2 .section-head h2 { font: 600 1.1rem var(--font-body); color: var(--mw-text); letter-spacing: 0; }
+
+/* Botones de acción (tablas, encabezados de sección): tamaño cómodo. */
+body.mw2 .action-btn { min-height: 40px; height: auto; padding: 6px 14px; font-size: 0.82rem; border-radius: var(--mw2-r-campo); transition: transform 160ms var(--mw2-ease), background-color 160ms ease, border-color 160ms ease; }
+body.mw2 .action-btn:hover { transform: none; box-shadow: none; }
+body.mw2 .action-btn:active:not(:disabled) { transform: scale(0.97); }
+body.mw2 .catalog-actions { width: auto; min-width: 132px; gap: 6px; }
+body.mw2 .catalog-actions .action-btn { width: 100%; }
+body.mw2 .btn.btn-sm { min-height: 40px; padding: 0.45em 1em; font-size: 0.85rem; }
+body.mw2 .section-head .btn, body.mw2 .section-head .action-btn { min-height: var(--mw2-toque); font-size: 0.9rem; padding: 0 18px; }
+
+/* Emprendedoras y Líderes: "Ver perfil" a lo ancho de la tarjeta, sin salirse. */
+body.mw2 .persona-result-card .action-btn { flex: 0 0 calc(100% - 52px); max-width: calc(100% - 52px); }
+body.mw2 .persona-result-meta .badge { font-size: 0.72rem; }
+
+/* Tablas: encabezado discreto, renglones con aire. */
+body.mw2 .catalog-table-card, body.mw2 .table-card { border-radius: var(--mw2-r-tarjeta); box-shadow: none; }
+body.mw2 .catalog-table th { font-family: var(--font-body); font-size: 0.78rem; font-weight: 600; letter-spacing: 0.02em; }
+body.mw2 .catalog-table td { font-size: 0.9rem; }
+
+/* Pestañas de Configuración / Nómina como pastillas tocables. */
+body.mw2 .main-content [role="tablist"] button,
+body.mw2 .main-content .cfg-tabs button,
+body.mw2 .main-content .tabs button { min-height: 40px; }
+
+/* ---------- Celular y tablet vertical ---------- */
+@media (max-width: 720px), (max-width: 1100px) and (orientation: portrait) {
+  body.mw2 .main-content { padding: 1.25rem 1rem 2.5rem; }
+  body.mw2 .portal-header { gap: 12px; }
+  body.mw2 .portal-header h1 { font-size: 1.7rem; }
+
+  /* Barras de filtros: un campo por renglón, a todo lo ancho. */
+  body.mw2 .catalog-toolbar,
+  body.mw2 .toolbar { flex-direction: column; align-items: stretch; gap: 10px; }
+  body.mw2 .catalog-toolbar > *,
+  body.mw2 .toolbar > *,
+  body.mw2 .catalog-toolbar select,
+  body.mw2 .toolbar select,
+  body.mw2 .main-content .catalog-search,
+  body.mw2 .main-content .search { width: 100%; max-width: none; margin: 0; }
+  body.mw2 .main-content form select,
+  body.mw2 .main-content .cfg-form-grid select { width: 100%; }
+
+  /* Tablas como tarjetas: cada renglón es su propia tarjeta. */
+  body.mw2 .catalog-table-card:has(table.tabla-tarjetas),
+  body.mw2 .table-card:has(table.tabla-tarjetas) { background: transparent; border: 0; padding: 0; }
+  body.mw2 table.tabla-tarjetas tbody { display: flex; flex-direction: column; gap: 12px; }
+  body.mw2 table.tabla-tarjetas tr {
+    background: var(--surface); border: 1px solid var(--mw-border); border-radius: var(--mw2-r-tarjeta);
+    padding: 14px 16px;
+  }
+  body.mw2 table.tabla-tarjetas tbody tr:last-child { border-bottom: 1px solid var(--mw-border); }
+  body.mw2 table.tabla-tarjetas tbody tr:hover { background: var(--surface); }
+  body.mw2 table.tabla-tarjetas td { font-size: 0.92rem; padding: 0.4rem 0; }
+  body.mw2 table.tabla-tarjetas td::before { font-size: 0.8rem; color: var(--mw-text-muted); }
+  body.mw2 table.tabla-tarjetas td:first-child:not(.celda-completa) { font-size: 1rem; font-weight: 600; }
+  body.mw2 table.tabla-tarjetas .catalog-actions,
+  body.mw2 table.tabla-tarjetas td:last-child:has(button, .btn) > div {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; width: 100%;
+  }
+  body.mw2 table.tabla-tarjetas .action-btn { width: 100%; min-height: var(--mw2-toque); font-size: 0.88rem; }
+  body.mw2 .table-footer { padding: 4px 4px 0; }
+
+  /* Textos de adentro de las tarjetas: legibles sin acercar. */
+  body.mw2 table.tabla-tarjetas td strong { font-size: 0.95rem; }
+  body.mw2 table.tabla-tarjetas td small,
+  body.mw2 table.tabla-tarjetas .catalog-description { font-size: 0.82rem; line-height: 1.4; }
+  body.mw2 table.tabla-tarjetas .client-cell strong { font-size: 1.02rem; }
+  body.mw2 table.tabla-tarjetas .client-cell small { display: block; margin-top: 2px; }
+  body.mw2 table.tabla-tarjetas .status,
+  body.mw2 table.tabla-tarjetas .status-badge,
+  body.mw2 table.tabla-tarjetas .badge { font-size: 0.8rem; padding: 0.3em 0.8em; }
+  body.mw2 table.tabla-tarjetas .actions-stack { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; width: 100%; }
+  body.mw2 table.tabla-tarjetas .cambiar-vencimiento-btn { width: 100%; margin-top: 8px; }
+  body.mw2 table.tabla-tarjetas .vencimiento-fechas-btn { font-size: 0.95rem; }
+
+  /* Campos de filtro con su etiqueta arriba: a todo lo ancho. */
+  body.mw2 .comm-toolbar,
+  body.mw2 .comm-toolbar-field { width: 100%; }
+  body.mw2 .comm-toolbar-field select,
+  body.mw2 .comm-toolbar-field input,
+  body.mw2 .main-content label > select { width: 100%; max-width: none; }
+}
+
+/* =====================================================================
+   MI PEDIDO: Carrito · Apartado · Pagados (js/mi-pedido-carrito.js)
+   ===================================================================== */
+body.mw2 .pedido-tabs { margin-bottom: 18px; }
+body.mw2 .pestana .pestana-num {
+  display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; margin-left: 6px;
+  border-radius: 999px; background: var(--mw-purple); color: #fff; font-size: 0.75rem; font-weight: 600;
+}
+body.mw2 .pestana .pestana-num[hidden] { display: none; }
+/* La barra de "Pagar piezas seleccionadas" es solo del apartado. */
+body.mw2:not(.pedido-tab-apartado) .cart-summary-bar { display: none; }
+
+body.mw2 .carrito-vacio { text-align: center; padding: 2.5rem 1rem; color: var(--mw-text-muted); }
+body.mw2 .carrito-vacio p { margin: 0 0 6px; }
+body.mw2 .carrito-vacio .btn { margin-top: 12px; }
+body.mw2 .carrito-aviso {
+  margin: 0 0 14px; padding: 12px 14px; border-radius: var(--mw2-r-campo);
+  background: var(--mw-gold-soft); color: var(--mw-aviso-texto, #6d4f12); font-size: 0.9rem; line-height: 1.45;
+}
+body.mw2 .carrito-lista, body.mw2 .pagados-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+body.mw2 .carrito-pieza {
+  display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: 12px; align-items: center;
+  padding: 10px 12px; background: var(--surface); border: 1px solid var(--mw-border); border-radius: var(--mw2-r-tarjeta);
+}
+body.mw2 .carrito-pieza.no-disponible { opacity: 0.6; }
+/* Elegir piezas del carrito (Apartar o Pagar solo las marcadas) */
+body.mw2 .carrito-pieza { grid-template-columns: 24px 64px minmax(0, 1fr) auto; }
+body.mw2 .carrito-pieza[data-elegir-carrito] { cursor: pointer; }
+body.mw2 .carrito-pieza.elegida { border-color: var(--mw-purple); box-shadow: inset 0 0 0 1px var(--mw-purple); }
+body.mw2 .carrito-check { width: 22px; height: 22px; margin: 0; accent-color: var(--mw-purple); cursor: pointer; }
+body.mw2 .carrito-check-vacio { width: 22px; }
+body.mw2 .carrito-todas { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 0 0 6px; padding: 0 12px; font-weight: 600; cursor: pointer; }
+body.mw2 .carrito-todas input { width: 22px; height: 22px; accent-color: var(--mw-purple); }
+/* Mis apartados: tocar el renglón elige la pieza */
+body.mw2 .apartado-row[data-grupo] { cursor: pointer; }
+body.mw2 .carrito-foto { width: 64px; height: 64px; border-radius: 10px; overflow: hidden; background: var(--mw-lilac-soft); }
+body.mw2 .carrito-foto img { width: 100%; height: 100%; object-fit: cover; display: block; }
+body.mw2 .carrito-datos { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+body.mw2 .carrito-datos strong { font-weight: 600; overflow-wrap: anywhere; }
+body.mw2 .carrito-datos small { color: var(--mw-text-muted); font-size: 0.82rem; }
+body.mw2 .carrito-precio { font-weight: 600; color: var(--mw-accent-text); }
+body.mw2 .carrito-agotada { font-size: 0.82rem; font-weight: 600; color: var(--mw-error-texto, #b94d4d); }
+body.mw2 .carrito-quitar {
+  min-height: 40px; padding: 0 12px; border: 1px solid var(--mw-border-d); border-radius: var(--mw2-r-campo);
+  background: var(--surface); color: var(--mw-text); font: inherit; font-size: 0.85rem; cursor: pointer;
+}
+body.mw2 .carrito-quitar:active { transform: scale(0.97); }
+body.mw2 .carrito-totales {
+  margin-top: 14px; padding: 14px 16px; background: var(--surface); border: 1px solid var(--mw-border); border-radius: var(--mw2-r-tarjeta);
+}
+body.mw2 .carrito-totales > div { display: flex; justify-content: space-between; gap: 12px; padding: 2px 0; }
+body.mw2 .carrito-totales strong { font-size: 1.15rem; color: var(--mw-accent-text); }
+body.mw2 .carrito-envio { font-size: 0.9rem; color: var(--mw-text-muted); }
+body.mw2 .carrito-nota { margin: 8px 0 0; font-size: 0.85rem; color: var(--mw-text-muted); line-height: 1.45; }
+body.mw2 .carrito-acciones { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+body.mw2 .carrito-acciones .btn { min-height: 48px; font-size: 1rem; }
+body.mw2 .carrito-paso-botones { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
+body.mw2 .carrito-paso-botones .btn { min-height: var(--mw2-toque); display: inline-flex; align-items: center; justify-content: center; }
+@media (max-width: 420px) { body.mw2 .carrito-paso-botones { grid-template-columns: 1fr; } }
+
+/* Pagar: resumen y comprobante */
+body.mw2 .pago-resumen { margin: 4px 0 14px; padding: 12px 14px; border-radius: var(--mw2-r-campo); background: var(--mw-surface-soft, #f7f2fb); }
+body.mw2 .pago-resumen > div { display: flex; justify-content: space-between; padding: 2px 0; }
+body.mw2 .pago-resumen .pago-total { margin-top: 6px; padding-top: 8px; border-top: 1px solid var(--mw-border); }
+body.mw2 .pago-resumen .pago-total strong { font-size: 1.2rem; color: var(--mw-accent-text); }
+body.mw2 .comprobante-campos { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }
+body.mw2 .comprobante-foto { position: relative; display: block; cursor: pointer; }
+body.mw2 .comprobante-foto input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+body.mw2 .comprobante-foto-vista {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 120px; padding: 12px;
+  border: 1.5px dashed var(--mw-border-d); border-radius: var(--mw2-r-tarjeta); color: var(--mw-accent-text); font-weight: 600; text-align: center;
+}
+body.mw2 .comprobante-foto:focus-within .comprobante-foto-vista { border-color: var(--mw-purple); box-shadow: var(--mw2-enfoque); }
+body.mw2 .comprobante-foto-vista svg { width: 28px; height: 28px; }
+body.mw2 .comprobante-foto-vista img { max-height: 220px; max-width: 100%; border-radius: 8px; }
+body.mw2 .comprobante-ref { display: flex; flex-direction: column; gap: 4px; font-size: 0.875rem; font-weight: 600; }
+body.mw2 .comprobante-ref input { min-height: var(--mw2-toque); border-radius: var(--mw2-r-campo); border: 1.5px solid var(--mw-border-d); padding: 0 12px; font: inherit; font-weight: 400; }
+body.mw2 .error-comprobante { margin: 0; color: var(--mw-error-texto, #b94d4d); font-size: 0.875rem; font-weight: 600; }
+
+/* Pagados: seguimiento */
+body.mw2 .pagado-tarjeta { padding: 14px 16px; background: var(--surface); border: 1px solid var(--mw-border); border-radius: var(--mw2-r-tarjeta); }
+body.mw2 .pagado-cabeza { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 6px 10px; }
+body.mw2 .pagado-cabeza > div { flex: 1 1 180px; min-width: 0; }
+body.mw2 .pagado-cabeza small { display: block; color: var(--mw-text-muted); font-size: 0.82rem; margin-top: 2px; }
+body.mw2 .pedido-pasos { list-style: none; display: flex; gap: 4px; margin: 14px 0 6px; padding: 0; counter-reset: paso; }
+body.mw2 .pedido-pasos li {
+  flex: 1; position: relative; padding-top: 18px; font-size: 0.72rem; line-height: 1.25; color: var(--mw-text-muted); text-align: center;
+}
+body.mw2 .pedido-paso-numero { display: none; }
+body.mw2 .pedido-pasos li::before {
+  content: ''; position: absolute; top: 4px; left: 0; right: 0; height: 4px; border-radius: 999px; background: var(--mw-border);
+}
+body.mw2 .pedido-pasos li.hecho::before, body.mw2 .pedido-pasos li.actual::before { background: var(--mw-purple); }
+body.mw2 .pedido-pasos li.actual { color: var(--mw-accent-text); font-weight: 600; }
+body.mw2 .pedido-pasos-resumen-movil { display: none; }
+body.mw2 .pagado-rechazo {
+  margin-top: 10px; padding: 12px 14px; border-radius: var(--mw2-r-campo); background: #fdecec; color: #8a2f2f; font-size: 0.88rem; line-height: 1.45;
+}
+body.mw2 .pagado-rechazo .btn { display: block; width: 100%; margin-top: 10px; min-height: var(--mw2-toque); }
+body.mw2 .pagado-guia { margin: 8px 0 0; font-size: 0.9rem; }
+body.mw2 .pagado-piezas { margin-top: 8px; font-size: 0.88rem; }
+body.mw2 .pagado-piezas summary { cursor: pointer; color: var(--mw-accent-text); font-weight: 600; min-height: 32px; display: flex; align-items: center; }
+body.mw2 .pagado-piezas ul { list-style: none; margin: 6px 0 0; padding: 0; }
+body.mw2 .pagado-piezas li { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; border-bottom: 1px dashed var(--mw-border); }
+body.mw2 .pagado-piezas li > span:first-child { min-width: 0; }
+body.mw2 .pagado-piezas li > span:last-child { flex: none; white-space: nowrap; }
+
+/* ---------- Pedidos (s/e/a): Apartados | Pagados ---------- */
+body.mw2 .pedidos-sea-tabs { margin: 0 0 20px; }
+body.mw2 .pagado-cabeza .status {
+  flex: none; display: inline-block; padding: 0.3em 0.8em; border-radius: 999px; font-size: 0.8rem; font-weight: 600;
+  background: var(--mw-lilac-soft); color: var(--mw-accent-text); max-width: 100%;
+}
+body.mw2 .pagado-cabeza .status-pending { background: var(--mw-gold-soft); color: #7a5a12; }
+body.mw2 .pagado-cabeza .status-cancelled { background: #fdecec; color: #a33d3d; }
+body.mw2 .pagado-cabeza .status-active { background: #e3f3e8; color: #24683f; }
+body.mw2 .pagado-cabeza .status-closed { background: var(--mw-surface-soft, #f3eef6); color: var(--mw-text-muted); }
+body.mw2 .pagados-resumen { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 20px; }
+body.mw2 .pagados-stat { text-align: left; cursor: pointer; font: inherit; color: inherit; border: 1px solid var(--mw-border); background: var(--surface); }
+body.mw2 .pagados-stat small { display: block; color: var(--mw-text-muted); font-size: 0.82rem; }
+body.mw2 .pagados-stat.activo { border-color: var(--mw-purple); box-shadow: var(--mw2-enfoque); }
+body.mw2 .pagados-stat:active { transform: scale(0.98); }
+body.mw2 .pagados-equipo { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; margin-top: 14px; }
+body.mw2 .pagado-etiquetas { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+body.mw2 .pagado-piezas-lista { list-style: none; margin: 0; padding: 0; font-size: 0.9rem; }
+body.mw2 .pagado-piezas-lista li { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; border-bottom: 1px dashed var(--mw-border); }
+body.mw2 .pagado-piezas-lista .pagado-total { border-bottom: 0; padding-top: 8px; }
+body.mw2 .pagado-piezas-lista .pagado-total strong { color: var(--mw-accent-text); font-size: 1.05rem; }
+body.mw2 .pagado-ref { margin: 8px 0 0; font-size: 0.88rem; color: var(--mw-text-muted); }
+body.mw2 .pagado-acciones { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; margin-top: 12px; }
+body.mw2 .pagado-acciones .action-btn { width: 100%; min-height: var(--mw2-toque); }
+body.mw2 .pagado-acciones .action-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+body.mw2 .pagados-vacio, body.mw2 .pagados-nota { color: var(--mw-text-muted); font-size: 0.9rem; margin-top: 14px; }
+body.mw2 .comprobante-grande { margin: 10px 0 14px; text-align: center; color: var(--mw-text-muted); }
+body.mw2 .comprobante-grande img { max-width: 100%; max-height: 60vh; border-radius: 10px; border: 1px solid var(--mw-border); }
+body.mw2 .comprobante-ref select { min-height: var(--mw2-toque); border-radius: var(--mw2-r-campo); border: 1.5px solid var(--mw-border-d); padding: 0 12px; font: inherit; font-weight: 400; }
+@media (max-width: 720px), (max-width: 1100px) and (orientation: portrait) {
+  body.mw2 .pagados-resumen { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  body.mw2 .pagados-equipo { grid-template-columns: 1fr; }
+  body.mw2 .pedido-pasos { gap: 0; margin: 14px 2px 6px; }
+  body.mw2 .pedido-pasos li { min-width: 0; padding-top: 0; font-size: 0; line-height: 1; }
+  body.mw2 .pedido-pasos li::before { top: 9px; height: 3px; }
+  body.mw2 .pedido-paso-numero {
+    position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center;
+    width: 21px; height: 21px; border: 1px solid var(--mw-border); border-radius: 50%;
+    background: var(--surface); color: var(--mw-text-muted); font-size: 0.68rem; font-weight: 600;
+  }
+  body.mw2 .pedido-pasos li.hecho .pedido-paso-numero { border-color: var(--mw-purple); color: var(--mw-purple); }
+  body.mw2 .pedido-pasos li.actual .pedido-paso-numero { border-color: var(--mw-purple); background: var(--mw-purple); color: #fff; }
+  body.mw2 .pedido-pasos-resumen-movil { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
+  body.mw2 .pedido-pasos-resumen-movil > div { display: flex; flex-direction: column; min-width: 0; gap: 3px; }
+  body.mw2 .pedido-pasos-resumen-movil small { color: var(--mw-text-muted); font-size: 0.68rem; line-height: 1.2; text-transform: uppercase; letter-spacing: 0.04em; }
+  body.mw2 .pedido-pasos-resumen-movil strong { color: var(--mw-text); font-size: 0.82rem; line-height: 1.25; font-weight: 600; overflow-wrap: normal; word-break: normal; }
+  body.mw2 .pedido-pasos-resumen-movil > div:first-child strong { color: var(--mw-accent-text); }
+  body.mw2 .pedido-pasos-resumen-movil > div:only-child { grid-column: 1 / -1; }
+}
+
+/* Líder → Mi equipo: cómo recibir sus comisiones (js/comision-destino.js) */
+.comision-destino-opciones { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; margin: 12px 0; }
+.comision-destino-opcion { display: flex; gap: 10px; align-items: flex-start; border: 1px solid var(--mw-border, #ddd5e3); border-radius: 10px; padding: 12px 14px; cursor: pointer; min-height: 44px; }
+.comision-destino-opcion:has(input:checked) { border-color: var(--mw-purple, #5E1A8A); background: rgba(94, 26, 138, .05); }
+.comision-destino-opcion input { margin-top: 4px; accent-color: var(--mw-purple, #5E1A8A); }
+.comision-destino-opcion span { display: flex; flex-direction: column; gap: 2px; }
+.comision-destino-opcion small { color: var(--mw-text-muted, #6b6175); }
+.comision-destino-pie { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+
+/* Pagados: piezas con foto, precio etiqueta y confirmación una por una */
+body.mw2 .pagado-piezas-lista .pagado-pieza { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 8px 0; }
+body.mw2 .pagado-pieza-foto { width: 56px; height: 56px; border-radius: 10px; overflow: hidden; background: var(--mw-surface-2, #f3edf8); display: block; }
+body.mw2 .pagado-pieza-foto img { width: 100%; height: 100%; object-fit: cover; cursor: zoom-in; display: block; }
+body.mw2 .pagado-pieza-texto { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+body.mw2 .pagado-pieza-texto small { color: var(--mw-muted, #6b6b6b); }
+body.mw2 .pagado-pieza-texto .status { align-self: flex-start; }
+body.mw2 .pagado-pieza-botones { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+body.mw2 .pagado-pieza-botones .action-btn { min-height: 40px; padding: 6px 12px; }
+body.mw2 .pagado-pieza-precio { text-align: right; font-weight: 700; white-space: nowrap; }
+body.mw2 .pagado-pieza-precio small { display: block; font-weight: 400; color: var(--mw-muted, #6b6b6b); font-size: 0.72rem; }
+body.mw2 .pagado-piezas-lista .pieza-quitada { opacity: 0.65; }
+body.mw2 .pagado-piezas-lista .pagado-subtotal { color: var(--mw-muted, #6b6b6b); }
+body.mw2 .pagado-pieza-texto .status-cancelled { background: #fdecec; color: #a33d3d; }
+body.mw2 .pagado-pieza-texto .status-active { background: #e6f5ec; color: #1f7a45; }
+@media (max-width: 520px) { body.mw2 .pagado-piezas-lista .pagado-pieza { grid-template-columns: 48px minmax(0, 1fr); } body.mw2 .pagado-pieza-precio { grid-column: 2; text-align: left; } body.mw2 .pagado-pieza-foto { width: 48px; height: 48px; } }
+body.mw2 .pagado-pieza-botones { flex-wrap: nowrap; }
+body.mw2 .pagado-pieza-botones .action-btn { width: auto; flex: 1 1 0; min-height: 36px; padding: 4px 10px; font-size: 0.8rem; white-space: nowrap; }

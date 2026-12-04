@@ -127,7 +127,7 @@ function catalogoDesdeLocalStorage() {
 // visita). Ahí se leen solo esos productos, uno por uno. En cualquier
 // otra página regresa null y se carga el catálogo completo como siempre.
 async function _productosDeMisApartados() {
-  if (!/\/portal\/(emprendedora|lider)\/(emprendedora|lider)-apartados\.html$/.test(window.location.pathname)) return null;
+  if (!/\/portal\/(emprendedora|lider)\/(emprendedora|lider)-apartados(\.html)?$/.test(window.location.pathname)) return null;
   if (typeof apartadosRepoListo === 'undefined' || typeof obtenerVentanasApartado !== 'function') return null;
   await apartadosRepoListo;
   // En una pestaña nueva la sesión llega un momento después de cargar.
@@ -140,6 +140,15 @@ async function _productosDeMisApartados() {
   obtenerVentanasApartado()
     .filter(v => v.usuarioId === miId)
     .forEach(v => (v.apartados || []).forEach(p => { if (p.productoId) ids.add(String(p.productoId)); }));
+  // Y las de su CARRITO (js/pedidos-modelo.js): sin esto, Mi pedido no
+  // encontraba esos productos y marcaba todo el carrito "Ya no está
+  // disponible" aunque sí hubiera existencia.
+  if (miId) {
+    try {
+      const carrito = await dbFirestore.collection('carritos').doc(String(miId)).get();
+      if (carrito.exists) (carrito.data().piezas || []).forEach(p => { if (p && p.productoId) ids.add(String(p.productoId)); });
+    } catch (error) { /* sin carrito: solo lo apartado */ }
+  }
   const docs = await Promise.all([...ids].map(id => dbFirestore.collection(CATALOGO_COLECCION_FIRESTORE).doc(id).get()));
   return docs.filter(d => d.exists).map(d => ({ ...d.data(), id: d.id }));
 }
@@ -147,7 +156,15 @@ async function _productosDeMisApartados() {
 // Catálogo de Staff/Encargado/Admin: ahí sí se lee la colección completa
 // (para editarla) y, de paso, se mantiene al día el resumen.
 function _esPaginaGestionCatalogo() {
-  return /\/portal\/(admin|encargado|staff)\/(admin|encargado|staff)-catalogo\.html$/.test(window.location.pathname);
+  return /\/portal\/(admin|encargado|staff)\/(admin|encargado|staff)-catalogo(\.html)?$/.test(window.location.pathname);
+}
+
+// Revisión completa del catálogo: como mucho una vez al día (la hace la
+// primera persona de Staff/Encargado/Admin que abre su Catálogo).
+const CATALOGO_REVISION_CADA_MS = 24 * 60 * 60 * 1000;
+function _tocaRevisionCompletaCatalogo(resumen) {
+  const t = Date.parse(resumen && resumen.generadoEn);
+  return !Number.isFinite(t) || Date.now() - t > CATALOGO_REVISION_CADA_MS;
 }
 
 async function _leerCatalogoCompleto() {
@@ -174,6 +191,17 @@ async function cargarCatalogoRepo() {
         return CATALOGO_CACHE;
       }
       if (_esPaginaGestionCatalogo()) {
+        // Lo normal: leer el resumen (~12 lecturas). La lectura completa de
+        // `productos` (una por producto) solo se hace si el resumen no
+        // existe o lleva más de un día sin revisarse; esa revisión corrige
+        // el resumen y saca fotos que vengan dentro del producto.
+        const resumenGestion = await _leerMetaResumenCatalogo();
+        if (resumenGestion && !_tocaRevisionCompletaCatalogo(resumenGestion)) {
+          _resumenCatalogo = resumenGestion;
+          CATALOGO_CACHE = await _leerCatalogoDesdeResumen(resumenGestion);
+          _recordarCatalogoEnServidor(CATALOGO_CACHE);
+          return CATALOGO_CACHE;
+        }
         const inicioLectura = new Date().toISOString();
         CATALOGO_CACHE = await _leerCatalogoCompleto();
         _recordarCatalogoEnServidor(CATALOGO_CACHE);

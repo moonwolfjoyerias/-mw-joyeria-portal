@@ -5,7 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Portal — Staff MW</title>
   <meta name="robots" content="noindex">
-  <link rel="stylesheet" href="../../css/styles.css?v=83">
+  <link rel="stylesheet" href="../../css/styles.css?v=97">
+  <link rel="stylesheet" href="../../css/mw-sistema.css?v=27">
   <link rel="icon" type="image/png" href="../../assets/images/favicon.png">
   <!-- Fase 2: SDK compat de Firebase — solo se activa si js/firebase-config.js tiene MODO_DEMO=false y credenciales reales; si no, no hace nada. -->
   <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-app-compat.js"></script>
@@ -16,9 +17,9 @@
   <script src="../../js/firebase-init.js?v=4"></script>
   <script src="../../js/auditoria-firestore-sync.js?v=2"></script>
   <script src="../../js/auth-service.js?v=6"></script>
-  <script src="../../js/auth-guard.js?v=5"></script>
+  <script src="../../js/auth-guard.js?v=7"></script>
 </head>
-<body>
+<body class="mw2">
 
 <style>
     :root {
@@ -70,7 +71,7 @@
        variables globales de css/styles.css, así que el modo oscuro
        (data-theme="dark" en <html>, ver js/auth-guard.js) no tocaba nada
        aquí — la tabla y los modales (incluido "Nueva ventana de
-       apartado") se quedaban siempre en blanco/claro. */
+       pedido") se quedaban siempre en blanco/claro. */
     :root[data-theme="dark"] { --purple-bg:#2d2140; --yellow-bg:#3a3018; --green-bg:#213a1c; --red-bg:#3a1f1f; --blue-bg:#232a47; --text:#f1ecf8; --muted:#b9adce; --gold:#e3c15a; --shadow:0 12px 30px rgba(0,0,0,.35); }
     :root[data-theme="dark"] body { background:#140c20; }
     :root[data-theme="dark"] .date-pill { background:#20152f; border-color:#3a2f4d; color:var(--text); }
@@ -143,7 +144,7 @@
 
   <div class="layout-portal">
     <aside class="sidebar">
-      <a href="../../index.html" class="brand-link">
+      <a href="../../" class="brand-link">
         <img src="../../assets/images/isotipo-blanco.png" alt="MOONWOLF Joyería">
         <span>
           <span class="logo-main">MOONWOLF</span>
@@ -151,35 +152,35 @@
         </span>
       </a>
       <nav>
-        <a href="../staff/staff-portal.html">
+        <a href="../staff/staff-portal">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg>
           Inicio
         </a>
-        <a href="../staff/staff-catalogo.html">
+        <a href="../staff/staff-catalogo">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 3h12l4 6-10 12L2 9l4-6z"/></svg>
           Catálogo
         </a>
-        <a href="../staff/staff-apartados.html" class="active">
+        <a href="../staff/staff-apartados" class="active">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 7h12l1 13H5L6 7z"/><path d="M9 7a3 3 0 016 0"/></svg>
-          Apartados
+          Pedidos
         </a>
-        <a href="../staff/staff-calendario.html">
+        <a href="../staff/staff-calendario">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
           Calendario
         </a>
-        <a href="../staff/staff-lista-deseos.html">
+        <a href="../staff/staff-lista-deseos">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 20s-7-4.4-9.5-9A5.5 5.5 0 0112 5.5 5.5 5.5 0 0121.5 11c-2.5 4.6-9.5 9-9.5 9z"/></svg>
           Lista de deseos
         </a>
-        <a href="../staff/staff-actividad-staff.html">
+        <a href="../staff/staff-actividad-staff">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg>
           Mis actividades
         </a>
-        <a href="../staff/staff-actividad.html">
+        <a href="../staff/staff-actividad">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 12h4l2-7 4 14 2-7h6"/></svg>
           Bitácora
         </a>
-        <a href="../staff/staff-mi-cuenta.html">
+        <a href="../staff/staff-mi-cuenta">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="8" r="3.5"/><path d="M4 20c0-4 4-6 8-6s8 2 8 6"/></svg>
           Mi cuenta
         </a>
@@ -189,7 +190,7 @@
     <main class="main-content">
       <header class="portal-header">
         <div>
-          <h1>Apartados</h1>
+          <h1>Pedidos</h1>
           <p class="portal-sub">Recuerda confirmar con Clau si tienen su depósito.</p>
         </div>
 
@@ -209,10 +210,16 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
           </button>
           <div class="profile-menu" id="profileMenu">
-            <a href="../../login.html" class="danger">Cerrar sesión</a>
+            <a href="../../login" class="danger">Cerrar sesión</a>
           </div>
         </div>
       </header>
+
+      <nav class="pestanas pedidos-sea-tabs" role="tablist" aria-label="Pedidos">
+        <button type="button" class="pestana" role="tab" data-sea-tab="apartados">Apartados</button>
+        <button type="button" class="pestana" role="tab" data-sea-tab="pagados">Pagados <span class="pestana-num" hidden>0</span></button>
+      </nav>
+      <div id="seaPanel-apartados">
 
 
       <div class="section-head"><h2>Resumen operativo</h2><div class="date-pill"><span>▣</span><span id="summaryDate"></span></div></div>
@@ -259,57 +266,61 @@
       </section>
 
       <div class="section-head">
-        <h2>Ventanas de apartado</h2>
-        <button class="action-btn primary-action" style="width:auto;padding:0 16px;height:36px;" id="nuevaVentanaBtn"><span>+</span> Nueva ventana de apartado</button>
+        <h2>Ventanas de pedido</h2>
+        <button class="action-btn primary-action" style="width:auto;padding:0 16px;height:36px;" id="nuevaVentanaBtn"><span>+</span> Nueva ventana de pedido</button>
       </div>
       <div class="toolbar"><select class="filter-select" id="statusSelect"><option value="todos">Todos los estados</option><option value="pendiente_deposito">Pendiente de depósito</option><option value="activa">Activa</option><option value="vencida">Vencida</option><option value="cerrada">Cerrada</option><option value="ocultas">Quitadas de la vista</option></select><input class="search" id="searchInput" placeholder="Buscar por nombre o pieza..." type="search"></div>
 
       <section class="table-card">
-        <div class="table-wrap"><table><thead><tr><th>Emprendedora/Líder</th><th>Categoría</th><th>Depósito</th><th>Estado de Apartado</th><th>Vencimiento</th><th>Acciones</th></tr></thead><tbody id="apartadosTableBody"></tbody></table></div>
+        <div class="table-wrap"><table><thead><tr><th>Emprendedora/Líder</th><th>Categoría</th><th>Depósito</th><th>Estado de Pedido</th><th>Vencimiento</th><th>Acciones</th></tr></thead><tbody id="apartadosTableBody"></tbody></table></div>
         <div class="table-footer"><span id="resultCount">Mostrando resultados</span></div>
       </section>
 
       <section class="guide">
         <div class="guide-title">Guía del depósito</div>
         <div class="guide-item"><strong><i class="guide-dot" style="background:#e6b439"></i>Pendiente de depósito</strong><small>Esperando los $50 para abrir la ventana</small></div>
-        <div class="guide-item"><strong><i class="guide-dot" style="background:#76ad50"></i>Activa</strong><small>Puede apartar varias piezas sin pagar de nuevo</small></div>
+        <div class="guide-item"><strong><i class="guide-dot" style="background:#76ad50"></i>Activa</strong><small>Puede pedir varias piezas sin pagar de nuevo</small></div>
         <div class="guide-item"><strong><i class="guide-dot" style="background:#e67575"></i>Vencida</strong><small>Solo aviso: nada se pierde hasta que se "Desaparte" por falta de respuesta</small></div>
         <div class="guide-item"><strong><i class="guide-dot" style="background:#aa8ad1"></i>Cerrada</strong><small>Sin piezas activas: depósito aplicado o guardado como crédito</small></div>
       </section>
+      </div>
+      <div id="seaPanel-pagados" hidden></div>
     </main>
   </div>
 
   <div class="modal-overlay" id="modalOverlay"><div class="modal-box" id="modalBox"></div></div>
 
-  <script src="../../js/configuracion-modelo.js?v=4"></script>
-  <script src="../../js/apartados-firestore-sync.js?v=6"></script>
-  <script src="../../js/apartados-modelo.js?v=21"></script>
+  <script src="../../js/configuracion-modelo.js?v=7"></script>
+  <script src="../../js/apartados-firestore-sync.js?v=8"></script>
+  <script src="../../js/apartados-modelo.js?v=27"></script>
+  <script src="../../js/pedidos-modelo.js?v=13"></script>
   <script src="../../js/dom-utils.js?v=7"></script>
-  <script src="../../js/apartados-panel-comun.js?v=26"></script>
+  <script src="../../js/apartados-panel-comun.js?v=28"></script>
   <script src="../../js/staff-catalogo-ejemplo.js?v=6"></script>
-  <script src="../../js/catalogo-firestore-sync.js?v=6"></script>
-  <script src="../../js/catalogo-variantes-modelo.js?v=12"></script>
+  <script src="../../js/catalogo-firestore-sync.js?v=9"></script>
+  <script src="../../js/catalogo-variantes-modelo.js?v=16"></script>
   <script src="../../js/staff-apartados-ejemplo.js?v=3"></script>
   <script src="../../js/cuentas-firestore-sync.js?v=4"></script>
-  <script src="../../js/cuentas-internas-modelo.js?v=7"></script>
+  <script src="../../js/cuentas-internas-modelo.js?v=9"></script>
   <script src="../../js/personas-firestore-sync.js?v=8"></script>
   <script src="../../js/personas-ejemplo.js?v=10"></script>
   <script src="../../js/auditoria-modelo.js?v=7"></script>
-  <script src="../../js/staff-apartados.js?v=16"></script>
+  <script src="../../js/staff-apartados.js?v=27"></script>
   <script>
   const PORTAL_LINKS = {
-    inicio: '../staff/staff-portal.html',
-    catalogo: '../staff/staff-catalogo.html',
-    apartados: '../staff/staff-apartados.html',
-    deseos: '../staff/staff-lista-deseos.html',
-    misActividades: '../staff/staff-actividad-staff.html',
-    calendario: '../staff/staff-calendario.html',
-    notificaciones: '../staff/staff-mi-cuenta.html',
+    inicio: '../staff/staff-portal',
+    catalogo: '../staff/staff-catalogo',
+    apartados: '../staff/staff-apartados',
+    deseos: '../staff/staff-lista-deseos',
+    misActividades: '../staff/staff-actividad-staff',
+    calendario: '../staff/staff-calendario',
+    notificaciones: '../staff/staff-mi-cuenta',
   };
   </script>
-  <script src="../../js/portal-common.js?v=10"></script>
+  <script src="../../js/portal-common.js?v=15"></script>
   <script src="../../js/notificaciones-ejemplo.js?v=2"></script>
   <script src="../../js/notificaciones-firestore-sync.js?v=9"></script>
   <script src="../../js/notificaciones-modelo.js?v=12"></script>
+  <script src="../../js/pedidos-pagados-panel.js?v=15"></script>
 </body>
 </html>

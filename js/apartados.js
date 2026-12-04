@@ -116,8 +116,8 @@ function actualizarReloj() {
       const nota = box.querySelector('.countdown-note');
       if (label) label.textContent = 'Confirmando tu depósito';
       if (nota) nota.textContent = pendiente.estado === 'pendiente_deposito'
-        ? `Tu apartado ya se registró. Tu depósito mínimo es de $${depositoFaltanteVentana(pendiente)}; en cuanto lo confirmemos tus piezas quedarán aseguradas y empezará a correr el tiempo.`
-        : 'Tu apartado ya se registró. En cuanto confirmemos tu depósito tus piezas quedarán aseguradas y empezará a correr el tiempo.';
+        ? `Tu pedido ya se registró. Tu depósito mínimo es de $${depositoFaltanteVentana(pendiente)}; en cuanto lo confirmemos tus piezas quedarán aseguradas y empezará a correr el tiempo.`
+        : 'Tu pedido ya se registró. En cuanto confirmemos tu depósito tus piezas quedarán aseguradas y empezará a correr el tiempo.';
     } else {
       box.style.display = 'none';
     }
@@ -149,7 +149,11 @@ function actualizarReloj() {
   const label = box.querySelector('.countdown-label');
   const nota = box.querySelector('.countdown-note');
   if (label) label.textContent = 'Tu ventana de depósito vence en';
-  if (nota) nota.textContent = 'Paga en este plazo o pasa a tienda por tus piezas — de lo contrario se liberan.';
+  if (nota) {
+    const conSaldo = Number(ventana.depositoConSaldo) || 0;
+    nota.textContent = (conSaldo > 0 ? `Depósito: $${conSaldo.toLocaleString('es-MX')} (pagado con tu saldo a favor). ` : '')
+      + 'Paga en este plazo o pasa a tienda por tus piezas — de lo contrario se liberan.';
+  }
 
   const restante = Math.max(0, new Date(ventana.fechaVencimiento).getTime() - Date.now());
   const dias = Math.floor(restante / (1000 * 60 * 60 * 24));
@@ -224,14 +228,14 @@ function piezasCanceladasRecientes() {
 }
 
 function textoDepositoCancelado(ventana) {
-  if (ventana.estado === 'activa' || ventana.estado === 'pendiente_deposito') return 'Tu apartado sigue abierto con tus otras piezas.';
+  if (ventana.estado === 'activa' || ventana.estado === 'pendiente_deposito') return 'Tu pedido sigue abierto con tus otras piezas.';
   if (ventana.resolucionDeposito === 'credito') {
     const monto = Number(ventana.creditoAlQuitarPieza ?? (typeof creditoDeCierreEnAuditoria === 'function' ? creditoDeCierreEnAuditoria(ventana) : 0)) || 0;
     return monto > 0
-      ? `Tu depósito de ${formatearPesos(monto)} quedó como crédito para tu próximo apartado.`
-      : 'Tu depósito quedó como crédito para tu próximo apartado.';
+      ? `Tu depósito de ${formatearPesos(monto)} quedó como crédito para tu próximo pedido.`
+      : 'Tu depósito quedó como crédito para tu próximo pedido.';
   }
-  if (ventana.resolucionDeposito === 'perdido') return 'El depósito no se pudo conservar porque el apartado venció.';
+  if (ventana.resolucionDeposito === 'perdido') return 'El depósito no se pudo conservar porque el pedido venció.';
   return '';
 }
 
@@ -243,13 +247,13 @@ function renderCanceladasRecientes() {
   if (!lista.length) { cont.innerHTML = ''; return; }
   cont.innerHTML = `
     <h3>Canceladas recientemente</h3>
-    <p class="apartados-canceladas-ayuda">Piezas que se cancelaron de tus apartados en los últimos ${DIAS_CANCELADAS_RECIENTES} días y por qué.</p>
+    <p class="apartados-canceladas-ayuda">Piezas que se cancelaron de tus pedidos en los últimos ${DIAS_CANCELADAS_RECIENTES} días y por qué.</p>
     ${lista.map(({ pieza, ventana, causa }) => {
       const foto = fotoPiezaApartado(pieza);
       const fecha = new Date(causa.fecha).toLocaleDateString('es-MX', { day: 'numeric', month: 'long' });
       const deposito = textoDepositoCancelado(ventana);
       return `<article class="cancelada-item">
-        <img src="${escapeAttribute(foto)}" alt="" class="${esFotoGenericaApartado(foto) ? 'generica' : ''}">
+        <img loading="lazy" decoding="async" src="${escapeAttribute(foto)}" alt="" class="${esFotoGenericaApartado(foto) ? 'generica' : ''}">
         <div>
           <strong>${escapeHTML(pieza.producto)}</strong>
           <small>${escapeHTML([pieza.colorOro, pieza.variante].filter(Boolean).join(' · '))} · cancelada el ${fecha}</small>
@@ -315,24 +319,36 @@ function renderApartados() {
     const unitario = Number(pieza.total) || 0;
     const seleccionadas = grupo.piezas.filter(p => seleccionCarrito.has(p.id)).length;
     const hayMas = existenciaDisponibleApartado(pieza) > 0;
-    const pendienteBolsita = !grupo.pagable && idsPendientesBolsita.has(pieza.id);
+    // Cada pieza dice si ya está guardada en su bolsita y, si todavía no se
+    // puede pagar, por qué (la casilla siempre se ve, desactivada).
+    const enBolsita = grupo.piezas.every(piezaEnBolsitaApartado);
+    const esperaDeposito = grupo.ventana && grupo.ventana.estado === 'pendiente_deposito';
+    const motivoNoPagable = grupo.pagable ? '' : esperaDeposito
+      ? 'Podrás pagarla en cuanto se confirme tu depósito.'
+      : !enBolsita ? 'Podrás pagarla en cuanto el equipo la guarde.' : 'Todavía no se puede pagar.';
+    const pendienteBolsita = !grupo.pagable;
+    const plural = n > 1;
+    const estadoBolsita = enBolsita
+      ? `<span class="apartado-estado-bolsita apartado-estado-bolsita--ok">✓ ${plural ? 'Ya están guardadas' : 'Ya está guardada'} en tu bolsita.</span>`
+      : `<span class="apartado-aviso-bolsita">${plural ? 'Aún no están guardadas' : 'Aún no está guardada'} en tu bolsita.${motivoNoPagable ? ` ${motivoNoPagable}` : ''}</span>`;
     return `
     <div class="apartado-row${pendienteBolsita ? ' apartado-row--sin-bolsita' : ''}" data-grupo="${i}">
-      ${grupo.pagable ? `<input type="checkbox" data-seleccionar-grupo="${i}" ${seleccionadas === n ? 'checked' : ''} title="Pagar ${n === 1 ? 'esta pieza' : 'estas piezas'} ahora">` : (pendienteBolsita ? `<input type="checkbox" disabled title="Todavía no se puede pagar: falta que el equipo la guarde en tu bolsita">` : '')}
-      <div class="apartado-photo"><img src="${foto}" alt="${escapeAttribute(pieza.producto)}" class="${generica ? 'foto-generica' : ''}" ${generica ? '' : `data-zoom="${escapeAttribute(foto)}" data-zoom-alt="${escapeAttribute(pieza.producto)}"`}></div>
+      ${grupo.pagable ? `<input type="checkbox" data-seleccionar-grupo="${i}" ${seleccionadas === n ? 'checked' : ''} title="Pagar ${n === 1 ? 'esta pieza' : 'estas piezas'} ahora" aria-label="Pagar ${escapeAttribute(pieza.producto)}">` : `<input type="checkbox" class="casilla-bloqueada" aria-disabled="true" data-motivo-grupo="${i}" title="${escapeAttribute(motivoNoPagable)}" aria-label="${escapeAttribute(`${pieza.producto}: ${motivoNoPagable}`)}">`}
+      <div class="apartado-photo"><img loading="lazy" decoding="async" src="${foto}" alt="${escapeAttribute(pieza.producto)}" class="${generica ? 'foto-generica' : ''}"></div>
       <div class="apartado-info">
         <h4>${escapeHTML(pieza.producto)}</h4>
         <span class="variant">${escapeHTML([pieza.colorOro, pieza.variante].filter(Boolean).join(' · '))}</span>
-        ${pendienteBolsita ? `<span class="apartado-aviso-bolsita">Aún no está guardada en tu bolsita. Podrás pagarla en cuanto el equipo la guarde.</span>` : ''}
+        ${estadoBolsita}
+        ${enBolsita && motivoNoPagable ? `<span class="apartado-aviso-bolsita">${motivoNoPagable}</span>` : ''}
       </div>
       <div class="apartado-cantidad" role="group" aria-label="Cantidad de ${escapeAttribute(pieza.producto)}">
         <button type="button" data-menos="${i}" aria-label="Quitar una pieza">−</button>
         <span class="apartado-cantidad-num">${n}</span>
-        <button type="button" data-mas="${i}" aria-label="Apartar otra pieza" ${pieza.productoId && hayMas ? '' : 'disabled'} title="${pieza.productoId && hayMas ? 'Apartar otra pieza igual' : 'Ya no hay más piezas de esta variante'}">+</button>
+        <button type="button" data-mas="${i}" aria-label="Seleccionar otra pieza" ${pieza.productoId && hayMas ? '' : 'disabled'} title="${pieza.productoId && hayMas ? 'Seleccionar otra pieza igual' : 'Ya no hay más piezas de esta variante'}">+</button>
       </div>
       <div class="apartado-prices">
         ${etiqueta > unitario ? `<span class="price-public">$${etiqueta.toLocaleString('es-MX')} MXN</span>` : ''}
-        <span class="price-emprendedora">$${unitario.toLocaleString('es-MX')} MXN</span>
+        <span class="price-emprendedora">$${Number(unitario).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} MXN</span>
         ${n > 1 ? `<span class="price-subtotal">Subtotal $${(unitario * n).toLocaleString('es-MX')} MXN</span>` : ''}
       </div>
       <div class="apartado-actions">
@@ -378,8 +394,37 @@ function renderApartados() {
       actualizarResumen();
     });
   });
+  // Pieza que todavía no se puede pagar: la casilla no se marca y dice por qué.
+  list.querySelectorAll('[data-motivo-grupo]').forEach(cb => {
+    cb.addEventListener('click', e => {
+      e.preventDefault();
+      avisarNoPagable(gruposActuales[Number(cb.getAttribute('data-motivo-grupo'))]);
+    });
+  });
+  // Tocar el renglón (foto, nombre o precio) hace lo mismo que la casilla.
+  list.querySelectorAll('.apartado-row[data-grupo]').forEach(row => {
+    row.addEventListener('click', e => {
+      if (e.target.closest('button, input, a, .apartado-cantidad, .apartado-actions')) return;
+      const cb = row.querySelector('input[type="checkbox"]');
+      if (!cb) return;
+      if (cb.hasAttribute('data-motivo-grupo')) { avisarNoPagable(gruposActuales[Number(row.getAttribute('data-grupo'))]); return; }
+      cb.checked = !cb.checked;
+      cb.dispatchEvent(new Event('change'));
+    });
+  });
 
   actualizarResumen();
+}
+
+// Explica por qué una pieza todavía no se puede pagar.
+function avisarNoPagable(grupo) {
+  if (!grupo) return;
+  const n = grupo.piezas.length;
+  const esperaDeposito = grupo.ventana && grupo.ventana.estado === 'pendiente_deposito';
+  const msg = esperaDeposito
+    ? `Todavía no puedes pagar ${n === 1 ? 'esta pieza' : 'estas piezas'}: tu depósito está por confirmarse.`
+    : `No puedes pagar ${n === 1 ? 'esta pieza' : 'estas piezas'} todavía porque aún no ${n === 1 ? 'está guardada' : 'están guardadas'} en tu bolsita. Podrás pagar${n === 1 ? 'la' : 'las'} en cuanto el equipo ${n === 1 ? 'la guarde' : 'las guarde'}.`;
+  if (typeof mostrarToast === 'function') mostrarToast(msg);
 }
 
 // ---------- Cantidad (piezas iguales agrupadas) ----------
@@ -390,7 +435,7 @@ function agruparPiezasApartado(items, idsPagables) {
   const grupos = new Map();
   items.forEach(({ pieza, ventana }) => {
     const pagable = idsPagables.has(pieza.id);
-    const clave = [ventana.id, pieza.productoId || `nombre:${pieza.producto}`, pieza.varianteId || pieza.variante || '', Number(pieza.total) || 0, pagable].join('|');
+    const clave = [ventana.id, pieza.productoId || `nombre:${pieza.producto}`, pieza.varianteId || pieza.variante || '', Number(pieza.total) || 0, pagable, piezaEnBolsitaApartado(pieza)].join('|');
     if (!grupos.has(clave)) grupos.set(clave, { ventana, pagable, piezas: [] });
     grupos.get(clave).piezas.push(pieza);
   });
@@ -423,7 +468,7 @@ async function apartarOtraPieza(grupo, boton) {
   const variante = producto ? producto.variantes.find(v => v.id === pieza.varianteId) : null;
   if (!producto || !variante) { mostrarToast('Esa pieza ya no está en el catálogo.'); return; }
   const ventana = obtenerVentanasApartado().find(v => v.id === grupo.ventana.id);
-  if (!ventana || ventana.estado === 'cerrada' || ventana.estado === 'vencida') { mostrarToast('Este apartado ya no admite piezas nuevas.'); return; }
+  if (!ventana || ventana.estado === 'cerrada' || ventana.estado === 'vencida') { mostrarToast('Este pedido ya no admite piezas nuevas.'); return; }
 
   agregandoPieza = true;
   if (boton) boton.disabled = true;
@@ -435,8 +480,8 @@ async function apartarOtraPieza(grupo, boton) {
     const resultado = await agregarPiezaAVentana(ventana, datosPieza, null);
     if (!resultado.ok) { mostrarToast(resultado.error || 'Ya no hay más piezas de esta variante.'); return; }
     guardarVentanasApartado(obtenerVentanasApartado().map(v => v.id === ventana.id ? ventana : v));
-    notificarEquipoOperativo(`${ventana.usuarioNombre} apartó otra pieza de "${producto.nombre}" (${datosPieza.variante}).`, ventana.usuarioNombre);
-    mostrarToast('Se apartó otra pieza');
+    notificarEquipoOperativo(`${ventana.usuarioNombre} pidió otra pieza de "${producto.nombre}" (${datosPieza.variante}).`, ventana.usuarioNombre);
+    mostrarToast('Se agregó otra pieza a tu pedido');
   } finally {
     agregandoPieza = false;
     renderApartados();
@@ -476,8 +521,14 @@ function actualizarResumen() {
   }
   if (aviso) {
     const pendientes = idsPendientesBolsita.size;
-    aviso.hidden = pendientes === 0;
-    aviso.textContent = pendientes ? `${pendientes} pieza${pendientes === 1 ? '' : 's'} aún no ${pendientes === 1 ? 'está guardada' : 'están guardadas'} en tu bolsita; ${pendientes === 1 ? 'podrás pagarla' : 'podrás pagarlas'} en cuanto el equipo ${pendientes === 1 ? 'la guarde' : 'las guarde'}.` : '';
+    // Piezas en una ventana que todavía espera que se confirme el depósito.
+    const esperanDeposito = items.filter(({ ventana }) => ventana && ventana.estado === 'pendiente_deposito').length;
+    aviso.hidden = pendientes === 0 && esperanDeposito === 0;
+    aviso.textContent = pendientes
+      ? `${pendientes} pieza${pendientes === 1 ? '' : 's'} aún no ${pendientes === 1 ? 'está guardada' : 'están guardadas'} en tu bolsita; ${pendientes === 1 ? 'podrás pagarla' : 'podrás pagarlas'} en cuanto el equipo ${pendientes === 1 ? 'la guarde' : 'las guarde'}.`
+      : esperanDeposito
+        ? `Tu depósito está por confirmarse; podrás pagar ${esperanDeposito === 1 ? 'tu pieza' : 'tus piezas'} en cuanto se confirme.`
+        : '';
   }
   const btn = document.getElementById('pagarSeleccionadasBtn');
   if (btn) {
@@ -524,7 +575,7 @@ function quitarPiezas(ids) {
   });
 
   renderApartados();
-  notificarEquipoOperativo(`Se quitó "${nombrePieza}" (${variantePieza}) del apartado de ${nombrePersona}. ${textoBolsita}`, nombrePersona);
+  notificarEquipoOperativo(`Se quitó "${nombrePieza}" (${variantePieza}) del pedido de ${nombrePersona}. ${textoBolsita}`, nombrePersona);
   mostrarToast('Se le notificó al equipo de tus cambios');
 }
 
@@ -576,7 +627,7 @@ function abrirModalEditar(id) {
     if (!resultado.ok) { mostrarToast(resultado.error); return; }
     overlay.classList.remove('open');
     renderApartados();
-    notificarEquipoOperativo(`Se cambió la variante de "${pieza.producto}" a "${resultado.etiqueta}" en el apartado de ${ventana.usuarioNombre} — confirma que la pieza esté disponible.`, ventana.usuarioNombre);
+    notificarEquipoOperativo(`Se cambió la variante de "${pieza.producto}" a "${resultado.etiqueta}" en el pedido de ${ventana.usuarioNombre} — confirma que la pieza esté disponible.`, ventana.usuarioNombre);
     mostrarToast('Se le notificó al equipo de tus cambios');
   });
 }
@@ -631,10 +682,10 @@ function mostrarModalPagoConMonto(ventana, piezas, totalFinal, notaExtra, decisi
   box.innerHTML = `
     <button class="modal-close" data-close>&times;</button>
     <h3>${pagaTodo
-      ? `Pagar tu apartado completo (${piezas.length} pieza${piezas.length === 1 ? '' : 's'})`
-      : `Pagar ${piezas.length} de ${totalActivas} piezas de tu apartado`}</h3>
+      ? `Pagar tu pedido completo (${piezas.length} pieza${piezas.length === 1 ? '' : 's'})`
+      : `Pagar ${piezas.length} de ${totalActivas} piezas de tu pedido`}</h3>
     <p class="modal-sub">Total a pagar: <strong style="color:var(--mw-accent-text)">$${totalFinal} MXN</strong></p>
-    ${!pagaTodo ? `<p class="modal-sub" style="margin-top:-.35rem;">Las piezas que no elegiste se quedan apartadas con normalidad, con el mismo plazo de siempre.</p>` : ''}
+    ${!pagaTodo ? `<p class="modal-sub" style="margin-top:-.35rem;">Las piezas que no elegiste se quedan en tu pedido con normalidad, con el mismo plazo de siempre.</p>` : ''}
     ${notaExtra ? `<p class="modal-sub" style="margin-top:-.35rem; color:var(--mw-accent-text); font-weight:600;">${notaExtra}</p>` : ''}
 
     <div class="bank-details-box">
@@ -654,7 +705,7 @@ function mostrarModalPagoConMonto(ventana, piezas, totalFinal, notaExtra, decisi
 
     <p class="whatsapp-note">
       Manda tu comprobante a este WhatsApp:<br>
-      <a href="https://wa.me/524448100805?text=${mensajeWa}" target="_blank" rel="noopener">444 810 0805</a>
+      <a href="https://wa.me/526685151408?text=${mensajeWa}" target="_blank" rel="noopener">668 515 1408</a>
     </p>
 
     <button class="btn btn-primary" style="width:100%;" id="yaEnvieBtn">Ya envié mi comprobante</button>
@@ -690,8 +741,8 @@ function mostrarModalPagoConMonto(ventana, piezas, totalFinal, notaExtra, decisi
       v.piezasDeclaradasPago = piezas.map(p => p.id);
     });
     const descripcionPiezas = pagaTodo
-      ? `su apartado completo (${piezas.length} pieza${piezas.length === 1 ? '' : 's'})`
-      : `${piezas.length} de ${totalActivas} piezas de su apartado`;
+      ? `su pedido completo (${piezas.length} pieza${piezas.length === 1 ? '' : 's'})`
+      : `${piezas.length} de ${totalActivas} piezas de su pedido`;
     notificarEquipoOperativo(`${nombrePersona} avisó que ya transfirió el pago de ${descripcionPiezas} ($${totalFinal} MXN)${notaDeposito} — confirma el depósito y liquida en el sistema.`, nombrePersona);
     box.innerHTML = `
       <button class="modal-close" data-close>&times;</button>
@@ -731,7 +782,7 @@ function abrirModalPago() {
   const pagaTodo = piezas.length === piezasActivas.length;
 
   if (esVip || !ventana.depositoApartadoDisponible || !pagaTodo) {
-    mostrarModalPagoConMonto(ventana, piezas, total, esVip ? 'Este apartado es VIP, así que no aplica depósito.' : null, null, pagaTodo);
+    mostrarModalPagoConMonto(ventana, piezas, total, esVip ? 'Este pedido es VIP, así que no aplica depósito.' : null, null, pagaTodo);
     return;
   }
 
@@ -747,7 +798,7 @@ function abrirModalPago() {
     <div style="display:grid;gap:12px;">
       <label style="display:flex;align-items:center;gap:10px;padding:12px 14px;border:1px solid #ddd5e3;border-radius:10px;cursor:pointer;">
         <input type="radio" name="decisionDeposito" value="guardar" checked>
-        <span><strong>Guardar mi depósito</strong><br><small>Se mantiene como crédito para tu próximo apartado y pago el total completo.</small></span>
+        <span><strong>Guardar mi depósito</strong><br><small>Se mantiene como crédito para tu próximo pedido y pago el total completo.</small></span>
       </label>
       <label style="display:flex;align-items:center;gap:10px;padding:12px 14px;border:1px solid #ddd5e3;border-radius:10px;cursor:pointer;">
         <input type="radio" name="decisionDeposito" value="usar">
@@ -767,7 +818,7 @@ function abrirModalPago() {
       notificarEquipoOperativo(`${nombrePersona} decidió usar su depósito de $${montoDeposito} en este pago (${piezas.length} pieza${piezas.length === 1 ? '' : 's'}, $${totalFinal} MXN).`, nombrePersona);
       mostrarModalPagoConMonto(ventana, piezas, totalFinal, `Se descontará tu depósito de $${montoDeposito} y se notificó al equipo.`, 'aplicar', true);
     } else {
-      notificarEquipoOperativo(`${nombrePersona} guardará su depósito de $${montoDeposito} como crédito y pagará el total completo de su apartado (${piezas.length} pieza${piezas.length === 1 ? '' : 's'}, $${total} MXN).`, nombrePersona);
+      notificarEquipoOperativo(`${nombrePersona} guardará su depósito de $${montoDeposito} como crédito y pagará el total completo de su pedido (${piezas.length} pieza${piezas.length === 1 ? '' : 's'}, $${total} MXN).`, nombrePersona);
       mostrarModalPagoConMonto(ventana, piezas, total, 'Tu depósito quedó guardado como crédito y se notificó al equipo.', 'credito', true);
     }
   });

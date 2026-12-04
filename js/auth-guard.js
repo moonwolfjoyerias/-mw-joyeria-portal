@@ -51,7 +51,7 @@ function obtenerSesionActiva() {
 
 function cerrarSesion() {
   if (typeof authFirebase !== 'undefined' && authFirebase) {
-    cerrarSesionFirebase(); // async, no se espera — la navegación a login.html ya está en curso
+    cerrarSesionFirebase(); // async, no se espera — la navegación a login ya está en curso
   }
   try {
     sessionStorage.removeItem(SESION_ACTIVA_STORAGE_KEY);
@@ -86,22 +86,40 @@ function obtenerCarpetaPortalActual() {
 // mientras la guardia todavía no decide.
 function exigirSesionPortal() {
   const carpeta = obtenerCarpetaPortalActual();
-  if (!carpeta) { mostrarDocumento(); return; } // No es una página de portal (ej. login.html).
+  if (!carpeta) { mostrarDocumento(); return; } // No es una página de portal (ej. login).
 
   const sesion = obtenerSesionActiva();
   if (!sesion || sesion.rol !== carpeta) {
-    window.location.replace('../../login.html');
+    window.location.replace('../../login');
     return; // La página está navegando fuera — no hace falta mostrarla.
   }
   mostrarDocumento();
 }
 
 function ocultarDocumentoMientrasSeDecideSesion() {
-  if (obtenerCarpetaPortalActual()) document.documentElement.style.visibility = 'hidden';
+  if (!obtenerCarpetaPortalActual()) return;
+  // Ya hay sesión de esta cuenta en esta pestaña: se muestra la página de
+  // inmediato (Firebase la confirma detrás; si no es válida, manda al login).
+  const previa = obtenerSesionActiva();
+  if (previa && previa.rol === obtenerCarpetaPortalActual()) return;
+  document.documentElement.style.visibility = 'hidden';
+  // En vez de pantalla en blanco, un aviso de "Cargando" (se ve aunque lo demás esté oculto).
+  const poner = () => {
+    if (document.getElementById('mwCargandoSesion') || document.documentElement.style.visibility !== 'hidden') return;
+    const aviso = document.createElement('div');
+    aviso.id = 'mwCargandoSesion';
+    aviso.setAttribute('role', 'status');
+    aviso.style.cssText = 'visibility:visible;position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#fcfaf8;color:#5e1a8a;font:600 15px Poppins,system-ui,sans-serif;z-index:99999';
+    aviso.innerHTML = '<span style="width:34px;height:34px;border-radius:50%;border:3px solid #e4d6f7;border-top-color:#5e1a8a;animation:mwGira .8s linear infinite"></span><span>Cargando…</span><style>@keyframes mwGira{to{transform:rotate(360deg)}}@media (prefers-reduced-motion:reduce){#mwCargandoSesion span{animation:none!important}}</style>';
+    document.body.appendChild(aviso);
+  };
+  if (document.body) poner(); else document.addEventListener('DOMContentLoaded', poner);
 }
 
 function mostrarDocumento() {
   document.documentElement.style.visibility = '';
+  const aviso = document.getElementById('mwCargandoSesion');
+  if (aviso) aviso.remove();
 }
 
 // Reemplaza el nombre/inicial de perfil escritos a mano en el <header>
@@ -143,7 +161,7 @@ function aplicarIdentidadSesionEnHeader() {
 // navegar, sin tener que tocar ese link en cada archivo.
 function wireCerrarSesionLinks() {
   document.querySelectorAll('a.danger').forEach(enlace => {
-    if ((enlace.getAttribute('href') || '').includes('login.html')) {
+    if ((enlace.getAttribute('href') || '').includes('login')) {
       enlace.addEventListener('click', () => cerrarSesion());
     }
   });
