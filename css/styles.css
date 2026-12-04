@@ -4961,6 +4961,7 @@ h1 .icon-inline, h2 .icon-inline, h3 .icon-inline { width: 0.75em; height: 0.75e
 .hme-verificada span { font-weight: 400; }
 .hme-diferencias { margin: 0.9rem 0 0; padding: 0.75rem 1rem; border-radius: 10px; background: #fdecec; border: 1px solid #f5cccb; color: #a3231f; font-size: 0.82rem; max-height: 320px; overflow: auto; }
 .hme-diferencias ul { margin: 0.5rem 0 0; padding-left: 1.2rem; }
+.hme-diferencias p { margin: 0.4rem 0 0; }
 @media (max-width: 720px) {
   .hme-datos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .hme-acciones .btn { width: 100%; }

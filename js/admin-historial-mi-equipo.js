@@ -4,19 +4,14 @@
 // (gala-mw-2026: arbolEquipo/team-tree-v2 y team-tree-meta), que fue la
 // fuente oficial de rangos y comisiones hasta noviembre de 2026.
 //
-//   historialMiEquipo/copia                → fechaCopia, hechoPor, resumen, meta, verificacion
-//   historialMiEquipoMiembros/{id miembro} → un documento por miembro (sin contraseñas)
-//
-// De gala-mw-2026 SOLO se lee (.get). Nunca se escribe ni se borra nada allá.
-// Las reglas no permiten borrar en estas colecciones: al reemplazar una copia
-// los documentos se sobrescriben, y cada uno lleva el copiaId de la copia a la
-// que pertenece (si alguien desaparece del árbol, su documento viejo se queda
-// pero no cuenta para la copia vigente).
-// Las funciones puras están en js/historial-mi-equipo-modelo.js.
+// Esta pantalla solo pinta y llama al guardado:
+//   - js/historial-mi-equipo-modelo.js → qué se copia y cómo se compara (funciones puras)
+//   - js/historial-mi-equipo-sync.js   → escribe la copia nueva aparte y solo la vuelve
+//     vigente (historialMiEquipo/copia → copiaActual) si todos los lotes se
+//     escribieron y la relectura salió sin diferencias.
+// De gala-mw-2026 SOLO se lee. Nunca se escribe ni se borra nada allá.
 
-const HME_LOTE = 400;
 let hmeTrabajando = false;
-
 function hmeDbMiEquipo() {
   if (typeof firebase === 'undefined' || !firebase.apps) return null;
   const app = firebase.apps.find(a => a.name === 'mi-equipo'); // la abre js/arbol-datos.js
@@ -58,8 +53,7 @@ async function renderSeccionHistorialMiEquipo() {
 
   let copia = null, errorLectura = null;
   try {
-    const s = await dbFirestore.collection('historialMiEquipo').doc('copia').get();
-    copia = s.exists ? s.data() : null;
+    copia = await HistorialMiEquipoSync.leerCopiaVigente(dbFirestore);
   } catch (e) {
     errorLectura = e;
   }
@@ -92,7 +86,7 @@ async function renderSeccionHistorialMiEquipo() {
     abrirAutorizacionAdmin({
       titulo: 'Reemplazar la copia de mi-equipo',
       peligrosa: true,
-      mensaje: `Ya hay una copia guardada el <strong>${hmeEsc(hmeFecha(copia.fechaCopia))}</strong> por <strong>${hmeEsc((copia.hechoPor && copia.hechoPor.nombre) || '—')}</strong> (${hmeNum(copia.resumen && copia.resumen.totalMiembros)} miembros). Se va a reemplazar por lo que tiene mi-equipo hoy. La copia anterior no se podrá recuperar.`,
+      mensaje: `Ya hay una copia guardada el <strong>${hmeEsc(hmeFecha(copia.fechaCopia))}</strong> por <strong>${hmeEsc((copia.hechoPor && copia.hechoPor.nombre) || '—')}</strong> (${hmeNum(copia.resumen && copia.resumen.totalMiembros)} miembros). Se va a reemplazar por lo que tiene mi-equipo hoy. La nueva solo queda vigente si se guarda completa y sin diferencias; si algo falla, sigue vigente la actual.`,
       onConfirmar: hmeGuardarCopia
     });
   });
@@ -107,7 +101,7 @@ function hmeBloqueCopia(copia) {
       <div><dt>Fecha de la copia</dt><dd>${hmeEsc(hmeFecha(copia.fechaCopia))}</dd></div>
       <div><dt>Hecha por</dt><dd>${hmeEsc((copia.hechoPor && copia.hechoPor.nombre) || '—')}</dd></div>
       <div><dt>Miembros</dt><dd>${hmeNum(r.totalMiembros)}</dd></div>
-      <div><dt>Verificación</dt><dd>${v ? (v.ok ? '<span class="hme-ok">Verificada</span>' : `<span class="hme-mal">${hmeNum(v.diferencias)} diferencia${v.diferencias === 1 ? '' : 's'}</span>`) : '—'}</dd></div>
+      <div><dt>Verificación</dt><dd>${v && v.ok ? '<span class="hme-ok">Verificada</span>' : '—'}</dd></div>
     </dl>
     <div class="catalog-table-wrap cfg-tabla-wrap hme-tabla">
       <table class="catalog-table">
@@ -126,108 +120,88 @@ function hmeEstado(texto) {
   if (el) el.textContent = texto;
 }
 
+function hmeTextoAvance(a) {
+  if (a.etapa === 'leer') return 'Leyendo mi-equipo…';
+  if (a.etapa === 'lotes') return `Guardando miembros ${hmeNum(a.desde)}–${hmeNum(a.hasta)} de ${hmeNum(a.total)}…`;
+  if (a.etapa === 'verificacion') return 'Verificando la copia…';
+  if (a.etapa === 'publicar') return 'Dejando la copia como vigente…';
+  return '';
+}
+
+const HME_ETAPA_FALLO = {
+  leer: 'No se pudo leer mi-equipo',
+  lotes: 'Falló la escritura de un lote de miembros',
+  verificacion: 'La copia guardada no coincide con mi-equipo',
+  publicar: 'No se pudo dejar la copia como vigente'
+};
+
 async function hmeGuardarCopia() {
   if (hmeTrabajando) return;
   const btn = document.getElementById('hmeGuardarBtn');
   const resultado = document.getElementById('hmeResultado');
-  const M = window.HistorialMiEquipoModelo;
   const dbOrigen = hmeDbMiEquipo();
-  if (!M || !dbOrigen) {
+  if (!window.HistorialMiEquipoModelo || !window.HistorialMiEquipoSync || !dbOrigen) {
     resultado.innerHTML = `<p class="hme-error">No se pudo abrir la conexión con mi-equipo. Recarga la página e inténtalo de nuevo.</p>`;
     return;
   }
+
+  // La copia vigente antes de empezar (para el aviso si la nueva no se completa).
+  let vigente = null;
+  try { vigente = await HistorialMiEquipoSync.leerCopiaVigente(dbFirestore); } catch (_) { /* se avisa sin fecha */ }
 
   hmeTrabajando = true;
   if (btn) btn.disabled = true;
   resultado.innerHTML = '';
 
+  let r;
   try {
-    // 1) Leer mi-equipo (solo lectura).
-    hmeEstado('Leyendo mi-equipo…');
-    const [arbolSnap, metaSnap] = await Promise.all([
-      dbOrigen.collection('arbolEquipo').doc('team-tree-v2').get({ source: 'server' }),
-      dbOrigen.collection('arbolEquipo').doc('team-tree-meta').get({ source: 'server' })
-    ]);
-    if (!arbolSnap.exists) throw new Error('No existe arbolEquipo/team-tree-v2 en mi-equipo.');
-    const original = JSON.parse(arbolSnap.data().value || '[]');
-    if (!Array.isArray(original) || !original.length) throw new Error('El árbol de mi-equipo llegó vacío; no se guardó nada.');
-    const meta = metaSnap.exists ? metaSnap.data() : null;
-
-    // 2) Preparar la copia (sin contraseñas).
-    const { miembros, resumen } = M.prepararCopiaMiEquipo(original);
-    const copiaId = new Date().toISOString();
-
-    // 3) Escribir los miembros en lotes de máximo 400.
-    const col = dbFirestore.collection('historialMiEquipoMiembros');
-    for (let i = 0; i < miembros.length; i += HME_LOTE) {
-      hmeEstado(`Guardando miembros ${hmeNum(i + 1)}–${hmeNum(Math.min(i + HME_LOTE, miembros.length))} de ${hmeNum(miembros.length)}…`);
-      const lote = dbFirestore.batch();
-      miembros.slice(i, i + HME_LOTE).forEach(m => lote.set(col.doc(m.id), Object.assign({}, m, { copiaId })));
-      await lote.commit();
-    }
-
-    // 4) El documento principal va al final: solo aparece cuando los miembros ya están.
-    const uid = authFirebase && authFirebase.currentUser ? authFirebase.currentUser.uid : null;
-    const ref = dbFirestore.collection('historialMiEquipo').doc('copia');
-    await ref.set({
-      fechaCopia: firebase.firestore.FieldValue.serverTimestamp(),
-      hechoPor: { uid, nombre: ADMIN_IDENTIDAD.usuarioNombre || '' },
-      resumen,
-      meta,
-      copiaId,
-      verificacion: null
+    r = await HistorialMiEquipoSync.guardarCopiaMiEquipo({
+      dbDestino: dbFirestore,
+      dbOrigen,
+      modelo: HistorialMiEquipoModelo,
+      hechoPor: { uid: authFirebase && authFirebase.currentUser ? authFirebase.currentUser.uid : null, nombre: ADMIN_IDENTIDAD.usuarioNombre || '' },
+      marcaServidor: () => firebase.firestore.FieldValue.serverTimestamp(),
+      alAvanzar: a => hmeEstado(hmeTextoAvance(a))
     });
-
-    // 5) Volver a leer lo guardado y compararlo con el original.
-    hmeEstado('Verificando la copia…');
-    const [leidosSnap, copiaSnap] = await Promise.all([
-      col.get({ source: 'server' }),
-      ref.get({ source: 'server' })
-    ]);
-    const leidos = leidosSnap.docs.map(d => d.data()).filter(d => d.copiaId === copiaId).map(d => { const x = Object.assign({}, d); delete x.copiaId; return x; });
-    const anteriores = leidosSnap.size - leidos.length;
-    const diferencias = M.compararCopia(original, leidos);
-    const guardado = copiaSnap.data() || {};
-    if (JSON.stringify(guardado.resumen) !== JSON.stringify(M.resumirMiEquipo(leidos))) {
-      diferencias.push({ tipo: 'resumen_distinto', mensaje: 'El resumen guardado no coincide con los miembros leídos.' });
-    }
-    await ref.update({ verificacion: { ok: diferencias.length === 0, diferencias: diferencias.length, miembrosLeidos: leidos.length } });
-
-    // La bitácora no debe hacer parecer que la copia falló: ya está guardada.
-    try {
-      if (typeof registrarAuditoriaAdmin === 'function') {
-        registrarAuditoriaAdmin({
-          modulo: 'configuracion',
-          accion: 'guardar_historial_mi_equipo',
-          descripcion: `Copia de mi-equipo guardada: ${resumen.totalMiembros} miembros, ${resumen.meses.length} meses${diferencias.length ? `, ${diferencias.length} diferencias` : ', verificada'}`
-        });
-      }
-    } catch (e) { /* sin bitácora, la copia sigue siendo válida */ }
-
-    hmeTrabajando = false;
-    await renderSeccionHistorialMiEquipo();
-    const res = document.getElementById('hmeResultado');
-    if (!res) return;
-    if (!diferencias.length) {
-      res.innerHTML = `<p class="hme-verificada">Copia verificada: ${hmeNum(leidos.length)} miembros, ${hmeNum(resumen.meses.length)} meses.${anteriores ? ` <span>(${hmeNum(anteriores)} documento${anteriores === 1 ? '' : 's'} de copias anteriores se conservan aparte y no cuentan.)</span>` : ''}</p>`;
-    } else {
-      res.innerHTML = `
-        <div class="hme-diferencias">
-          <strong>La copia no coincide con mi-equipo (${hmeNum(diferencias.length)} diferencia${diferencias.length === 1 ? '' : 's'}):</strong>
-          <ul>${diferencias.slice(0, 200).map(d => `<li>${hmeEsc(d.mensaje)}</li>`).join('')}</ul>
-          ${diferencias.length > 200 ? `<p>… y ${hmeNum(diferencias.length - 200)} más.</p>` : ''}
-        </div>`;
-    }
   } catch (e) {
-    hmeTrabajando = false;
-    // Se vuelve a pintar para mostrar lo que de verdad quedó guardado.
-    try { await renderSeccionHistorialMiEquipo(); } catch (_) { /* se queda la pantalla como estaba */ }
-    hmeEstado('');
-    const b = document.getElementById('hmeGuardarBtn');
-    if (b) b.disabled = false;
-    const res = document.getElementById('hmeResultado');
-    if (res) res.innerHTML = `<p class="hme-error">No se pudo guardar la copia: ${hmeEsc(e && e.message ? e.message : e)}</p>`;
-  } finally {
-    hmeTrabajando = false;
+    r = { ok: false, etapa: 'publicar', error: e && e.message ? e.message : String(e), diferencias: [] };
   }
+
+  // La bitácora no debe cambiar el resultado de la copia.
+  try {
+    if (typeof registrarAuditoriaAdmin === 'function') {
+      registrarAuditoriaAdmin({
+        modulo: 'configuracion',
+        accion: r.ok ? 'guardar_historial_mi_equipo' : 'guardar_historial_mi_equipo_fallido',
+        descripcion: r.ok
+          ? `Copia de mi-equipo guardada y verificada: ${r.miembrosLeidos} miembros, ${r.resumen.meses.length} meses (${r.copiaId})`
+          : `No se completó la copia de mi-equipo (${r.copiaId || 'sin id'}): ${HME_ETAPA_FALLO[r.etapa] || r.etapa}${r.error ? ` — ${r.error}` : ''}`
+      });
+    }
+  } catch (_) { /* sin bitácora */ }
+
+  hmeTrabajando = false;
+  await renderSeccionHistorialMiEquipo();
+  const res = document.getElementById('hmeResultado');
+  if (!res) return;
+
+  if (r.ok) {
+    res.innerHTML = `<p class="hme-verificada">Copia verificada: ${hmeNum(r.miembrosLeidos)} miembros, ${hmeNum(r.resumen.meses.length)} meses.</p>`;
+    return;
+  }
+
+  const sigue = vigente
+    ? `No se completó la copia nueva; sigue vigente la del ${hmeFecha(vigente.fechaCopia)}`
+    : 'No se completó la copia nueva; todavía no hay ninguna copia vigente';
+  const sinPunto = t => String(t || '').replace(/\.+$/, '');
+  const difs = r.diferencias || [];
+  res.innerHTML = `
+    <div class="hme-diferencias">
+      <strong>${hmeEsc(sigue)}</strong>
+      <p>${hmeEsc(HME_ETAPA_FALLO[r.etapa] || 'Algo falló')}${r.etapa !== 'verificacion' && r.error ? `: ${hmeEsc(sinPunto(r.error))}` : ''}.</p>
+      ${difs.length ? `
+        <p>${hmeNum(difs.length)} diferencia${difs.length === 1 ? '' : 's'}:</p>
+        <ul>${difs.slice(0, 200).map(d => `<li>${hmeEsc(d.mensaje)}</li>`).join('')}</ul>
+        ${difs.length > 200 ? `<p>… y ${hmeNum(difs.length - 200)} más.</p>` : ''}` : ''}
+    </div>`;
 }

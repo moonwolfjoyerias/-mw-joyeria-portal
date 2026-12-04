@@ -111,3 +111,37 @@ test('solo copia hasta MES_LIMITE_HISTORIAL (2026-11): diciembre no se guarda', 
   assert.deepEqual(compararCopia([eva], copia), []);
   assert.ok(eva.pointsHistory['2026-12'], 'no modifica el original');
 });
+
+// ---------- compararCopia revisa todos los campos copiados ----------
+const nombreDif = (dif, campo) => dif.some(d => d.tipo === 'campo_distinto' && d.campo === campo && d.mensaje === `Ana López: ${campo} distinto`);
+
+test('compararCopia: leaderId cambiado → diferencia', () => {
+  const copia = prepararCopiaMiEquipo([ana]).miembros.map(m => Object.assign({}, m, { leaderId: 'otra' }));
+  const dif = compararCopia([ana], copia);
+  assert.ok(nombreDif(dif, 'leaderId'), JSON.stringify(dif));
+});
+
+test('compararCopia: manualRank faltante → diferencia', () => {
+  const copia = prepararCopiaMiEquipo([ana]).miembros.map(m => { const x = Object.assign({}, m); delete x.manualRank; return x; });
+  const dif = compararCopia([ana], copia);
+  assert.ok(nombreDif(dif, 'manualRank'), JSON.stringify(dif));
+});
+
+test('compararCopia: portalPersonaId cambiado → diferencia', () => {
+  const copia = prepararCopiaMiEquipo([ana]).miembros.map(m => Object.assign({}, m, { portalPersonaId: 'p-otra' }));
+  const dif = compararCopia([ana], copia);
+  assert.ok(nombreDif(dif, 'portalPersonaId'), JSON.stringify(dif));
+});
+
+test('compararCopia: viewPassword en el original y no en la copia → sin diferencia', () => {
+  const copia = prepararCopiaMiEquipo([ana]);
+  assert.equal('viewPassword' in ana, true);
+  assert.deepEqual(compararCopia([ana], copia), []);
+});
+
+test('compararCopia: puntos de 2026-12 distintos → sin diferencia', () => {
+  const conDic = Object.assign({}, ana, { pointsHistory: Object.assign({}, ana.pointsHistory, { '2026-12': { p1: 9000, p2: 9000 } }) });
+  const otraDic = Object.assign({}, ana, { pointsHistory: Object.assign({}, ana.pointsHistory, { '2026-12': { p1: 1, p2: 1 } }) });
+  const copia = prepararCopiaMiEquipo([otraDic]);
+  assert.deepEqual(compararCopia([conDic], copia), []);
+});

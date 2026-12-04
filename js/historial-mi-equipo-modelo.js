@@ -105,14 +105,27 @@
     return Array.from(s).sort();
   }
 
+  // Un miembro como debe quedar en la copia (no modifica el que recibe).
+  const comoSeCopia = m => hastaElLimite(sinContrasenas(m));
+
+  // Texto con las claves ordenadas, para comparar objetos sin importar el orden.
+  function textoEstable(v) {
+    if (v === undefined) return 'undefined';
+    if (Array.isArray(v)) return '[' + v.map(textoEstable).join(',') + ']';
+    if (v && typeof v === 'object') return '{' + Object.keys(v).sort().map(k => JSON.stringify(k) + ':' + textoEstable(v[k])).join(',') + '}';
+    return JSON.stringify(v);
+  }
+
   // miembros: la lista tal cual viene de team-tree-v2 (JSON.parse de "value").
   function prepararCopiaMiEquipo(miembros) {
-    const copia = validos(miembros).map(sinContrasenas).map(hastaElLimite);
+    const copia = validos(miembros).map(comoSeCopia);
     return { miembros: copia, resumen: resumir(copia) };
   }
 
   // original y copia: lista de miembros, o { miembros } (lo que regresa prepararCopiaMiEquipo).
-  // Solo compara hasta MES_LIMITE_HISTORIAL. Regresa la lista de diferencias; vacía = copia correcta.
+  // Compara cada campo copiado de cada miembro (menos contraseñas y meses posteriores a
+  // MES_LIMITE_HISTORIAL) y los totales por mes. Regresa la lista de diferencias; vacía = copia correcta.
+  // La copia debe venir sin metadatos de guardado (copiaId): ver historial-mi-equipo-sync.js.
   function compararCopia(original, copia) {
     const lista = x => validos(Array.isArray(x) ? x : (x && x.miembros));
     const orig = lista(original), cop = lista(copia);
@@ -123,9 +136,13 @@
     orig.forEach(m => {
       const c = porIdCopia.get(m.id);
       if (!c) { dif.push({ tipo: 'miembro_faltante', id: m.id, nombre: m.fullName || '', mensaje: `Falta en la copia: ${m.fullName || m.id}` }); return; }
-      const po = puntosPorMes(m), pc = puntosPorMes(c);
-      Object.keys(po).sort().forEach(k => {
-        if (po[k] !== pc[k]) dif.push({ tipo: 'puntos_distintos', id: m.id, mes: k, original: po[k], copia: pc[k] === undefined ? null : pc[k], mensaje: `${m.fullName || m.id}, ${k}: ${fmt(po[k])} puntos en el original y ${pc[k] === undefined ? 'nada' : fmt(pc[k])} en la copia` });
+      // Todos los campos copiados, tal como deben quedar: sin contraseñas y sin meses posteriores al límite.
+      const esperado = comoSeCopia(m), guardado = comoSeCopia(c);
+      const campos = Array.from(new Set(Object.keys(esperado).concat(Object.keys(guardado)))).sort();
+      campos.forEach(campo => {
+        if (textoEstable(esperado[campo]) !== textoEstable(guardado[campo])) {
+          dif.push({ tipo: 'campo_distinto', id: m.id, campo, mensaje: `${m.fullName || m.id}: ${campo} distinto` });
+        }
       });
     });
     cop.forEach(m => {
