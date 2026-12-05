@@ -299,10 +299,29 @@ function renderSelectorPeriodoNomina() {
 // VISTA: LISTA PRINCIPAL
 // ============================================================
 
+// Encargado no puede leer las cuentas: si Administración todavía no pone
+// Nómina al día con ellas, se avisa arriba (y no se envía a validación).
+function renderAvisoNominaNoAlDia() {
+  let aviso = document.getElementById('nomAvisoNoAlDia');
+  if (!aviso) {
+    const ancla = document.getElementById('nomRecuperarBanner');
+    if (!ancla) return;
+    aviso = document.createElement('div');
+    aviso.id = 'nomAvisoNoAlDia';
+    aviso.className = 'cfg-recuperar-banner';
+    ancla.parentNode.insertBefore(aviso, ancla);
+  }
+  const n = empleadosSinLigarACuentaNomina().length;
+  aviso.hidden = !n;
+  aviso.innerHTML = n ? `<div><strong>${escapeHTMLNomina(textoNominaNoAlDiaNomina(n))}</strong></div>` : '';
+}
+
 function renderTablaPrincipalNomina() {
 
   const cont = document.getElementById('nomTablaPrincipalBody');
   if (!cont) return;
+
+  renderAvisoNominaNoAlDia();
 
   // Solo quien tiene cuenta activa.
   let empleados = empleadosEnNomina();
@@ -370,6 +389,9 @@ function renderVistaDetalleNomina() {
   const estadoNomina = nomPeriodoEnEdicion.estadoNomina || 'pendiente';
   const puedeEnviarValidacion = estadoNomina === 'pendiente' || estadoNomina === 'correccion_solicitada';
   const sinSueldo = faltaSueldoNomina(empleado);
+  // Sin poner al día con las cuentas la lista puede estar incompleta: no se envía nada.
+  const noAlDia = empleadosSinLigarACuentaNomina().length;
+  const bloqueoEnvio = sinSueldo ? FALTA_CAPTURAR_SUELDO_NOMINA : (noAlDia ? 'Nómina no está al día con las cuentas' : '');
 
   cont.innerHTML = `
     <button class="btn btn-outline" id="nomVolverBtn" style="width:auto;margin-bottom:1rem;" type="button">← Volver a la lista</button>
@@ -384,8 +406,9 @@ function renderVistaDetalleNomina() {
           ${estadoNomina === 'correccion_solicitada' && nomPeriodoEnEdicion.comentarioCorreccion ? `<p class="cfg-card-sub" style="margin-top:4px;"><strong>Comentario de Administración:</strong> ${escapeHTMLNomina(nomPeriodoEnEdicion.comentarioCorreccion)}</p>` : ''}
           ${estadoNomina === 'necesita_validacion_admin' ? `<p class="cfg-card-sub" style="margin-top:4px;">Esperando revisión de Administración. Puedes consultar esta nómina, pero no puedes marcarla como validada.</p>` : ''}
           ${puedeEnviarValidacion && sinSueldo ? `<p class="cfg-card-sub" style="margin-top:6px;color:var(--mw-purple-dark);font-weight:600;">${escapeHTMLNomina(sinSueldoNoSeEnviaNomina(empleado.nombre))}</p>` : ''}
+          ${puedeEnviarValidacion && !sinSueldo && noAlDia ? `<p class="cfg-card-sub" style="margin-top:6px;color:var(--mw-purple-dark);font-weight:600;">${escapeHTMLNomina(textoNominaNoAlDiaNomina(noAlDia))}</p>` : ''}
         </div>
-        ${puedeEnviarValidacion ? `<button class="btn btn-primary" id="nomEnviarValidacionBtn" type="button" style="width:auto;" ${sinSueldo ? `disabled title="${FALTA_CAPTURAR_SUELDO_NOMINA}"` : ''}><span class="icon-inline"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 12l5 5L20 6"/></svg></span> Validar nómina</button>` : ''}
+        ${puedeEnviarValidacion ? `<button class="btn btn-primary" id="nomEnviarValidacionBtn" type="button" style="width:auto;" ${bloqueoEnvio ? `disabled title="${bloqueoEnvio}"` : ''}><span class="icon-inline"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 12l5 5L20 6"/></svg></span> Validar nómina</button>` : ''}
       </div>
     </div>
 

@@ -323,9 +323,15 @@ function aplicarDesfaseInicioNomina(empleadoId, modo) {
     return periodos[clave];
   }
 
+  // La fila queda como sueldo semanal (cantidad 1): si la semana ya estaba
+  // guardada por hora (antes de cambiar el tipo de sueldo), no se queda con
+  // la marca porHora y un importe que ya no es la tarifa.
   function fijarSueldoBase(periodo, nuevoTotal) {
     const fila = periodo.conceptos.find(c => c.conceptoId === 'sueldo_base');
-    if (fila) { fila.importe = nuevoTotal; fila.total = nuevoTotal; }
+    if (fila) {
+      delete fila.porHora;
+      Object.assign(fila, { nombre: 'Sueldo base', cantidad: 1, importe: nuevoTotal, total: nuevoTotal });
+    }
     Object.assign(periodo, calcularTotalesPeriodo(periodo.conceptos));
   }
 
@@ -381,7 +387,10 @@ function quitarDesfaseInicioNomina(empleadoId) {
     const periodo = periodos[clave];
     if (!periodo) return;
     const fila = periodo.conceptos.find(c => c.conceptoId === 'sueldo_base');
-    if (fila) { fila.importe = salarioNormal; fila.total = salarioNormal; }
+    if (fila) {
+      delete fila.porHora;
+      Object.assign(fila, { nombre: 'Sueldo base', cantidad: 1, importe: salarioNormal, total: salarioNormal });
+    }
     Object.assign(periodo, calcularTotalesPeriodo(periodo.conceptos));
   }
 
@@ -911,6 +920,8 @@ function enviarNominaAValidacion(empleadoId, periodoKey, { usuarioId, usuarioNom
 
   const empleadoSinSueldo = obtenerEmpleadoNominaPorId(empleadoId);
   if (faltaSueldoNomina(empleadoSinSueldo)) return { ok: false, error: sinSueldoNoSeEnviaNomina(empleadoSinSueldo.nombre) };
+  const noAlDia = empleadosSinLigarACuentaNomina().length;
+  if (noAlDia) return { ok: false, error: textoNominaNoAlDiaNomina(noAlDia) };
 
   const periodo = guardarPeriodoNomina({ ...obtenerPeriodoNomina(empleadoId, periodoKey) });
   const estadoAnterior = periodo.estadoNomina || 'pendiente';
@@ -1108,6 +1119,17 @@ function empleadoEnNomina(empleado) {
 
 function empleadosEnNomina(empleados = obtenerEmpleadosNomina()) {
   return empleados.filter(empleadoEnNomina);
+}
+
+// Activos que todavía no están ligados a su cuenta: Nómina no se ha puesto
+// al día (solo Administración puede, al abrirla). Mientras haya alguno, la
+// lista puede estar incompleta y no se envía nada a validación.
+function empleadosSinLigarACuentaNomina(empleados = obtenerEmpleadosNomina()) {
+  return empleados.filter(e => (e.estado || 'activo') === 'activo' && !e.cuentaInternaId);
+}
+
+function textoNominaNoAlDiaNomina(n) {
+  return `Nómina todavía no está al día con las cuentas (${n} persona${n === 1 ? '' : 's'} sin ligar a su cuenta). Pide a Administración que abra Nómina; mientras tanto no se puede enviar a validación.`;
 }
 
 // Empleado creado desde su cuenta al que todavía no se le captura el sueldo.

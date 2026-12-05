@@ -107,6 +107,20 @@ test('por hora: salarioBase = tarifa × días × horas; el cambio de tipo se des
   assert.equal(M.editarEmpleadoNomina('emp-1', { salarioBase: 1500 }).cambioTipoSueldo, null);
 });
 
+test('semana guardada por hora y luego cambia a sueldo semanal: el desfase deja la fila como sueldo semanal', () => {
+  const { M, run } = cargarModelo();
+  run(`NOMINA_EMPLEADOS_CACHE = ${JSON.stringify([{ ...beto, id: 'emp-1' }])}`);
+  M.obtenerPeriodoNomina('emp-1', '2026-10-19'); // fila por hora en memoria
+  run(`NOMINA_PERIODOS_CACHE['emp-1__2026-10-19'] = obtenerPeriodoNomina('emp-1', '2026-10-19')`);
+  run(`NOMINA_EMPLEADOS_CACHE = ${JSON.stringify([ana])}`);
+  const r = M.aplicarDesfaseInicioNomina('emp-1', 'pagar_parcial');
+  assert.equal(r.ok, true);
+  const fila = M.obtenerPeriodosNomina()['emp-1__2026-10-19'].conceptos.find(c => c.conceptoId === 'sueldo_base');
+  assert.deepEqual(copia(fila), { ...copia(fila), nombre: 'Sueldo base', cantidad: 1, importe: 1200, total: 1200 });
+  assert.equal('porHora' in fila, false);
+  assert.equal(M.esFilaSueldoPorHoraNomina(fila), false);
+});
+
 test('sin días u horas no se guarda (no se suponen 6 y 8), en los dos tipos', () => {
   const { M, run } = cargarModelo();
   run(`NOMINA_EMPLEADOS_CACHE = ${JSON.stringify([ana])}`);

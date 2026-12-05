@@ -111,6 +111,15 @@ test('sin sueldo capturado no se envía a validación; capturado, sí', () => {
   assert.equal(M.enviarNominaAValidacion('emp-int-1', '2026-11-23', quien).ok, true);
 });
 
+test('activos sin ligar a su cuenta: Nómina no está al día y no se envía a validación', () => {
+  const { M, run } = cargar();
+  const ana = emp('emp-int-1', { nombre: 'Ana', cuentaInternaId: 'int-1', diasPorSemana: 6, horasPorDia: 8, fechaInicio: '2026-11-02' });
+  run(`NOMINA_EMPLEADOS_CACHE = ${JSON.stringify([ana, emp('e2', { nombre: 'Viejo' }), emp('e3', { nombre: 'Baja', estado: 'inactivo' })])}`);
+  assert.deepEqual(copia(M.empleadosSinLigarACuentaNomina().map(e => e.id)), ['e2']);
+  const texto = 'Nómina todavía no está al día con las cuentas (1 persona sin ligar a su cuenta). Pide a Administración que abra Nómina; mientras tanto no se puede enviar a validación.';
+  assert.deepEqual(copia(M.enviarNominaAValidacion('emp-int-1', '2026-11-23', { usuarioId: 'enc', usuarioNombre: 'Vale' })), { ok: false, error: texto });
+});
+
 test('una cuenta sin acceso y sin empleado no crea nada', () => {
   const { M } = cargar();
   assert.deepEqual(copia(M.diferenciasNominaConCuentas([cuenta('u1', { nombre: 'Ana', cuentaId: 'int-1', activa: false })], [], ahora)), []);
