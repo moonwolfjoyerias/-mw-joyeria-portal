@@ -466,6 +466,9 @@ function completarFechaAltaCatalogo(catalogo) {
 function marcaAltaProducto(producto) {
   const fecha = Date.parse((producto && producto.fechaAlta) || '');
   if (!Number.isNaN(fecha)) return fecha;
+  // Catálogo público (sin fecha de alta): su posición, ver catalogoPublico
+  // en js/catalogo-firestore-sync.js.
+  if (producto && typeof producto.orden === 'number') return producto.orden;
   const marca = /^prod-(\d{12,14})/.exec(String((producto && producto.id) || ''));
   return marca ? Number(marca[1]) : 0;
 }

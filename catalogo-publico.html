@@ -310,7 +310,7 @@
         return `
         <article class="catalog-product-card">
           <div class="cp-photo">
-            <img src="${foto}" alt="${escapeHTMLPublico(p.nombre)}" class="${esFotoGenericaPublico(p) ? 'foto-generica' : ''}" ${zoom}>
+            <img src="${foto}" loading="lazy" decoding="async" alt="${escapeHTMLPublico(p.nombre)}" class="${esFotoGenericaPublico(p) ? 'foto-generica' : ''}" ${zoom}>
           </div>
           <div class="cp-body">
             <h4>${escapeHTMLPublico(p.nombre)}</h4>

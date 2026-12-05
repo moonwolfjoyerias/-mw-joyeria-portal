@@ -237,7 +237,7 @@ function renderProductosVivo(todos, firma) {
     return `
     <article class="catalog-product-card catalogo-vivo-card" data-producto="${escapeAttribute(p.id)}" tabindex="0" role="button" aria-label="Ver ${escapeAttribute(p.nombre)}">
       <div class="cp-photo">
-        <img src="${_fotoVivo(foto)}" alt="${escapeAttribute(p.nombre)}" class="${_esFotoGenericaVivo(foto) ? 'foto-generica' : ''}">
+        <img src="${_fotoVivo(foto)}" loading="lazy" decoding="async" alt="${escapeAttribute(p.nombre)}" class="${_esFotoGenericaVivo(foto) ? 'foto-generica' : ''}">
       </div>
       <div class="cp-body">
         <h4>${escapeHTML(p.nombre)}</h4>

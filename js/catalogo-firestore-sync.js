@@ -190,7 +190,16 @@ async function cargarCatalogoRepo() {
         _recordarCatalogoEnServidor(CATALOGO_CACHE);
         return CATALOGO_CACHE;
       }
+      if (_esPaginaPublicaCatalogo()) {
+        const publico = await _leerCatalogoPublico();
+        if (publico) {
+          CATALOGO_CACHE = publico;
+          return CATALOGO_CACHE;
+        }
+        // Sin catálogo público todavía: el resumen, como antes.
+      }
       if (_esPaginaGestionCatalogo()) {
+        await _cargarMetaCatalogoPublicoParaEscribir();
         // Lo normal: leer el resumen (~12 lecturas). La lectura completa de
         // `productos` (una por producto) solo se hace si el resumen no
         // existe o lleva más de un día sin revisarse; esa revisión corrige
@@ -320,6 +329,7 @@ function escribirProductoEnResumenDesdeTransaccion(tx, productoId, datosProducto
   if (sesion && sesion.tipo === 'interna') {
     const valor = datosProducto ? productoLigero({ ...datosProducto, id }) : firebase.firestore.FieldValue.delete();
     tx.set(ref, { productos: { [id]: valor } }, { mergeFields: [_rutaEnResumen(id)] });
+    _escribirEnCatalogoPublico(tx, id, datosProducto ? { ...datosProducto, id } : null);
     return;
   }
   if (!datosProducto || !_idsEnResumen.has(id)) return;
@@ -499,6 +509,176 @@ async function _reconstruirResumenCatalogo(inicioLectura) {
   await lote.commit();
   _resumenCatalogo = nuevaMeta;
   _idsEnResumen = new Set(ligeros.keys());
+  // El catálogo público se rehace junto con el resumen (solo si ya existe).
+  try { await regenerarCatalogoPublico(CATALOGO_CACHE); } catch (error) { console.warn('No se pudo rehacer el catálogo público:', error); }
+}
+
+// ============================================================
+// CATÁLOGO PÚBLICO
+// ============================================================
+//
+// catalogoResumen trae TODOS los productos con todos sus campos (~2.3 MB
+// con 3,500 piezas) y las páginas públicas (catalogo-publico, catalogo-vivo,
+// colecciones) solo muestran unas cientos. catalogoPublico/p0, p1… guarda
+// SOLO las piezas que esas páginas muestran (mostrarEnCatalogo y con
+// existencia) y SOLO los campos que usan — nunca ultimaAccion, fechaAlta,
+// grupoAronium, costos ni la existencia exacta (cada variante disponible
+// va con stock: 1). catalogoMeta/publico dice en cuántas partes está.
+//
+// Se mantiene en los mismos momentos que el resumen (guardados del
+// catálogo, apartados/cancelaciones hechos por Staff/Encargado/Admin y la
+// revisión diaria del Catálogo de gestión), pero SOLO si ya existe: se
+// crea con el botón "Regenerar catálogo público" de Admin → Catálogo. Si
+// no existe o está vacío, las páginas públicas leen el resumen como antes.
+// Escritura solo para cuentas internas (ver firestore.rules).
+//
+// "Más recientes primero" sin fecha de alta: `orden` es solo la posición
+// (1 = la más vieja) al regenerar; una pieza que entra después no trae
+// `orden` y se pone primero (es la más nueva).
+const CATALOGO_PUBLICO_COLECCION = 'catalogoPublico';
+const CATALOGO_PUBLICO_META_DOC_ID = 'publico';
+const CATALOGO_PUBLICO_BYTES_POR_PARTE = 250000;
+// Campos que usan catalogo-publico.html, js/catalogo-vivo.js y js/colecciones.js.
+const CAMPOS_PRODUCTO_PUBLICO = ['nombre', 'descripcion', 'categoria', 'subcategoria', 'material', 'colorOro', 'precioEtiqueta', 'codigo', 'disponible', 'fotosIds'];
+const ORDEN_PRODUCTO_PUBLICO_NUEVO = Number.MAX_SAFE_INTEGER;
+
+// { partes, generadoEn, total } si el catálogo público ya existe.
+let _metaCatalogoPublico = null;
+
+function _esPaginaPublicaCatalogo() {
+  return /\/(catalogo-publico|catalogo-vivo|colecciones)(\.html)?$/.test(window.location.pathname);
+}
+
+function _variantesConExistencia(producto) {
+  const variantes = Array.isArray(producto.variantes)
+    ? producto.variantes
+    : [{ id: 'unica', colorOro: producto.colorOro || '', talla: producto.talla || '', stock: producto.stock || 0 }];
+  return variantes.filter(v => v && Number(v.stock) > 0);
+}
+
+// ¿La ven las páginas públicas? Las mismas que hoy filtran: se muestra en
+// catálogo y tiene existencia (las agotadas no se pintan en ninguna).
+function productoEsPublico(producto) {
+  return !!producto && producto.mostrarEnCatalogo !== false && _variantesConExistencia(producto).length > 0;
+}
+
+// La pieza tal como va en catalogoPublico (null si no se muestra).
+function productoPublico(producto) {
+  if (!productoEsPublico(producto)) return null;
+  const publico = {};
+  CAMPOS_PRODUCTO_PUBLICO.forEach((campo) => {
+    const valor = producto[campo];
+    if (valor !== undefined && valor !== null && valor !== '') publico[campo] = valor;
+  });
+  const id = String(producto.id);
+  if (publico.fotosIds === undefined && _fotosIdsEnServidor.has(id)) publico.fotosIds = _fotosIdsEnServidor.get(id);
+  const variantes = _variantesConExistencia(producto);
+  if (publico.colorOro === undefined && variantes[0] && variantes[0].colorOro) publico.colorOro = variantes[0].colorOro;
+  publico.variantes = variantes.map((v) => {
+    const variante = { id: String(v.id ?? 'unica'), stock: 1 };
+    if (v.color) variante.color = v.color;
+    if (v.talla) variante.talla = v.talla;
+    if (v.fotoId) variante.fotoId = v.fotoId;
+    return variante;
+  });
+  return publico;
+}
+
+async function _leerMetaCatalogoPublico() {
+  const doc = await dbFirestore.collection(CATALOGO_META_COLECCION).doc(CATALOGO_PUBLICO_META_DOC_ID).get();
+  return doc.exists && doc.data().partes ? doc.data() : null;
+}
+
+// Para las páginas públicas: las piezas de catalogoPublico, o null si no
+// existe o está vacío (entonces se lee el resumen, como antes).
+async function _leerCatalogoPublico() {
+  const meta = await _leerMetaCatalogoPublico();
+  if (!meta || !(Number(meta.total) > 0)) return null;
+  const docs = await Promise.all(Array.from({ length: meta.partes }, (_, i) => dbFirestore.collection(CATALOGO_PUBLICO_COLECCION).doc('p' + i).get()));
+  const porId = new Map();
+  docs.forEach((doc) => {
+    if (!doc.exists) return;
+    Object.entries(doc.data().productos || {}).forEach(([id, p]) => porId.set(id, { ...p, id }));
+  });
+  if (!porId.size) return null;
+  // Lo agregado/editado en `productos` después de regenerarlo (igual que el resumen).
+  if (meta.generadoEn) {
+    try {
+      const snap = await dbFirestore.collection(CATALOGO_COLECCION_FIRESTORE)
+        .where('ultimaAccion.fecha', '>', meta.generadoEn).get();
+      snap.docs.forEach((d) => {
+        const publico = productoPublico({ ...d.data(), id: d.id });
+        if (publico) porId.set(d.id, { ...publico, orden: (porId.get(d.id) || {}).orden, id: d.id });
+        else porId.delete(d.id);
+      });
+    } catch (error) {
+      // Sin esa consulta se muestra el catálogo público tal cual.
+    }
+  }
+  return [...porId.values()].map(p => (typeof p.orden === 'number' ? p : { ...p, orden: ORDEN_PRODUCTO_PUBLICO_NUEVO }));
+}
+
+// Escribe (o quita) una pieza en su parte del catálogo público. Sin
+// catálogo público todavía no hace nada (se crea con el botón de Admin).
+// Nunca toca `orden` (lo pone solo la regeneración).
+function _escribirEnCatalogoPublico(escritor, id, producto) {
+  if (!_metaCatalogoPublico) return;
+  const sesion = typeof obtenerSesionActiva === 'function' ? obtenerSesionActiva() : null;
+  if (sesion && sesion.tipo !== 'interna') return; // solo cuentas internas escriben aquí
+  const idTexto = String(id);
+  const ref = dbFirestore.collection(CATALOGO_PUBLICO_COLECCION).doc(parteResumenCatalogo(idTexto, _metaCatalogoPublico.partes));
+  const publico = producto ? productoPublico({ ...producto, id: idTexto }) : null;
+  if (!publico) {
+    escritor.set(ref, { productos: { [idTexto]: firebase.firestore.FieldValue.delete() } }, { mergeFields: [_rutaEnResumen(idTexto)] });
+    return;
+  }
+  // Campo por campo (así no se pierde `orden`); un campo que ya no trae
+  // la pieza se borra.
+  const campos = [...CAMPOS_PRODUCTO_PUBLICO, 'variantes'];
+  const datos = {};
+  campos.forEach((c) => { datos[c] = publico[c] !== undefined ? publico[c] : firebase.firestore.FieldValue.delete(); });
+  escritor.set(ref, { productos: { [idTexto]: datos } }, { mergeFields: campos.map(c => _rutaEnResumen(idTexto, c)) });
+}
+
+// Arma el catálogo público completo desde `productos` (la lista que ya
+// tiene la página) y lo reemplaza. crear: true lo crea si no existe (el
+// botón de Admin); si no, solo lo rehace cuando ya existe.
+async function regenerarCatalogoPublico(productos = CATALOGO_CACHE, { crear = false } = {}) {
+  if (!dbFirestore) return { ok: false, error: 'Sin conexión con el servidor.' };
+  const metaActual = await _leerMetaCatalogoPublico();
+  if (!metaActual && !crear) return { ok: true, total: 0, omitido: true };
+  const marca = typeof marcaAltaProducto === 'function' ? marcaAltaProducto : () => 0;
+  const visibles = productos
+    .map(p => ({ p, publico: productoPublico(p) }))
+    .filter(x => x.publico)
+    // Empates: en la lista de siempre (por id) gana el id menor, así que
+    // ese lleva el `orden` mayor.
+    .sort((a, b) => (marca(a.p) - marca(b.p)) || (String(a.p.id) < String(b.p.id) ? 1 : -1));
+  const bytes = visibles.reduce((s, x) => s + JSON.stringify(x.publico).length, 0);
+  const partes = Math.max(1, Math.ceil(bytes / CATALOGO_PUBLICO_BYTES_POR_PARTE));
+  const porParte = Array.from({ length: partes }, () => ({}));
+  visibles.forEach(({ p, publico }, i) => {
+    const id = String(p.id);
+    porParte[Number(parteResumenCatalogo(id, partes).slice(1))][id] = { ...publico, orden: i + 1 };
+  });
+  const coleccion = dbFirestore.collection(CATALOGO_PUBLICO_COLECCION);
+  const lote = dbFirestore.batch();
+  porParte.forEach((productosParte, i) => lote.set(coleccion.doc('p' + i), { productos: productosParte }));
+  // Partes que sobran de una versión más grande: se vacían.
+  for (let i = partes; i < ((metaActual && metaActual.partes) || 0); i++) lote.delete(coleccion.doc('p' + i));
+  const meta = { partes, total: visibles.length, generadoEn: new Date().toISOString() };
+  lote.set(dbFirestore.collection(CATALOGO_META_COLECCION).doc(CATALOGO_PUBLICO_META_DOC_ID), meta);
+  await lote.commit();
+  _metaCatalogoPublico = meta;
+  return { ok: true, total: visibles.length, partes, kb: Math.round(bytes / 1024) };
+}
+
+// Las páginas de gestión (cuentas internas) necesitan saber si existe y en
+// cuántas partes está, para mantenerlo al día al guardar.
+async function _cargarMetaCatalogoPublicoParaEscribir() {
+  const sesion = typeof obtenerSesionActiva === 'function' ? obtenerSesionActiva() : null;
+  if (sesion && sesion.tipo !== 'interna') return;
+  try { _metaCatalogoPublico = await _leerMetaCatalogoPublico(); } catch (error) { _metaCatalogoPublico = null; }
 }
 
 // Recibe el catálogo completo (mismo contrato de siempre para todos los
@@ -572,6 +752,7 @@ async function sincronizarCatalogoConFirestore(catalogo) {
     // de Staff/Encargado/Admin todavía no separa).
     batch.set(coleccion.doc(id), fotosCambiaron ? { ...ligero, galeria: borrar(), imagen: borrar() } : ligero, { merge: true });
     _escribirEnResumen(batch, id, ligero);
+    _escribirEnCatalogoPublico(batch, id, ligero);
     escritos.set(id, texto);
   }
 
@@ -584,6 +765,7 @@ async function sincronizarCatalogoConFirestore(catalogo) {
         batch.delete(dbFirestore.collection(MINIATURAS_PRODUCTO_COLECCION).doc(id));
       }
       _escribirEnResumen(batch, id, null);
+      _escribirEnCatalogoPublico(batch, id, null);
       borrados.push(id);
     }
   });
