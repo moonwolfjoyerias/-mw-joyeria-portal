@@ -255,6 +255,11 @@ function renderProducto(p) {
 
 let galeriaTemporalEncargado = [];
 let variantesTemporalEncargado = [];
+// Foto propia de cada variante (sin límite de variantes): las que se ven en el
+// formulario y las que se subieron en esta edición (se guardan al confirmar).
+let fotosPropiasTemporalEncargado = {};
+let fotosPropiasNuevasEncargado = {};
+let productoEditandoIdEncargado = null;
 const CATALOGO_GALERIA_MAX_FOTOS = 5;
 const CATALOGO_GALERIA_TAMANO_MAX = 700000; // suma de caracteres base64 de la galería — ver nota en catalogo-firestore-sync.js (1 doc por producto, límite ~1MB)
 
@@ -270,6 +275,9 @@ function abrirModalProducto(producto = null) {
   box.classList.add('modal-box-wide');
 
   fotosProcesandoEncargado = [];
+  fotosPropiasTemporalEncargado = {};
+  fotosPropiasNuevasEncargado = {};
+  productoEditandoIdEncargado = producto ? producto.id : null;
 
   const editando = !!producto;
   galeriaTemporalEncargado = producto ? migrarProductoAVariantes(producto).galeria.map(f => ({ ...f })) : [];
@@ -296,7 +304,7 @@ function abrirModalProducto(producto = null) {
           Agregar foto
           <input type="file" id="productoGaleriaInput" accept="image/*" multiple hidden>
         </label>
-        <small>JPG, PNG o WEBP · Máximo ${CATALOGO_GALERIA_MAX_FOTOS} fotos · Cada variante puede elegir cuál usar</small>
+        <small>JPG, PNG o WEBP · Máximo ${CATALOGO_GALERIA_MAX_FOTOS} fotos en la galería · Cada variante puede elegir una o subir su propia foto (sin límite)</small>
       </div>
     </div>
 
@@ -452,6 +460,16 @@ ${htmlCampoSubcategoriaDije(producto)}
 // ============================================================
 
 function renderVariantesTemporalEncargado() {
+  // Al editar: trae la foto propia que ya tenía cada variante (una vez).
+  if (productoEditandoIdEncargado && typeof cargarFotoPropiaVariante === 'function') {
+    const pid = productoEditandoIdEncargado;
+    variantesTemporalEncargado.filter(v => v.fotoId === 'propia' && fotosPropiasTemporalEncargado[v.id] === undefined).forEach(v => {
+      fotosPropiasTemporalEncargado[v.id] = '';
+      cargarFotoPropiaVariante(pid, v.id).then(src => {
+        if (src && productoEditandoIdEncargado === pid && !fotosPropiasNuevasEncargado[v.id]) { fotosPropiasTemporalEncargado[v.id] = src; renderVariantesTemporalEncargado(); }
+      }).catch(() => {});
+    });
+  }
 
   const cont = document.getElementById('variantesLista');
   if (!cont) return;
@@ -478,9 +496,9 @@ function renderVariantesTemporalEncargado() {
         </div>
         <button type="button" class="variante-quitar" data-quitar-variante="${v.id}" title="Quitar variante">× Eliminar</button>
       </div>
-      ${galeriaTemporalEncargado.length ? `
-        <div class="variante-foto-picker">
-          <span class="variante-foto-picker-label">Foto de esta variante:</span>
+      <div class="variante-foto-picker">
+        <span class="variante-foto-picker-label">Foto de esta variante:</span>
+        ${galeriaTemporalEncargado.length ? `
           <button type="button" class="variante-foto-thumb ${!v.fotoId ? 'selected' : ''}" data-elegir-foto="" data-variante-id="${v.id}" title="Usar la foto principal del producto">
             <img src="${galeriaTemporalEncargado[0].src}" alt="">
           </button>
@@ -489,8 +507,17 @@ function renderVariantesTemporalEncargado() {
               <img src="${f.src}" alt="">
             </button>
           `).join('')}
-        </div>
-      ` : ''}
+        ` : ''}
+        ${fotosPropiasTemporalEncargado[v.id] || v.fotoId === 'propia' ? `
+          <button type="button" class="variante-foto-thumb ${v.fotoId === 'propia' ? 'selected' : ''}" data-elegir-foto="propia" data-variante-id="${v.id}" title="Foto propia de esta variante">
+            ${fotosPropiasTemporalEncargado[v.id] ? `<img src="${fotosPropiasTemporalEncargado[v.id]}" alt="">` : '<span class="variante-foto-cargando">…</span>'}
+          </button>
+        ` : ''}
+        <label class="variante-foto-subir" title="Subir una foto solo para esta variante (sin límite de variantes)">
+          ${fotosPropiasTemporalEncargado[v.id] ? 'Cambiar foto propia' : '+ Foto propia'}
+          <input type="file" accept="image/*" hidden data-subir-foto-variante="${v.id}">
+        </label>
+      </div>
     </div>
   `).join('');
 
@@ -520,6 +547,31 @@ function renderVariantesTemporalEncargado() {
       if (!variante) return;
       variante.fotoId = btn.dataset.elegirFoto || null;
       renderVariantesTemporalEncargado();
+    });
+  });
+
+  cont.querySelectorAll('[data-subir-foto-variante]').forEach(input => {
+    input.addEventListener('change', (e) => {
+      const archivo = e.target.files && e.target.files[0];
+      const varianteId = e.target.dataset.subirFotoVariante;
+      e.target.value = '';
+      if (!archivo) return;
+      if (!archivo.type.startsWith('image/')) { mostrarToast('Ese archivo no es una imagen.'); return; }
+      const tarea = (async () => {
+        try {
+          const src = await comprimirImagenAProductoDataURL(archivo);
+          const variante = variantesTemporalEncargado.find(v => v.id === varianteId);
+          if (!variante) return;
+          fotosPropiasTemporalEncargado[varianteId] = src;
+          fotosPropiasNuevasEncargado[varianteId] = src;
+          variante.fotoId = 'propia';
+          renderVariantesTemporalEncargado();
+        } catch (error) {
+          mostrarToast('No se pudo procesar la imagen.');
+        }
+      })();
+      fotosProcesandoEncargado.push(tarea);
+      tarea.finally(() => { fotosProcesandoEncargado = fotosProcesandoEncargado.filter(t => t !== tarea); });
     });
   });
 
@@ -688,6 +740,7 @@ function agregarProducto(datos) {
   };
 
   catalogoEncargado.unshift(nuevoProducto);
+  guardarFotosPropiasVariantes(nuevoProducto.id, fotosPropiasNuevasEncargado, nuevoProducto.variantes);
   guardarCatalogo();
   cerrarModal();
   renderCatalogo();
@@ -711,6 +764,7 @@ function guardarEdicionProducto(id, datos) {
   if (!producto) return;
 
   Object.assign(producto, datos);
+  guardarFotosPropiasVariantes(producto.id, fotosPropiasNuevasEncargado, producto.variantes);
   producto.ultimaAccion = { tipo: 'Editado', empleado: ENCARGADO_IDENTIDAD.usuarioNombre, fecha: new Date().toISOString() };
 
   guardarCatalogo();
