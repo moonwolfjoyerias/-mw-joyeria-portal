@@ -118,6 +118,32 @@ function etiquetaVariante(variante) {
 // usan tal cual, sin descargar nada.
 
 const FOTOS_PRODUCTO_COLECCION = 'productosFotos';
+// Galerías grandes (sin límite de fotos): si no caben en un solo documento,
+// productosFotos/{id} queda como índice { galeria: [primera foto], aparte: true,
+// fotos: [ids en orden] } y cada foto vive en productosFotosGaleria/{id}__{fotoId}.
+// La primera va también en el índice para que lo viejo siga mostrando algo.
+const FOTOS_GALERIA_COLECCION = 'productosFotosGaleria';
+const GALERIA_EN_UN_DOCUMENTO_MAX = 700000; // caracteres base64 (el documento admite ~1 MB)
+const idFotoGaleria = (productoId, fotoId) => `${productoId}__${fotoId}`;
+
+// Cómo se guarda una galería: { indice } va en productosFotos/{id}; `aparte`
+// son las fotos que van en su propio documento.
+function repartirGaleriaProducto(galeria) {
+  const total = galeria.reduce((s, f) => s + String(f.src || '').length, 0);
+  if (total <= GALERIA_EN_UN_DOCUMENTO_MAX) return { indice: { galeria }, aparte: [] };
+  return { indice: { galeria: galeria.slice(0, 1), aparte: true, fotos: galeria.map(f => f.id) }, aparte: galeria.slice(1) };
+}
+
+// Galería completa a partir del documento de productosFotos (con o sin fotos aparte).
+async function galeriaDesdeDocumento(productoId, datos) {
+  const dentro = datos && Array.isArray(datos.galeria) ? datos.galeria : [];
+  if (!datos || !datos.aparte || !Array.isArray(datos.fotos)) return dentro;
+  const porId = new Map(dentro.map(f => [f.id, f]));
+  const faltan = datos.fotos.filter(id => !porId.has(id));
+  const docs = await Promise.all(faltan.map(id => dbFirestore.collection(FOTOS_GALERIA_COLECCION).doc(idFotoGaleria(productoId, id)).get()));
+  docs.forEach((d, i) => { if (d.exists && d.data().src) porId.set(faltan[i], { id: faltan[i], src: d.data().src }); });
+  return datos.fotos.map(id => porId.get(id)).filter(Boolean);
+}
 const MINIATURAS_PRODUCTO_COLECCION = 'productosMiniaturas';
 const FOTO_PENDIENTE_PREFIJO = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7#mwfoto=';
 
@@ -321,7 +347,7 @@ function cargarGaleriaProducto(productoId) {
       return local;
     }
     const doc = await dbFirestore.collection(FOTOS_PRODUCTO_COLECCION).doc(id).get();
-    const galeria = doc.exists && Array.isArray(doc.data().galeria) ? doc.data().galeria : [];
+    const galeria = doc.exists ? await galeriaDesdeDocumento(id, doc.data()) : [];
     _galeriasProducto.set(id, galeria);
     _guardarFotoLocal('galerias', id, firma, galeria);
     return galeria;
