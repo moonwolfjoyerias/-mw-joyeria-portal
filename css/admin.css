@@ -1,0 +1,294 @@
+/* MW JOYERÍA — estilos solo de Administración (después de base.css y portal.css). */
+
+.rifa-solicitud-foto { width: 60px; height: 60px; object-fit: cover; border-radius: var(--radius-sm); flex-shrink: 0; }
+
+.people-results-list {
+  max-height: 74vh;
+  overflow-y: auto;
+}
+
+.people-detail-card {
+  background: var(--surface);
+  border: 1px solid var(--mw-border-a);
+  border-radius: 12px;
+  box-shadow: var(--shadow-card);
+  padding: 1.6rem;
+  min-height: 74vh;
+}
+
+@media (max-width: 900px) {
+  .people-layout { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 900px) {
+  .people-results-list { max-height: 320px; }
+}
+
+@media (max-width: 900px) {
+  .people-detail-card, .people-detail-empty { min-height: 0; height: auto; }
+}
+
+@media (max-width: 620px) {
+  .people-toolbar select { flex: 1 1 100%; }
+}
+
+.confidential-warning {
+  background: #FBEAEA !important;
+  color: #8A2A2A !important;
+  font-weight: 600;
+}
+
+.risk-warning-banner strong { display: block; color: #7b5a1d; font-size: 0.78rem; }
+
+.risk-warning-banner small { display: block; color: #8d7650; margin-top: 3px; line-height: 1.5; }
+
+.badge-riesgo { background: #fff5df; color: #7b5a1d; }
+
+/* =========================================================
+   MW JOYERÍA — ADMIN: PLAN MW (seguimiento y alertas)
+   ========================================================= */
+.planmw-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.filtro-chips { display: flex; gap: 8px; }
+
+.proximo-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-hover); }
+
+.proximo-card.listo { border-color: var(--mw-gold); background: linear-gradient(180deg, #fffdf6 0%, #fff 60%); }
+
+.proximo-tipo { display: block; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--mw-accent-text); margin-bottom: 0.5rem; }
+
+.proximo-tipo svg { width: 1em; height: 1em; vertical-align: -0.15em; }
+
+.proximo-card.listo .proximo-tipo { color: #8A6D14; }
+
+.proximo-nombre { display: block; font-family: var(--font-heading); font-size: 1.05rem; color: var(--mw-heading-e); }
+
+.proximo-sub { display: block; font-size: 0.78rem; color: var(--mw-text-muted); margin: 0.15rem 0 0.9rem; }
+
+.proximo-falta { margin: 0; font-size: 0.82rem; color: var(--mw-text); line-height: 1.4; }
+
+.proximo-falta strong { color: var(--mw-accent-text); }
+
+/* .proximo-card.listo mantiene un fondo claro fijo (aviso de recompensa lista)
+   sin importar el tema, así que su texto también debe quedar fijo en oscuro. */
+.proximo-card.listo .proximo-nombre { color: #2A2230; }
+
+.proximo-card.listo .proximo-sub { color: #6B6270; }
+
+.proximo-card.listo .proximo-falta { color: #2A2230; }
+
+.proximo-card.listo .proximo-falta strong { color: var(--mw-purple); }
+
+.logro-card {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  background: var(--surface);
+  border: 1px solid var(--mw-border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-card);
+  padding: 1rem 1.2rem;
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.logro-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-hover); }
+
+.logro-icon { font-size: 1.6rem; line-height: 1; flex-shrink: 0; }
+
+.logro-icon svg { width: 1em; height: 1em; }
+
+.logro-card strong { display: block; color: var(--mw-heading-e); font-size: 0.9rem; }
+
+.logro-sub { display: block; font-size: 0.78rem; color: var(--mw-accent-text); margin-top: 0.2rem; }
+
+.logro-fecha { display: block; font-size: 0.72rem; color: var(--mw-text-muted); margin-top: 0.3rem; }
+
+@media (max-width: 620px) {
+  .planmw-toolbar { flex-direction: column; align-items: stretch; }
+}
+
+/* ===== Admin: Comisiones ("Excel inteligente") ===== */
+.comm-recuperar-banner[hidden] { display: none; }
+
+.comm-recuperar-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  background: var(--mw-gold-soft);
+  border: 1px solid var(--mw-gold);
+  border-radius: var(--radius);
+  padding: 0.9rem 1.1rem;
+  margin-bottom: 1.2rem;
+}
+
+.comm-recuperar-banner strong { display: block; color: #6b5410; font-size: 0.88rem; }
+
+.comm-recuperar-banner span { display: block; font-size: 0.78rem; color: #6b5410; margin-top: 2px; }
+
+.comm-actions-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 1rem;
+  flex-wrap: wrap;
+}
+
+.comm-busqueda-resultado {
+  background: var(--mw-lilac-soft);
+  border: 1px solid var(--mw-lilac);
+  border-radius: var(--radius);
+  padding: 0.8rem 1.1rem;
+  margin-bottom: 1rem;
+  font-size: 0.82rem;
+  color: var(--mw-heading-f);
+}
+
+.comm-busqueda-resultado strong { color: var(--mw-heading-e); }
+
+.boletos-pdf-template { position: fixed; left: -10000px; top: 0; width: 850px; background: var(--surface); }
+
+@media (max-width: 620px) {
+  .comm-actions-row { flex-direction: column; align-items: stretch; }
+}
+
+.cfg-layout {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 1.2rem;
+  align-items: start;
+}
+
+.cfg-contenido { min-width: 0; }
+
+.cfg-sync-row { display: flex; justify-content: flex-end; margin-bottom: 0.8rem; }
+
+/* Configuración → Historial de mi-equipo */
+.hme-limite { display: inline-block; margin: 0 0 0.5rem; padding: 3px 10px; border-radius: 999px; background: var(--mw-lilac-soft); color: var(--mw-accent-text); font-size: 0.75rem; font-weight: 600; }
+
+.hme-datos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 16px; margin: 0 0 1rem; }
+
+.hme-datos div { border-left: 2px solid var(--mw-gold-soft); padding-left: 10px; }
+
+.hme-datos dt { font-size: 0.72rem; font-weight: 600; color: var(--mw-text-muted); margin: 0 0 2px; }
+
+.hme-datos dd { margin: 0; font-size: 0.9rem; color: var(--mw-text); font-weight: 600; }
+
+.hme-tabla { max-width: 460px; }
+
+.hme-tabla .hme-num { text-align: right; font-variant-numeric: tabular-nums; }
+
+.hme-tabla tfoot th { border-top: 1px solid var(--mw-border-b); }
+
+.hme-diferencias ul { margin: 0.5rem 0 0; padding-left: 1.2rem; }
+
+.hme-diferencias p { margin: 0.4rem 0 0; }
+
+@media (max-width: 720px) {
+  .hme-datos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 900px) {
+  .cfg-layout { grid-template-columns: 1fr; }
+}
+
+.aronium-resumen {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  margin: 4px 0 6px;
+}
+
+.aronium-resumen > div {
+  background: var(--mw-surface-soft);
+  border: 1px solid var(--mw-border);
+  border-radius: 10px;
+  padding: 0.6rem 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.aronium-resumen span { font-size: 0.72rem; color: var(--mw-text-muted); }
+
+.aronium-resumen strong { font-size: 1.05rem; color: var(--mw-heading-e); }
+
+.aronium-alerta { color: #b4532a !important; }
+
+.aronium-filtros { flex-wrap: wrap; margin: 12px 0 10px; }
+
+.aronium-tabla td { font-size: 0.78rem; }
+
+.aronium-tabla td:nth-child(n+3), .aronium-tabla th:nth-child(n+3) { text-align: right; white-space: nowrap; }
+
+.aronium-persona-input {
+  width: 100%;
+  min-width: 220px;
+  border: 1px solid var(--mw-border);
+  border-radius: 8px;
+  padding: 0.45em 0.6em;
+  font: inherit;
+  font-size: 0.78rem;
+  color: var(--mw-text);
+  background: var(--surface);
+}
+
+.aronium-via-pendiente { color: #b4532a; font-weight: 600; }
+
+.aronium-via-manual, .aronium-via-numero, .aronium-via-codigo, .aronium-via-nombre { color: #1f7a34; }
+
+.link-btn {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: var(--mw-accent-text);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+:root[data-theme="dark"] .proximo-card.listo { background: linear-gradient(180deg, #3a2f18 0%, var(--surface) 70%); }
+
+:root[data-theme="dark"] .proximo-card.listo .proximo-tipo { color: #f0c860; }
+
+:root[data-theme="dark"] .proximo-card.listo .proximo-nombre,
+:root[data-theme="dark"] .proximo-card.listo .proximo-falta { color: var(--mw-text); }
+
+:root[data-theme="dark"] .proximo-card.listo .proximo-falta strong { color: var(--mw-lilac); }
+
+:root[data-theme="dark"] .proximo-card.listo .proximo-sub { color: var(--mw-text-muted); }
+
+/* Plan MW usa el menú de Configuración como pestañas: en fila, no en columna. */
+#planmwNavPrincipal, .planmw-nav-pestanas { flex-direction: row; flex-wrap: wrap; margin-bottom: 1rem; }
+
+/* Compras (Aronium) → "Ligar uno por uno" (ver abrirLigarUnoPorUnoAronium
+   en js/admin-compras.js). */
+.aronium-uno-btn { margin: 12px 0 0; }
+
+.aronium-uno-progreso { margin: 0 0 6px; font-size: 0.75rem; color: var(--mw-text-muted); }
+
+.aronium-uno-barra { height: 4px; border-radius: 4px; background: var(--mw-border); overflow: hidden; margin-bottom: 14px; }
+
+.aronium-uno-barra span { display: block; height: 100%; background: var(--mw-purple); transition: width 0.2s; }
+
+.aronium-uno-sugerencias .filtro-chip { font-size: 0.75rem; }
+
+.aronium-uno-pie { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.aronium-uno-sugerencias .filtro-chip { font-size: 0.75rem; }
+.aronium-uno-pie { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+
+/* ---------- Botón "Regenerar catálogo público" (Admin → Catálogo, js/admin-catalogo.js) ---------- */
+.publico-fila { display: flex; justify-content: flex-end; margin-top: 14px; }
+.publico-boton { display: inline-flex; align-items: center; gap: 6px; }
+@media (max-width: 640px) {
+  .publico-fila .publico-boton { flex: 1 1 100%; justify-content: center; }
+}

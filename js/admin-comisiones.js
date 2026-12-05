@@ -1005,6 +1005,7 @@ function generarPDFComision(liderId, subPeriodo) {
 
 async function ejecutarGeneracionPDF(r, subPeriodo) {
 
+  if (typeof cargarLibreriasPdf === 'function') await cargarLibreriasPdf();
   if (typeof html2canvas === 'undefined' || typeof window.jspdf === 'undefined') {
     mostrarToast('No se pudo generar el PDF — intenta de nuevo en un momento.');
     return;
@@ -1070,6 +1071,7 @@ function generarPDFComisionMes(liderId) {
 
 async function ejecutarGeneracionPDFMes(lider) {
 
+  if (typeof cargarLibreriasPdf === 'function') await cargarLibreriasPdf();
   if (typeof html2canvas === 'undefined' || typeof window.jspdf === 'undefined') {
     mostrarToast('No se pudo generar el PDF — intenta de nuevo en un momento.');
     return;
@@ -1275,6 +1277,7 @@ function generarComprobanteGeneral(modo) {
 
 async function ejecutarGeneracionPDFGeneral(modo) {
 
+  if (typeof cargarLibreriasPdf === 'function') await cargarLibreriasPdf();
   if (typeof html2canvas === 'undefined' || typeof window.jspdf === 'undefined') {
     mostrarToast('No se pudo generar el PDF — intenta de nuevo en un momento.');
     return;

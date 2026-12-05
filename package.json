@@ -2,7 +2,7 @@
   "name": "mw-joyeria-portal",
   "private": true,
   "version": "1.0.0",
-  "description": "MW Joyería — portal web (sitio estático de páginas múltiples, sin framework). package.json solo para la herramienta de build (MEJ-03 de la auditoría: empaquetado y minificación opcionales con `npm run build`) — el sitio en sí sigue siendo HTML/CSS/JS servidos directo, sin Node en producción.",
+  "description": "MW Joyería — portal web (sitio estático de páginas múltiples, sin framework). `npm run build` junta y minifica los scripts de cada página en js/paquetes/ y actualiza los HTML (ver scripts/build.mjs); el resultado se sube a main tal cual y GitHub Pages lo publica sin Node en producción.",
   "scripts": {
     "build": "node scripts/build.mjs"
   },

@@ -940,8 +940,9 @@ function normalizarImagenProducto(producto) {
 // y colecciones) desde el catálogo de esta página. La primera vez lo crea.
 
 function instalarBotonCatalogoPublico() {
-  const agregar = document.getElementById('agregarProductoBtn');
-  if (!agregar || document.getElementById('regenerarPublicoBtn') || typeof regenerarCatalogoPublico !== 'function') return;
+  // Al final de la sección (debajo de la tabla), para no mover el encabezado.
+  const tabla = document.querySelector('.catalog-table-card');
+  if (!tabla || document.getElementById('regenerarPublicoBtn') || typeof regenerarCatalogoPublico !== 'function') return;
   const b = document.createElement('button');
   b.type = 'button';
   b.id = 'regenerarPublicoBtn';
@@ -963,5 +964,8 @@ function instalarBotonCatalogoPublico() {
       b.textContent = texto;
     }
   });
-  agregar.parentNode.insertBefore(b, agregar);
+  const fila = document.createElement('div');
+  fila.className = 'publico-fila';
+  fila.appendChild(b);
+  tabla.insertAdjacentElement('afterend', fila);
 }

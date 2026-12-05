@@ -6,7 +6,11 @@
   <title>Catálogo — MW Joyería</title>
   <meta name="description" content="Catálogo de joyería MW con precio etiqueta.">
   <meta name="robots" content="noindex">
-  <link rel="stylesheet" href="css/styles.css?v=100">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Poppins:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="css/base.css?v=1">
+  <link rel="stylesheet" href="css/publico.css?v=1">
   <link rel="icon" type="image/png" href="assets/images/favicon.png">
 </head>
 <body class="catalogo-vivo">
@@ -16,7 +20,7 @@
        página ni enlaces al resto del sitio. -->
   <header class="topbar">
     <span class="logo">
-      <img src="assets/images/isotipo-blanco.png" alt="MOONWOLF Joyería">
+      <img src="assets/images/isotipo-blanco.webp?v=2" width="192" height="108" decoding="async" alt="MOONWOLF Joyería">
       <span class="logo-text">
         <span class="logo-main">MOONWOLF</span>
         <span class="logo-sub">JOYERÍA</span>
@@ -82,16 +86,13 @@
     <div class="modal-box" id="modalBox"></div>
   </div>
 
-  <script src="js/filtros-movil.js?v=1"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-app-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore-compat.js"></script>
-  <script src="js/firebase-config.js?v=2"></script>
-  <script src="js/firebase-init.js?v=4"></script>
-  <script src="js/staff-catalogo-ejemplo.js?v=6"></script>
-  <script src="js/catalogo-firestore-sync.js?v=9"></script>
-  <script src="js/dom-utils.js?v=7"></script>
-  <script src="js/catalogo-variantes-modelo.js?v=17"></script>
-  <script src="js/paginas-catalogo.js?v=33"></script>
-  <script src="js/catalogo-vivo.js?v=6"></script>
+  <script defer src="js/filtros-movil.js?v=1"></script>
+  <script defer src="https://www.gstatic.com/firebasejs/10.13.2/firebase-app-compat.js"></script>
+  <script defer src="https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore-compat.js"></script>
+  <!-- paquete: js/firebase-config.js js/firebase-init.js js/staff-catalogo-ejemplo.js js/catalogo-firestore-sync.js js/dom-utils.js -->
+  <script defer src="js/paquetes/p-4a704a3e62.js?v=6435ebc8"></script>
+  <script defer src="js/catalogo-variantes-modelo.js"></script>
+  <!-- paquete: js/paginas-catalogo.js js/catalogo-vivo.js -->
+  <script defer src="js/paquetes/p-7aed6f68af.js?v=171f5992"></script>
 </body>
 </html>

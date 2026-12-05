@@ -5,7 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Portal — Admin MW</title>
   <meta name="robots" content="noindex">
-  <link rel="stylesheet" href="../../css/styles.css?v=100">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Poppins:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="../../css/base.css?v=1">
+  <link rel="stylesheet" href="../../css/portal.css?v=1">
+  <link rel="stylesheet" href="../../css/admin.css?v=1">
   <link rel="stylesheet" href="../../css/mw-sistema.css?v=27">
   <link rel="icon" type="image/png" href="../../assets/images/favicon.png">
   <!-- Fase 2: SDK compat de Firebase — solo se activa si js/firebase-config.js tiene MODO_DEMO=false y credenciales reales; si no, no hace nada. -->
@@ -13,19 +18,15 @@
   <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-storage-compat.js"></script>
-  <script src="../../js/firebase-config.js?v=2"></script>
-  <script src="../../js/firebase-init.js?v=4"></script>
-  <script src="../../js/arbol-datos.js?v=5"></script>
-  <script src="../../js/auditoria-firestore-sync.js?v=2"></script>
-  <script src="../../js/auth-service.js?v=6"></script>
-  <script src="../../js/auth-guard.js?v=7"></script>
+  <!-- paquete: ../../js/firebase-config.js ../../js/firebase-init.js ../../js/arbol-datos.js ../../js/auditoria-firestore-sync.js ../../js/auth-service.js ../../js/auth-guard.js -->
+  <script src="../../js/paquetes/p-be6b90aca5.js?v=b5ec5613"></script>
 </head>
 <body class="mw2">
 
   <div class="layout-portal">
     <aside class="sidebar">
       <a href="../../" class="brand-link">
-        <img src="../../assets/images/isotipo-blanco.png" alt="MOONWOLF Joyería">
+        <img src="../../assets/images/isotipo-blanco.webp?v=2" width="192" height="108" decoding="async" alt="MOONWOLF Joyería">
         <span>
           <span class="logo-main">MOONWOLF</span>
           <span class="logo-sub">JOYERÍA</span>
@@ -205,32 +206,9 @@
 
   <div id="nomPdfTemplate" class="comm-pdf-template"></div>
 
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script defer src="../../js/cargar-al-usar.js?v=1"></script>
 
-  <script src="../../js/portal-common.js?v=15"></script>
-  <script src="../../js/foto-perfil.js?v=2"></script>
-  <script src="../../js/personas-firestore-sync.js?v=8"></script>
-  <script src="../../js/dom-utils.js?v=7"></script>
-  <script src="../../js/personas-ejemplo.js?v=10"></script>
-  <script src="../../js/compras-aronium-firestore-sync.js?v=2"></script>
-  <script src="../../js/compras-brillo-firestore-sync.js?v=2"></script>
-  <script src="../../js/apartados-firestore-sync.js?v=8"></script>
-  <script src="../../js/apartados-modelo.js?v=27"></script>
-  <script src="../../js/lider-ejemplo.js?v=2"></script>
-  <script src="../../js/compras-modelo.js?v=8"></script>
-  <script src="../../js/plan-mw-admin.js?v=4"></script>
-  <script src="../../js/alertas-inactividad-modelo.js?v=3"></script>
-  <script src="../../js/admin-comun.js?v=11"></script>
-  <script src="../../js/auditoria-modelo.js?v=7"></script>
-  <script src="../../js/notificaciones-ejemplo.js?v=2"></script>
-  <script src="../../js/notificaciones-firestore-sync.js?v=9"></script>
-  <script src="../../js/notificaciones-modelo.js?v=12"></script>
-  <script src="../../js/cuentas-firestore-sync.js?v=5"></script>
-  <script src="../../js/renombrar-personal.js?v=1"></script>
-  <script src="../../js/cuentas-internas-modelo.js?v=10"></script>
-  <script src="../../js/nomina-firestore-sync.js?v=5"></script>
-  <script src="../../js/nomina-modelo.js?v=6"></script>
-  <script src="../../js/admin-nomina.js?v=9"></script>
+  <!-- paquete: ../../js/portal-common.js ../../js/foto-perfil.js ../../js/personas-firestore-sync.js ../../js/dom-utils.js ../../js/personas-ejemplo.js ../../js/compras-aronium-firestore-sync.js ../../js/compras-brillo-firestore-sync.js ../../js/apartados-firestore-sync.js ../../js/apartados-modelo.js ../../js/lider-ejemplo.js ../../js/compras-modelo.js ../../js/plan-mw-admin.js ../../js/alertas-inactividad-modelo.js ../../js/admin-comun.js ../../js/auditoria-modelo.js ../../js/notificaciones-ejemplo.js ../../js/notificaciones-firestore-sync.js ../../js/notificaciones-modelo.js ../../js/cuentas-firestore-sync.js ../../js/renombrar-personal.js ../../js/cuentas-internas-modelo.js ../../js/nomina-firestore-sync.js ../../js/nomina-modelo.js ../../js/admin-nomina.js -->
+  <script defer src="../../js/paquetes/p-5186e857c3.js?v=71bdc875"></script>
 </body>
 </html>
