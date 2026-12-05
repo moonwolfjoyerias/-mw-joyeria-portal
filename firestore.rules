@@ -141,6 +141,12 @@ service cloud.firestore {
       allow read: if true;
       allow write: if puedeModuloInterno('catalogo');
     }
+    // Galerías grandes (sin límite de fotos): una foto por documento,
+    // {productoId}__{fotoId}; productosFotos/{id} guarda el orden. Mismos permisos.
+    match /productosFotosGaleria/{id} {
+      allow read: if true;
+      allow write: if puedeModuloInterno('catalogo');
+    }
     // Foto propia de cada variante (sin límite de variantes): {productoId}__{varianteId}.
     match /productosFotosVariantes/{id} {
       allow read: if true;

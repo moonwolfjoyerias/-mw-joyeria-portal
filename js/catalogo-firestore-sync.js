@@ -720,6 +720,9 @@ async function sincronizarCatalogoConFirestore(catalogo) {
   const escritos = new Map();
   const borrados = [];
   const fotosEscritas = [];
+  // Fotos que van en su propio documento (galerías grandes): se escriben antes, en sus propios lotes.
+  const fotosAparte = [];
+  const galeriaAparte = id => dbFirestore.collection(FOTOS_GALERIA_COLECCION).doc(id);
 
   for (const producto of catalogo) {
     const id = String(producto.id);
@@ -733,8 +736,13 @@ async function sincronizarCatalogoConFirestore(catalogo) {
       if (!enServidor || textoEstableFirestore(enServidor) !== textoEstableFirestore(galeria)) {
         fotosCambiaron = true;
         const miniatura = galeria.length ? await _miniaturaDeFoto(galeria[0].src) : '';
+        // Las fotos que ya no están (si estaban aparte) se borran.
+        const idsNuevos = new Set(galeria.map(f => f.id));
+        (_fotosIdsEnServidor.get(id) || []).filter(f => !idsNuevos.has(f)).forEach(f => batch.delete(galeriaAparte(idFotoGaleria(id, f))));
         if (galeria.length) {
-          batch.set(dbFirestore.collection(FOTOS_PRODUCTO_COLECCION).doc(id), { galeria });
+          const reparto = repartirGaleriaProducto(galeria);
+          reparto.aparte.forEach(f => fotosAparte.push({ ref: galeriaAparte(idFotoGaleria(id, f.id)), datos: { productoId: id, fotoId: f.id, src: f.src } }));
+          batch.set(dbFirestore.collection(FOTOS_PRODUCTO_COLECCION).doc(id), reparto.indice);
           batch.set(dbFirestore.collection(MINIATURAS_PRODUCTO_COLECCION).doc(id), { src: miniatura });
         } else {
           batch.delete(dbFirestore.collection(FOTOS_PRODUCTO_COLECCION).doc(id));
@@ -763,6 +771,7 @@ async function sincronizarCatalogoConFirestore(catalogo) {
       if (_hayFuncionesFotos()) {
         batch.delete(dbFirestore.collection(FOTOS_PRODUCTO_COLECCION).doc(id));
         batch.delete(dbFirestore.collection(MINIATURAS_PRODUCTO_COLECCION).doc(id));
+        (_fotosIdsEnServidor.get(id) || []).forEach(f => batch.delete(galeriaAparte(idFotoGaleria(id, f))));
       }
       _escribirEnResumen(batch, id, null);
       _escribirEnCatalogoPublico(batch, id, null);
@@ -774,6 +783,17 @@ async function sincronizarCatalogoConFirestore(catalogo) {
   // vacía después de esto se sabe que es a propósito, no "sin sembrar".
   batch.set(dbFirestore.collection(CATALOGO_META_COLECCION).doc(CATALOGO_META_DOC_ID), { inicializado: true }, { merge: true });
   try {
+    // Primero las fotos aparte (lotes de ~5 MB); si algo falla, el índice no
+    // se escribe y la galería anterior sigue completa.
+    for (let i = 0; i < fotosAparte.length;) {
+      const lote = dbFirestore.batch();
+      let peso = 0;
+      for (; i < fotosAparte.length && (peso === 0 || peso + fotosAparte[i].datos.src.length < 5000000); i++) {
+        lote.set(fotosAparte[i].ref, fotosAparte[i].datos);
+        peso += fotosAparte[i].datos.src.length;
+      }
+      await lote.commit();
+    }
     await batch.commit();
     fotosEscritas.forEach(({ producto, id, galeria, miniatura }) => {
       _galeriasProducto.set(id, galeria);

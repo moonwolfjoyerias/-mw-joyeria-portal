@@ -260,8 +260,6 @@ let variantesTemporalEncargado = [];
 let fotosPropiasTemporalEncargado = {};
 let fotosPropiasNuevasEncargado = {};
 let productoEditandoIdEncargado = null;
-const CATALOGO_GALERIA_MAX_FOTOS = 5;
-const CATALOGO_GALERIA_TAMANO_MAX = 700000; // suma de caracteres base64 de la galería — ver nota en catalogo-firestore-sync.js (1 doc por producto, límite ~1MB)
 
 function abrirModalProducto(producto = null) {
 
@@ -304,7 +302,7 @@ function abrirModalProducto(producto = null) {
           Agregar foto
           <input type="file" id="productoGaleriaInput" accept="image/*" multiple hidden>
         </label>
-        <small>JPG, PNG o WEBP · Máximo ${CATALOGO_GALERIA_MAX_FOTOS} fotos en la galería · Cada variante puede elegir una o subir su propia foto (sin límite)</small>
+        <small>JPG, PNG o WEBP · Sube las fotos que quieras · Cada variante puede elegir una o subir su propia foto</small>
       </div>
     </div>
 
@@ -629,10 +627,6 @@ async function manejarGaleriaEncargado(e) {
   if (validos.length < archivos.length) mostrarToast('Algún archivo no era una imagen válida y se omitió.');
   if (!validos.length) return;
 
-  if (galeriaTemporalEncargado.length + validos.length > CATALOGO_GALERIA_MAX_FOTOS) {
-    mostrarToast(`Un producto admite máximo ${CATALOGO_GALERIA_MAX_FOTOS} fotos.`);
-    return;
-  }
 
   const boton = document.getElementById('guardarProductoBtn');
   const textoBotonOriginal = boton?.textContent;
@@ -703,11 +697,7 @@ function obtenerDatosProducto(idEditando) {
   if (Number.isNaN(precioEtiqueta) || precioEtiqueta < 0) { mostrarToast('El precio etiqueta no es válido.'); return null; }
   if (Number.isNaN(descuento) || descuento < 0 || descuento > 100) { mostrarToast('El descuento no es válido (0 a 100).'); return null; }
 
-  const tamanoGaleria = galeriaTemporalEncargado.reduce((suma, f) => suma + (f.src?.length || 0), 0);
-  if (tamanoGaleria > CATALOGO_GALERIA_TAMANO_MAX) {
-    mostrarToast('Las fotos de este producto pesan demasiado juntas. Quita alguna o usa fotos más pequeñas.');
-    return null;
-  }
+  // Sin tope de fotos: las galerías grandes se guardan una foto por documento (ver repartirGaleriaProducto).
 
   const variantes = variantesTemporalEncargado.map(v => crearVarianteProducto(v));
 

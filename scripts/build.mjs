@@ -153,6 +153,13 @@ function revisarInlineBody(htmlPath, html) {
   }
 }
 
+// Script suelto: ?v= según su contenido, para que el celular no use una copia vieja.
+async function srcVersionado(htmlPath, src) {
+  const limpio = src.split('?')[0];
+  const codigo = await readFile(archivoDeSrc(htmlPath, limpio), 'utf8');
+  return `${limpio}?v=${sha(codigo.replace(/\r\n/g, '\n')).slice(0, 8)}`;
+}
+
 async function procesarHtml(htmlPath) {
   const original = await readFile(htmlPath, 'utf8');
   const nl = original.includes('\r\n') ? '\r\n' : '\n';
@@ -166,7 +173,7 @@ async function procesarHtml(htmlPath) {
     const { indent, srcs, enBody } = tramo;
     tramo = null;
     const defer = enBody ? ' defer' : '';
-    if (srcs.length === 1) { salida.push(`${indent}<script${defer} src="${srcs[0]}"></script>`); return; }
+    if (srcs.length === 1) { salida.push(`${indent}<script${defer} src="${await srcVersionado(htmlPath, srcs[0])}"></script>`); return; }
     const limpios = srcs.map(s => s.split('?')[0]);
     const { nombre, version } = await escribirPaquete(htmlPath, limpios);
     const prefijo = '../'.repeat(path.relative(ROOT, htmlPath).split(path.sep).length - 1);
@@ -180,7 +187,7 @@ async function procesarHtml(htmlPath) {
       for (const src of c.srcs) {
         if (await noFusionable(htmlPath, src)) {
           await cerrarTramo();
-          salida.push(`${c.indent}<script${enBody ? ' defer' : ''} src="${src}"></script>`);
+          salida.push(`${c.indent}<script${enBody ? ' defer' : ''} src="${await srcVersionado(htmlPath, src)}"></script>`);
           continue;
         }
         if (!tramo || tramo.enBody !== enBody) { await cerrarTramo(); tramo = { indent: c.indent, srcs: [], enBody }; }
