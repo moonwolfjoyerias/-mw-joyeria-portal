@@ -5,19 +5,14 @@
 // su compensación es Comisiones + Plan MW (no se toca nada de eso
 // aquí, ver js/comisiones-modelo.js y js/plan-mw-admin.js).
 //
-// ⚠️ Nota de arquitectura: este roster de "empleados de nómina" es
-// DISTINTO del registro de cuentas de login (js/cuentas-internas-modelo.js)
-// aunque representan a las mismas 9 personas (Staff01-07, Encargado, Admin) —
-// no se inventaron personas nuevas. Se mantienen separados a propósito
-// porque Nómina necesita su propio número de empleado, salario, fecha
-// de inicio y un flujo de alta/baja CON APROBACIÓN que no existe (ni
-// debe existir) para las cuentas de login — esas se crean/eliminan de
-// inmediato desde Configuración → Usuarios y permisos → Cuentas. Si
-// más adelante se conecta un backend real, lo natural es que ambos
-// registros referencien el mismo documento de persona; por ahora, en
-// localStorage, mantenerlos separados evita que borrar una cuenta de
-// login borre por accidente el historial de nómina de alguien, o
-// viceversa.
+// Quién sale en Nómina lo deciden las cuentas (Configuración → Usuarios y
+// permisos → Cuentas): SOLO las personas con cuenta activa de Staff,
+// Encargado o Admin. En Nómina no se da de alta ni de baja a nadie — ver
+// "CUENTAS → NÓMINA" en js/cuentas-internas-modelo.js y "EMPLEADOS ↔
+// CUENTAS" abajo. Nómina guarda sus datos de pago (número de empleado,
+// sueldo, fecha de inicio, método de pago); el nombre y el cargo salen de
+// la cuenta. Un empleado nunca se borra: sin cuenta queda inactivo, con
+// todo su historial.
 //
 // Reutiliza (no inventa reglas nuevas):
 // - js/admin-comun.js — abrirAutorizacionAdmin / registrarAuditoriaAdmin.
@@ -37,7 +32,6 @@ const NOMINA_EMPLEADOS_KEY = 'mw-nomina-empleados-v1';
 const NOMINA_CONCEPTOS_KEY = 'mw-nomina-conceptos-v1';
 const NOMINA_PERIODOS_KEY = 'mw-nomina-periodos-v1';
 const NOMINA_HISTORIAL_KEY = 'mw-nomina-historial-ajustes-v1';
-const NOMINA_SOLICITUDES_KEY = 'mw-nomina-solicitudes-v1';
 const NOMINA_BORRADOR_KEY = 'mw-nomina-borrador-v1';
 
 const CARGOS_NOMINA = { staff: 'Staff', encargado: 'Encargado', admin: 'Administrativo' };
@@ -70,20 +64,6 @@ function construirEmpleadosNominaEjemplo() {
   return [];
 }
 
-// Las personas de prueba que ya quedaron sembradas en proyectos
-// existentes (id → nombre original), para poder reconocerlas y
-// quitarlas. Si alguien ya renombró una para usarla con una persona
-// real, deja de contar como de prueba.
-const EMPLEADOS_NOMINA_DE_PRUEBA = {
-  'emp-staff01': 'Ana López', 'emp-staff02': 'Mariana Torres', 'emp-staff03': 'Carlos Reyes',
-  'emp-staff04': 'Fernanda Ibarra', 'emp-staff05': 'Jorge Salinas', 'emp-staff06': 'Paulina Gómez',
-  'emp-staff07': 'Luis Medina', 'emp-encargado01': 'Valentina Cruz', 'emp-admin01': 'Claudia'
-};
-
-function esEmpleadoNominaDePrueba(empleado) {
-  return !!empleado && EMPLEADOS_NOMINA_DE_PRUEBA[empleado.id] === empleado.nombre;
-}
-
 // ============================================================
 // SALARIO DIARIO Y HORA EXTRA — cálculo automático
 // ============================================================
@@ -93,7 +73,7 @@ function esEmpleadoNominaDePrueba(empleado) {
 // (diasPorSemana/horasPorDia), igual que marca el Art. 68 de la Ley
 // Federal del Trabajo — el tiempo extra se paga al DOBLE de la
 // tarifa ordinaria por hora. pagoHoraExtra se sigue guardando en el
-// empleado (se recalcula en crearEmpleadoNomina/editarEmpleadoNomina)
+// empleado (se recalcula en editarEmpleadoNomina)
 // solo para no romper nada que ya lo lea (ej. el comprobante en PDF).
 //
 // Sueldo POR SEMANA (el de siempre; también cuando el empleado no trae
@@ -147,7 +127,7 @@ function calcularSemanaEstimadaNomina(empleado) {
   return redondearCentavosNomina((Number(empleado.tarifaHora) || 0) * (Number(empleado.diasPorSemana) || 0) * (Number(empleado.horasPorDia) || 0));
 }
 
-// Cómo se muestra el sueldo en la ficha, la tabla y las solicitudes:
+// Cómo se muestra el sueldo en la ficha y la tabla:
 // "Salario base semanal", o "Pago por hora" + "Semana estimada".
 function textoSueldoNomina(empleado) {
   return esSueldoPorHoraNomina(empleado)
@@ -451,47 +431,6 @@ function existeNumeroEmpleado(numeroEmpleado, excluirId) {
   return obtenerEmpleadosNomina().some(e => e.numeroEmpleado.toLowerCase() === String(numeroEmpleado || '').toLowerCase() && e.id !== excluirId);
 }
 
-function crearEmpleadoNomina({ numeroEmpleado, nombre, cargo, fechaInicio, salarioBase, fotoUrl, metodoPago, diasPorSemana, horasPorDia, tipoSueldo, tarifaHora, datosPendientes }) {
-
-  numeroEmpleado = String(numeroEmpleado || '').trim();
-  nombre = String(nombre || '').trim();
-
-  if (!numeroEmpleado || !nombre || !cargo) {
-    return { ok: false, error: 'Número de empleado, nombre y cargo son obligatorios.' };
-  }
-  if (!CARGOS_NOMINA[cargo]) {
-    return { ok: false, error: 'El cargo no es válido.' };
-  }
-  if (existeNumeroEmpleado(numeroEmpleado)) {
-    return { ok: false, error: 'Ya existe un empleado con ese número.' };
-  }
-  const errorSueldo = validarSueldoNomina({ tipoSueldo, tarifaHora, diasPorSemana, horasPorDia });
-  if (errorSueldo) return { ok: false, error: errorSueldo };
-
-  const empleados = obtenerEmpleadosNomina();
-  const nuevo = {
-    id: `emp-${Date.now()}`,
-    numeroEmpleado,
-    nombre,
-    cargo,
-    fechaInicio: fechaInicio || new Date().toISOString().slice(0, 10),
-    fechaBaja: null,
-    ...camposSueldoNomina({ tipoSueldo, tarifaHora, salarioBase, diasPorSemana, horasPorDia }),
-    desfaseInicioEstado: null,
-    estado: 'activo',
-    fotoUrl: fotoUrl || '',
-    metodoPago: metodoPago || 'Efectivo'
-  };
-  if (datosPendientes) nuevo.datosPendientes = true;
-  nuevo.pagoHoraExtra = calcularTarifaHoraExtraEmpleado(nuevo);
-
-  empleados.push(nuevo);
-  guardarEmpleadosNomina(empleados);
-
-  return { ok: true, empleado: nuevo };
-
-}
-
 function editarEmpleadoNomina(id, cambios) {
 
   const empleados = obtenerEmpleadosNomina();
@@ -514,11 +453,10 @@ function editarEmpleadoNomina(id, cambios) {
   const errorSueldo = validarSueldoNomina(sueldo);
   if (errorSueldo) return { ok: false, error: errorSueldo };
 
+  // El nombre y el cargo salen de su cuenta: aquí no se cambian.
   const antes = { tipoSueldo: empleado.tipoSueldo, tarifaHora: empleado.tarifaHora, salarioBase: empleado.salarioBase };
   Object.assign(empleado, {
     numeroEmpleado: cambios.numeroEmpleado ?? empleado.numeroEmpleado,
-    nombre: cambios.nombre ?? empleado.nombre,
-    cargo: CARGOS_NOMINA[cambios.cargo] ? cambios.cargo : empleado.cargo,
     fechaInicio: cambios.fechaInicio ?? empleado.fechaInicio,
     ...camposSueldoNomina(sueldo),
     fotoUrl: cambios.fotoUrl ?? empleado.fotoUrl,
@@ -535,28 +473,6 @@ function editarEmpleadoNomina(id, cambios) {
   // registra en la auditoría con este texto.
   return { ok: true, empleado, cambioTipoSueldo: describirCambioTipoSueldoNomina(empleado.nombre, antes, empleado) };
 
-}
-
-// "Dar de baja" NUNCA borra nada — solo marca inactivo y conserva
-// todo el historial de nómina (periodos, ajustes, comprobantes).
-function darDeBajaEmpleadoNomina(id, fechaBaja) {
-  const empleados = obtenerEmpleadosNomina();
-  const empleado = empleados.find(e => e.id === id);
-  if (!empleado) return { ok: false, error: 'El empleado no existe.' };
-  empleado.estado = 'inactivo';
-  empleado.fechaBaja = fechaBaja || new Date().toISOString().slice(0, 10);
-  guardarEmpleadosNomina(empleados);
-  return { ok: true, empleado };
-}
-
-function reactivarEmpleadoNomina(id) {
-  const empleados = obtenerEmpleadosNomina();
-  const empleado = empleados.find(e => e.id === id);
-  if (!empleado) return { ok: false, error: 'El empleado no existe.' };
-  empleado.estado = 'activo';
-  empleado.fechaBaja = null;
-  guardarEmpleadosNomina(empleados);
-  return { ok: true, empleado };
 }
 
 // ============================================================
@@ -993,6 +909,9 @@ function registrarCambioEstadoNomina({ empleadoId, periodoKey, estadoAnterior, e
 // veces que hagan falta — sección 5).
 function enviarNominaAValidacion(empleadoId, periodoKey, { usuarioId, usuarioNombre }) {
 
+  const empleadoSinSueldo = obtenerEmpleadoNominaPorId(empleadoId);
+  if (faltaSueldoNomina(empleadoSinSueldo)) return { ok: false, error: sinSueldoNoSeEnviaNomina(empleadoSinSueldo.nombre) };
+
   const periodo = guardarPeriodoNomina({ ...obtenerPeriodoNomina(empleadoId, periodoKey) });
   const estadoAnterior = periodo.estadoNomina || 'pendiente';
 
@@ -1171,391 +1090,93 @@ function descartarBorradorNomina() {
 }
 
 // ============================================================
-// SOLICITUDES DE ALTA / BAJA
-// ============================================================
-
-function obtenerSolicitudesNomina() {
-  return NOMINA_SOLICITUDES_CACHE;
-}
-
-function guardarSolicitudesNomina(solicitudes) {
-  guardarNominaSolicitudesRepo(solicitudes);
-}
-
-function crearSolicitudAltaNomina({ nombre, fechaInicio, salarioBase, pagoHoraExtra, numeroEmpleado, cargo, fotoUrl, correo, celular, solicitadoPor, solicitadoPorId, tipoSueldo, tarifaHora, diasPorSemana, horasPorDia }) {
-
-  if (!nombre || !numeroEmpleado) {
-    return { ok: false, error: 'Nombre y número de empleado son obligatorios.' };
-  }
-  if (existeNumeroEmpleado(numeroEmpleado)) {
-    return { ok: false, error: 'Ya existe un empleado con ese número.' };
-  }
-  const errorSueldo = validarSueldoNomina({ tipoSueldo, tarifaHora, diasPorSemana, horasPorDia });
-  if (errorSueldo) return { ok: false, error: errorSueldo };
-  const sueldo = camposSueldoNomina({ tipoSueldo, tarifaHora, salarioBase, diasPorSemana, horasPorDia });
-
-  const solicitudes = obtenerSolicitudesNomina();
-  const nueva = {
-    id: `sol-${Date.now()}`,
-    tipo: 'alta',
-    empleadoId: null,
-    cuentaInternaId: null,
-    datosAlta: {
-      nombre, fechaInicio,
-      ...sueldo,
-      pagoHoraExtra: sueldo.tipoSueldo === 'hora' ? 2 * sueldo.tarifaHora : Number(pagoHoraExtra) || 0,
-      numeroEmpleado, cargo: cargo || 'staff',
-      fotoUrl: fotoUrl || '', correo: correo || '', celular: celular || ''
-    },
-    motivoBaja: null,
-    fechaEfectivaBaja: null,
-    observaciones: null,
-    estado: 'pendiente',
-    solicitadoPor,
-    solicitadoPorId: solicitadoPorId || null,
-    solicitadoPorRol: 'encargado',
-    fechaSolicitud: new Date().toISOString(),
-    revisadoPor: null,
-    revisadoPorId: null,
-    fechaResolucion: null,
-    motivoRechazo: null
-  };
-
-  solicitudes.unshift(nueva);
-  guardarSolicitudesNomina(solicitudes);
-
-  if (typeof registrarAuditoriaAdmin === 'function') {
-    registrarAuditoriaAdmin({ modulo: 'nomina', accion: 'solicitud_alta', descripcion: `Solicitud de alta creada: ${nombre} (${numeroEmpleado})` });
-  }
-  if (typeof agregarNotificacion === 'function') {
-    agregarNotificacion({
-      texto: `Nueva solicitud de alta: Encargado solicitó el alta de ${nombre}. Requiere revisión de Administración.`,
-      link: `admin-nomina.html?solicitud=${nueva.id}`,
-      rolDestino: 'admin',
-      origen: 'encargado'
-    });
-  }
-
-  return { ok: true, solicitud: nueva };
-
-}
-
-function crearSolicitudBajaNomina({ empleadoId, motivoBaja, fechaEfectivaBaja, observaciones, solicitadoPor, solicitadoPorId }) {
-
-  const empleado = obtenerEmpleadoNominaPorId(empleadoId);
-  if (!empleado) return { ok: false, error: 'El empleado no existe.' };
-  if (!motivoBaja) return { ok: false, error: 'El motivo de baja es obligatorio.' };
-
-  const solicitudes = obtenerSolicitudesNomina();
-  const nueva = {
-    id: `sol-${Date.now()}`,
-    tipo: 'baja',
-    empleadoId,
-    cuentaInternaId: null,
-    datosAlta: null,
-    motivoBaja,
-    fechaEfectivaBaja: fechaEfectivaBaja || new Date().toISOString().slice(0, 10),
-    observaciones: observaciones || '',
-    estado: 'pendiente',
-    solicitadoPor,
-    solicitadoPorId: solicitadoPorId || null,
-    solicitadoPorRol: 'encargado',
-    fechaSolicitud: new Date().toISOString(),
-    revisadoPor: null,
-    revisadoPorId: null,
-    fechaResolucion: null,
-    motivoRechazo: null
-  };
-
-  solicitudes.unshift(nueva);
-  guardarSolicitudesNomina(solicitudes);
-
-  if (typeof registrarAuditoriaAdmin === 'function') {
-    registrarAuditoriaAdmin({ modulo: 'nomina', accion: 'solicitud_baja', descripcion: `Solicitud de baja creada: ${nombreCompletoEmpleadoNomina(empleado)} (${empleado.numeroEmpleado})` });
-  }
-  if (typeof agregarNotificacion === 'function') {
-    agregarNotificacion({
-      texto: `Nueva solicitud de baja: Encargado solicitó la baja de ${nombreCompletoEmpleadoNomina(empleado)}. Requiere revisión de Administración.`,
-      link: `admin-nomina.html?solicitud=${nueva.id}`,
-      rolDestino: 'admin',
-      origen: 'encargado'
-    });
-  }
-
-  return { ok: true, solicitud: nueva };
-
-}
-
-function nombreCompletoEmpleadoNomina(empleado) {
-  return empleado ? empleado.nombre : '';
-}
-
-// Usuario/password iniciales de la cuenta que se crea al aprobar un
-// alta — mismo patrón ya usado para Emprendedoras/Líderes
-// (js/solicitudes-modelo.js → generarCredenciales): usuario corto +
-// password = usuario + iniciales del nombre.
-function generarCredencialesEmpleadoNomina(numeroEmpleado, nombre) {
-  const usuario = String(numeroEmpleado).toLowerCase().replace(/\s+/g, '');
-  const iniciales = String(nombre || '').trim().split(/\s+/).slice(0, 2).map(p => p.charAt(0).toUpperCase()).join('');
-  return { usuario, password: `${usuario}${iniciales}` };
-}
-
-// Único rol que puede aprobar/denegar — Administración. Al aprobar un
-// alta, además de crear el registro de nómina, crea automáticamente
-// la cuenta de acceso correspondiente (sección 4): Staff → subcuenta
-// de Staff (mismo sistema de cuentas internas que ya existe), Encargado/Admin
-// → cuenta normal — nunca deja que Encargado cree cuentas directamente.
-async function aprobarSolicitudNomina(id, { usuarioAdminId, usuarioAdminNombre }) {
-
-  const solicitudes = obtenerSolicitudesNomina();
-  const solicitud = solicitudes.find(s => s.id === id);
-  if (!solicitud) return { ok: false, error: 'La solicitud no existe.' };
-  if (solicitud.estado !== 'pendiente') return { ok: false, error: 'Esta solicitud ya fue resuelta.' };
-
-  let empleadoResultante = null;
-
-  if (solicitud.tipo === 'alta') {
-
-    // Una solicitud de antes de este cambio no trae días ni horas: se
-    // crea como antes (6 y 8) pero queda marcada "Falta completar
-    // datos" para que se capturen al editarlo.
-    const datosAlta = solicitud.datosAlta || {};
-    const esVieja = !datosAlta.tipoSueldo && !(Number(datosAlta.diasPorSemana) > 0 && Number(datosAlta.horasPorDia) > 0);
-    const resultado = crearEmpleadoNomina(esVieja ? { ...datosAlta, diasPorSemana: 6, horasPorDia: 8, datosPendientes: true } : datosAlta);
-    if (!resultado.ok) return resultado;
-    solicitud.empleadoId = resultado.empleado.id;
-    empleadoResultante = resultado.empleado;
-
-    if (typeof crearCuentaInterna === 'function') {
-      const { usuario, password } = generarCredencialesEmpleadoNomina(resultado.empleado.numeroEmpleado, resultado.empleado.nombre);
-      const cuenta = await crearCuentaInterna({
-        usuario, password,
-        nombre: resultado.empleado.nombre,
-        rol: resultado.empleado.cargo, // 'staff' | 'encargado' | 'admin' — mismos valores en ambos catálogos
-        empleadoNominaId: resultado.empleado.id
-      });
-      if (cuenta.ok) solicitud.cuentaInternaId = cuenta.cuenta.id;
-    }
-
-  } else {
-
-    const resultado = darDeBajaEmpleadoNomina(solicitud.empleadoId, solicitud.fechaEfectivaBaja);
-    if (!resultado.ok) return resultado;
-    empleadoResultante = resultado.empleado;
-
-    if (typeof obtenerCuentaInternaPorEmpleadoNomina === 'function' && typeof desactivarCuentaInterna === 'function') {
-      const cuenta = obtenerCuentaInternaPorEmpleadoNomina(solicitud.empleadoId);
-      if (cuenta) {
-        await desactivarCuentaInterna(cuenta.id);
-        solicitud.cuentaInternaId = cuenta.id;
-      }
-    }
-
-  }
-
-  solicitud.estado = 'aprobada';
-  solicitud.revisadoPor = usuarioAdminNombre;
-  solicitud.revisadoPorId = usuarioAdminId;
-  solicitud.fechaResolucion = new Date().toISOString();
-  guardarSolicitudesNomina(solicitudes);
-
-  if (typeof registrarAuditoriaAdmin === 'function') {
-    registrarAuditoriaAdmin({
-      modulo: 'nomina',
-      accion: solicitud.tipo === 'alta' ? 'aprobar_alta' : 'aprobar_baja',
-      descripcion: `Solicitud de ${solicitud.tipo} aprobada por ${usuarioAdminNombre}`
-    });
-  }
-  if (typeof agregarNotificacion === 'function') {
-    const nombreEmpleado = solicitud.tipo === 'alta' ? solicitud.datosAlta.nombre : nombreCompletoEmpleadoNomina(empleadoResultante);
-    agregarNotificacion({
-      texto: solicitud.tipo === 'alta' ? `Alta aprobada: la solicitud de alta de ${nombreEmpleado} fue aprobada y su cuenta ya está creada.` : `Baja aprobada: la solicitud de baja de ${nombreEmpleado} fue aprobada.`,
-      link: `encargado-nomina.html?solicitud=${solicitud.id}`,
-      rolDestino: 'encargado',
-      tipo: 'nomina'
-    });
-  }
-
-  return { ok: true, solicitud };
-
-}
-
-function rechazarSolicitudNomina(id, { motivo, usuarioAdminId, usuarioAdminNombre }) {
-
-  const solicitudes = obtenerSolicitudesNomina();
-  const solicitud = solicitudes.find(s => s.id === id);
-  if (!solicitud) return { ok: false, error: 'La solicitud no existe.' };
-  if (solicitud.estado !== 'pendiente') return { ok: false, error: 'Esta solicitud ya fue resuelta.' };
-  if (!motivo) return { ok: false, error: 'El motivo del rechazo es obligatorio.' };
-
-  solicitud.estado = 'rechazada';
-  solicitud.motivoRechazo = motivo;
-  solicitud.revisadoPor = usuarioAdminNombre;
-  solicitud.revisadoPorId = usuarioAdminId;
-  solicitud.fechaResolucion = new Date().toISOString();
-  guardarSolicitudesNomina(solicitudes);
-
-  if (typeof registrarAuditoriaAdmin === 'function') {
-    registrarAuditoriaAdmin({
-      modulo: 'nomina',
-      accion: solicitud.tipo === 'alta' ? 'rechazar_alta' : 'rechazar_baja',
-      descripcion: `Solicitud de ${solicitud.tipo} rechazada por ${usuarioAdminNombre} — ${motivo}`
-    });
-  }
-  if (typeof agregarNotificacion === 'function') {
-    const nombreEmpleado = solicitud.tipo === 'alta' ? solicitud.datosAlta.nombre : nombreCompletoEmpleadoNomina(obtenerEmpleadoNominaPorId(solicitud.empleadoId));
-    agregarNotificacion({
-      texto: solicitud.tipo === 'alta' ? `Alta denegada: la solicitud de alta de ${nombreEmpleado} fue denegada. Motivo: ${motivo}` : `Baja denegada: la solicitud de baja de ${nombreEmpleado} fue denegada. Motivo: ${motivo}`,
-      link: `encargado-nomina.html?solicitud=${solicitud.id}`,
-      rolDestino: 'encargado',
-      tipo: 'nomina'
-    });
-  }
-
-  return { ok: true, solicitud };
-
-}
-
-// ============================================================
-// EMPLEADOS ↔ CUENTAS INTERNAS
+// EMPLEADOS ↔ CUENTAS
 // ============================================================
 //
-// Cada persona con cuenta interna (Configuración → Usuarios y permisos,
-// o un alta aprobada en Nómina → Solicitudes) debe tener su registro de
-// Nómina — de ahí sale también la lista de personas de Actividades del
-// Staff y la identificación "¿Quién eres?" de Staff. Se enlazan en los
-// dos sentidos: cuenta.empleadoNominaId y empleado.cuentaInternaId.
-//
-// Solo Admin puede leer las cuentas (users/{uid}, ver firestore.rules),
-// así que la revisión vive en Admin → Nómina, y nada se aplica sin que
-// Admin lo confirme: por ejemplo, la cuenta general compartida de Staff
-// no es una persona y no debe tener nómina.
+// La lista de Nómina muestra SOLO empleados activos ligados a una cuenta.
+// Administración (la única que puede leer las cuentas) la pone al día sola
+// al abrir Nómina: sincronizarNominaConCuentas. Encargado no lee cuentas:
+// ve lo que quedó de la última vez que Administración la abrió (o de
+// Configuración → Cuentas, que también avisa a Nómina al momento).
 
-function _normalizarNombreNomina(texto) {
-  return String(texto || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+const FALTA_CAPTURAR_SUELDO_NOMINA = 'Falta capturar sueldo';
+
+// ¿Sale en Nómina? Solo activo y ligado a una cuenta.
+function empleadoEnNomina(empleado) {
+  return !!empleado && (empleado.estado || 'activo') === 'activo' && !!empleado.cuentaInternaId;
 }
 
+function empleadosEnNomina(empleados = obtenerEmpleadosNomina()) {
+  return empleados.filter(empleadoEnNomina);
+}
+
+// Empleado creado desde su cuenta al que todavía no se le captura el sueldo.
+function faltaSueldoNomina(empleado) {
+  return !!empleado && empleado.datosPendientes === true;
+}
+
+function sinSueldoNoSeEnviaNomina(nombre) {
+  return `${FALTA_CAPTURAR_SUELDO_NOMINA} de ${nombre}: complétalo en Datos → Empleados antes de enviar su nómina a validación.`;
+}
+
+// El registro de Nómina de una cuenta (Mi cuenta de Staff, Actividades del
+// Staff…): el ligado por id o el que se creó para ella (emp-<cuenta>).
 function empleadoNominaDeCuenta(cuenta, empleados = obtenerEmpleadosNomina()) {
   if (!cuenta) return null;
+  const ids = [cuenta.id, cuenta.firebaseUid].filter(Boolean);
   return (cuenta.empleadoNominaId && empleados.find(e => e.id === cuenta.empleadoNominaId))
-    || empleados.find(e => e.cuentaInternaId && e.cuentaInternaId === cuenta.id)
+    || empleados.find(e => e.cuentaInternaId && ids.includes(e.cuentaInternaId))
+    || (typeof idEmpleadoDeCuentaNomina === 'function' && cuenta.id ? empleados.find(e => e.id === idEmpleadoDeCuentaNomina(cuenta)) : null)
     || null;
 }
 
-// { sinEmpleado: [{ cuenta, coincide }], dePrueba: [empleado] }
-// - sinEmpleado: cuentas activas sin registro de Nómina; `coincide` es
-//   un empleado ya existente, sin cuenta, con exactamente el mismo
-//   nombre (se enlaza en vez de crear otro).
-// - dePrueba: personas de prueba que no están enlazadas a ninguna cuenta.
-function revisarEmpleadosNominaContraCuentas() {
-  const cuentas = (typeof obtenerCuentasInternas === 'function' ? obtenerCuentasInternas() : [])
-    .filter(c => c.activa !== false && CARGOS_NOMINA[c.rol] && !c.sinNomina);
-  const empleados = obtenerEmpleadosNomina();
-  const enlazados = new Set();
-  const sinCuenta = [];
-  cuentas.forEach((cuenta) => {
-    const empleado = empleadoNominaDeCuenta(cuenta, empleados);
-    if (empleado) enlazados.add(empleado.id);
-    else sinCuenta.push(cuenta);
-  });
-  const sinEmpleado = sinCuenta.map((cuenta) => {
-    const coincide = empleados.find(e => !enlazados.has(e.id) && !e.cuentaInternaId
-      && _normalizarNombreNomina(e.nombre) === _normalizarNombreNomina(cuenta.nombre)) || null;
-    if (coincide) enlazados.add(coincide.id);
-    return { cuenta, coincide };
-  });
-  const dePrueba = empleados.filter(e => esEmpleadoNominaDePrueba(e) && !enlazados.has(e.id));
-  // Activos que ya no corresponden a ninguna cuenta con acceso (eliminada,
-  // sin acceso o marcada sin nómina): las bajas solo se hacen en Cuentas.
-  const activosSinCuenta = empleados.filter(e => e.estado === 'activo' && !enlazados.has(e.id) && !dePrueba.includes(e));
-  return { sinEmpleado, dePrueba, sinCuenta: activosSinCuenta };
+// Lo que falta para que Nómina quede igual que las cuentas (vacío si las
+// cuentas no se pudieron leer completas: así nunca se deja inactivo a nadie
+// por un error de red).
+function cambiosNominaConCuentas() {
+  if (typeof diferenciasNominaConCuentas !== 'function' || typeof obtenerCuentasInternas !== 'function') return [];
+  if (typeof CUENTAS_INTERNAS_COMPLETAS !== 'undefined' && !CUENTAS_INTERNAS_COMPLETAS) return [];
+  const cuentas = obtenerCuentasInternas();
+  if (!cuentas.length) return [];
+  return diferenciasNominaConCuentas(cuentas, obtenerEmpleadosNomina(), new Date());
 }
 
-function siguienteNumeroEmpleadoNomina(empleados = obtenerEmpleadosNomina()) {
-  const maximo = empleados.reduce((max, e) => {
-    const m = /^EMP(\d+)$/i.exec(String(e.numeroEmpleado || ''));
-    return m ? Math.max(max, Number(m[1])) : max;
-  }, 0);
-  return 'EMP' + String(maximo + 1).padStart(3, '0');
+let _huellaSincronizacionCuentasNomina = '';
+
+// Al abrir Nómina (Administración): aplica lo que falte, sin preguntar. Cada
+// grupo de cambios se intenta una sola vez por página. Regresa lo escrito.
+async function sincronizarNominaConCuentas() {
+  const cambios = cambiosNominaConCuentas();
+  if (!cambios.length) return [];
+  const huella = JSON.stringify(cambios.map(c => [c.tipo, c.id, c.campos]));
+  if (huella === _huellaSincronizacionCuentasNomina) return [];
+  _huellaSincronizacionCuentasNomina = huella;
+  const escritos = await aplicarCambiosCuentasNominaRepo(cambios);
+  if (typeof registrarAuditoriaAdmin === 'function' && typeof TEXTO_CAMBIO_CUENTA_NOMINA !== 'undefined') {
+    escritos.forEach(({ cambio }) => registrarAuditoriaAdmin({ modulo: 'nomina', accion: `cuenta_${cambio.tipo}_empleado`, descripcion: `${TEXTO_CAMBIO_CUENTA_NOMINA[cambio.tipo]}: ${cambio.nombre}` }));
+  }
+  return escritos;
 }
 
-// agregar: [{ cuentaId, salarioBase, fechaInicio }] — crea el empleado
-// (o enlaza el que ya coincide por nombre). sinNominaIds: cuentas que no
-// son una persona con sueldo (p. ej. la cuenta general compartida de
-// Staff) — se marcan para no volver a sugerirlas. quitarIds: personas de
-// prueba a borrar, junto con sus semanas e historial de prueba.
-async function aplicarRevisionEmpleadosNomina({ agregar = [], sinNominaIds = [], quitarIds = [], inactivarIds = [] }) {
-  const revision = revisarEmpleadosNominaContraCuentas();
-  const quitar = new Set(quitarIds.filter(id => revision.dePrueba.some(e => e.id === id)));
-  let empleados = obtenerEmpleadosNomina().filter(e => !quitar.has(e.id));
-  const cuentasEnlazadas = [];
-  const creados = [];
+// Quien ya no sale en Nómina (sin cuenta o sin acceso) pero tiene semanas
+// guardadas sin pagar: [{ empleado, semanas: [periodoKey…] }] para el aviso
+// de Administración.
+function semanasSinPagarSinCuentaNomina(empleados = obtenerEmpleadosNomina(), periodos = obtenerPeriodosNomina()) {
+  return empleados
+    .filter(e => !empleadoEnNomina(e))
+    .map(e => ({
+      empleado: e,
+      semanas: Object.values(periodos)
+        .filter(p => p && p.empleadoId === e.id && p.estadoNomina !== 'pagado' && p.estadoPago?.estado !== 'pagada')
+        .map(p => p.periodoKey)
+        .sort()
+    }))
+    .filter(x => x.semanas.length > 0)
+    .sort((a, b) => a.empleado.nombre.localeCompare(b.empleado.nombre));
+}
 
-  agregar.forEach(({ cuentaId, salarioBase, fechaInicio }, i) => {
-    const pendiente = revision.sinEmpleado.find(r => r.cuenta.id === cuentaId);
-    if (!pendiente) return;
-    let empleado = pendiente.coincide && empleados.find(e => e.id === pendiente.coincide.id);
-    if (empleado) {
-      empleado.cuentaInternaId = pendiente.cuenta.id;
-    } else {
-      empleado = {
-        id: `emp-${Date.now()}-${i}`,
-        numeroEmpleado: siguienteNumeroEmpleadoNomina(empleados),
-        nombre: pendiente.cuenta.nombre,
-        cargo: pendiente.cuenta.rol,
-        fechaInicio: fechaInicio || String(pendiente.cuenta.fechaAlta || new Date().toISOString()).slice(0, 10),
-        fechaBaja: null,
-        salarioBase: Math.max(0, Number(salarioBase) || 0),
-        diasPorSemana: 6,
-        horasPorDia: 8,
-        desfaseInicioEstado: null,
-        estado: 'activo',
-        fotoUrl: '',
-        metodoPago: 'Efectivo',
-        cuentaInternaId: pendiente.cuenta.id
-      };
-      empleado.pagoHoraExtra = calcularTarifaHoraExtraEmpleado(empleado);
-      empleados = [...empleados, empleado];
-      creados.push(empleado);
-    }
-    cuentasEnlazadas.push({ cuenta: pendiente.cuenta, empleadoId: empleado.id });
-  });
-
-  const inactivar = new Set(inactivarIds.filter(id => revision.sinCuenta.some(e => e.id === id)));
-  const hoyBaja = new Date().toISOString().slice(0, 10);
-  empleados.forEach((e) => { if (inactivar.has(e.id)) { e.estado = 'inactivo'; e.fechaBaja = hoyBaja; } });
-
-  guardarEmpleadosNomina(empleados);
-
-  if (quitar.size) {
-    const periodos = obtenerPeriodosNomina();
-    const periodosSinPrueba = {};
-    Object.keys(periodos).forEach((clave) => { if (!quitar.has(periodos[clave].empleadoId)) periodosSinPrueba[clave] = periodos[clave]; });
-    guardarPeriodosNomina(periodosSinPrueba);
-    if (typeof guardarNominaHistorialAjustesRepo === 'function') guardarNominaHistorialAjustesRepo(NOMINA_HISTORIAL_AJUSTES_CACHE.filter(r => !quitar.has(r.empleadoId)));
-    if (typeof guardarNominaHistorialEstadosRepo === 'function') guardarNominaHistorialEstadosRepo(NOMINA_HISTORIAL_ESTADOS_CACHE.filter(r => !quitar.has(r.empleadoId)));
-  }
-
-  // El otro lado del enlace: la cuenta apunta a su empleado (o queda
-  // marcada como cuenta sin nómina).
-  const cambiosCuentas = [
-    ...cuentasEnlazadas.map(({ cuenta, empleadoId }) => ({ id: cuenta.id, cambio: { empleadoNominaId: empleadoId } })),
-    ...sinNominaIds.map(id => ({ id, cambio: { sinNomina: true } }))
-  ];
-  if (cambiosCuentas.length && typeof guardarCuentasInternas === 'function') {
-    const cuentas = obtenerCuentasInternas();
-    for (const { id, cambio } of cambiosCuentas) {
-      const enCache = cuentas.find(c => c.id === id);
-      if (!enCache) continue;
-      Object.assign(enCache, cambio);
-      if (typeof sincronizarPerfilCuentaInterna === 'function') {
-        try { await sincronizarPerfilCuentaInterna(enCache); } catch (error) { /* el enlace por empleado.cuentaInternaId ya basta */ }
-      }
-    }
-    guardarCuentasInternas(cuentas);
-  }
-
-  return { ok: true, creados: creados.length, enlazados: cuentasEnlazadas.length - creados.length, sinNomina: sinNominaIds.length, quitados: quitar.size, inactivos: inactivar.size };
+function textoSemanasSinPagarNomina({ empleado, semanas }) {
+  return `${empleado.nombre} ya no tiene cuenta y tiene ${semanas.length} semana${semanas.length === 1 ? '' : 's'} sin pagar.`;
 }
 
 // Arranca la carga de nomina-firestore-sync.js — tiene que ser AQUÍ (no

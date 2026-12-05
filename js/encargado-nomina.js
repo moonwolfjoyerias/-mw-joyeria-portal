@@ -9,12 +9,12 @@
 //   - No puede marcar la nómina como "Validado por Administración" —
 //     solo puede enviarla a validación (enviarNominaAValidacion).
 //   - Sí tiene acceso a DATOS → Empleados/Conceptos: puede ver y
-//     editar los datos de un empleado y agregar/editar/desactivar
-//     conceptos de nómina libremente (igual que Administración), pero
-//     NUNCA puede dar de alta un empleado nuevo ni darlo de baja
-//     directamente — "Dar de baja" desde aquí abre la misma solicitud
-//     de baja de "Mis solicitudes de empleados" (Encargado solicita →
-//     Administración aprueba/deniega → el sistema ejecuta la acción).
+//     editar los datos de pago de un empleado y agregar/editar/desactivar
+//     conceptos de nómina libremente (igual que Administración).
+//   - Nadie da de alta ni de baja en Nómina: salen las personas con
+//     cuenta activa de Staff, Encargado o Admin (ver "CUENTAS → NÓMINA"
+//     en cuentas-internas-modelo.js). Encargado no puede leer las
+//     cuentas: ve la lista como la dejó Administración.
 
 let nomVista = 'lista';
 let nomDatosTab = 'empleados';
@@ -50,7 +50,6 @@ document.addEventListener('DOMContentLoaded', async () => {
       document.getElementById('nomVistaLista').hidden = nomVista !== 'lista';
       document.getElementById('nomVistaDetalle').hidden = nomVista !== 'detalle';
       document.getElementById('nomVistaDatos').hidden = nomVista !== 'datos';
-      document.getElementById('nomVistaSolicitudes').hidden = nomVista !== 'solicitudes';
       renderVistaActualNomina();
     });
   });
@@ -85,7 +84,6 @@ document.addEventListener('DOMContentLoaded', async () => {
 function renderVistaActualNomina() {
   if (nomVista === 'lista') renderTablaPrincipalNomina();
   else if (nomVista === 'datos') renderVistaDatosNomina();
-  else if (nomVista === 'solicitudes') renderVistaSolicitudesEmpleadosEncargado();
 }
 
 // ============================================================
@@ -129,7 +127,6 @@ function recuperarBorradorNomina() {
   document.getElementById('nomVistaLista').hidden = true;
   document.getElementById('nomVistaDetalle').hidden = false;
   document.getElementById('nomVistaDatos').hidden = true;
-  document.getElementById('nomVistaSolicitudes').hidden = true;
   renderVistaDetalleNomina();
 }
 
@@ -307,7 +304,8 @@ function renderTablaPrincipalNomina() {
   const cont = document.getElementById('nomTablaPrincipalBody');
   if (!cont) return;
 
-  let empleados = obtenerEmpleadosNomina();
+  // Solo quien tiene cuenta activa.
+  let empleados = empleadosEnNomina();
 
   if (nomFiltroCargo !== 'todos') empleados = empleados.filter(e => e.cargo === nomFiltroCargo);
 
@@ -326,13 +324,13 @@ function renderTablaPrincipalNomina() {
   }
 
   if (!filas.length) {
-    cont.innerHTML = `<tr><td colspan="4" class="catalog-empty-cell">No se encontraron empleados con ese filtro.</td></tr>`;
+    cont.innerHTML = `<tr><td colspan="4" class="catalog-empty-cell">${empleadosEnNomina().length ? 'No se encontraron empleados con ese filtro.' : 'Todavía no hay empleados de nómina. Cada cuenta activa de Staff, Encargado o Admin aparece aquí.'}</td></tr>`;
     return;
   }
 
   cont.innerHTML = filas.map(({ empleado: e, periodo: p }) => `
     <tr>
-      <td><strong>${escapeHTMLNomina(e.nombre)}</strong> <span class="catalog-product-id">${escapeHTMLNomina(e.numeroEmpleado)}</span>${e.estado === 'inactivo' ? ' <span class="catalog-product-id">· Inactivo</span>' : ''}</td>
+      <td><strong>${escapeHTMLNomina(e.nombre)}</strong> <span class="catalog-product-id">${escapeHTMLNomina(e.numeroEmpleado)}</span>${faltaSueldoNomina(e) ? ` <span class="badge badge-pendiente">${FALTA_CAPTURAR_SUELDO_NOMINA}</span>` : ''}</td>
       <td>${escapeHTMLNomina(CARGOS_NOMINA[e.cargo] || e.cargo)}</td>
       <td>${badgeEstadoNominaHTML(p?.estadoNomina || 'pendiente')}</td>
       <td><button class="btn btn-outline" style="width:auto;" data-nom-ver-detalle="${e.id}" type="button">Ver detalles →</button></td>
@@ -352,7 +350,6 @@ function abrirDetalleEmpleadoNomina(empleadoId) {
   document.getElementById('nomVistaLista').hidden = true;
   document.getElementById('nomVistaDetalle').hidden = false;
   document.getElementById('nomVistaDatos').hidden = true;
-  document.getElementById('nomVistaSolicitudes').hidden = true;
   renderVistaDetalleNomina();
 }
 
@@ -372,6 +369,7 @@ function renderVistaDetalleNomina() {
   const semanas = obtenerSemanasDisponibles(empleado.id);
   const estadoNomina = nomPeriodoEnEdicion.estadoNomina || 'pendiente';
   const puedeEnviarValidacion = estadoNomina === 'pendiente' || estadoNomina === 'correccion_solicitada';
+  const sinSueldo = faltaSueldoNomina(empleado);
 
   cont.innerHTML = `
     <button class="btn btn-outline" id="nomVolverBtn" style="width:auto;margin-bottom:1rem;" type="button">← Volver a la lista</button>
@@ -385,8 +383,9 @@ function renderVistaDetalleNomina() {
           ${nomPeriodoEnEdicion.validacionAdmin ? `<p class="cfg-card-sub" style="margin-top:4px;">Validada por ${escapeHTMLNomina(nomPeriodoEnEdicion.validacionAdmin.usuarioNombre)} el ${formatearFechaHoraNomina(nomPeriodoEnEdicion.validacionAdmin.fecha)}.</p>` : ''}
           ${estadoNomina === 'correccion_solicitada' && nomPeriodoEnEdicion.comentarioCorreccion ? `<p class="cfg-card-sub" style="margin-top:4px;"><strong>Comentario de Administración:</strong> ${escapeHTMLNomina(nomPeriodoEnEdicion.comentarioCorreccion)}</p>` : ''}
           ${estadoNomina === 'necesita_validacion_admin' ? `<p class="cfg-card-sub" style="margin-top:4px;">Esperando revisión de Administración. Puedes consultar esta nómina, pero no puedes marcarla como validada.</p>` : ''}
+          ${puedeEnviarValidacion && sinSueldo ? `<p class="cfg-card-sub" style="margin-top:6px;color:var(--mw-purple-dark);font-weight:600;">${escapeHTMLNomina(sinSueldoNoSeEnviaNomina(empleado.nombre))}</p>` : ''}
         </div>
-        ${puedeEnviarValidacion ? `<button class="btn btn-primary" id="nomEnviarValidacionBtn" type="button" style="width:auto;"><span class="icon-inline"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 12l5 5L20 6"/></svg></span> Validar nómina</button>` : ''}
+        ${puedeEnviarValidacion ? `<button class="btn btn-primary" id="nomEnviarValidacionBtn" type="button" style="width:auto;" ${sinSueldo ? `disabled title="${FALTA_CAPTURAR_SUELDO_NOMINA}"` : ''}><span class="icon-inline"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 12l5 5L20 6"/></svg></span> Validar nómina</button>` : ''}
       </div>
     </div>
 
@@ -1317,11 +1316,8 @@ function construirHTMLComprobanteNomina(empleado, periodo) {
 // ============================================================
 // VISTA: DATOS (Empleados / Conceptos de nómina)
 //
-// Encargado ve y edita los mismos catálogos que Administración, con una sola
-// diferencia: nunca puede dar de alta ni dar de baja un empleado
-// directamente. "Solicitar baja" desde aquí abre el mismo modal de
-// "Mis solicitudes de empleados" (pre-cargado con este empleado) en
-// vez de desactivarlo — Administración es quien aprueba.
+// Encargado ve y edita los mismos catálogos que Administración. En Nómina
+// nadie da de alta ni de baja: salen las cuentas activas.
 // ============================================================
 
 function renderVistaDatosNomina() {
@@ -1349,13 +1345,13 @@ function renderVistaDatosNomina() {
 function renderDatosEmpleadosEncargado() {
 
   const cont = document.getElementById('nomDatosEmpleados');
-  const empleados = obtenerEmpleadosNomina();
+  const empleados = empleadosEnNomina();
 
   cont.innerHTML = `
     <div class="cfg-card">
       <div>
         <h3 class="cfg-card-title" style="margin-bottom:0.15rem;">Empleados</h3>
-        <p class="cfg-card-sub" style="margin-bottom:0;">Puedes ver y editar sus datos. Las altas y bajas las hace solo Administración en Cuentas y permisos.</p>
+        <p class="cfg-card-sub" style="margin-bottom:0;">En Nómina salen solo las personas con cuenta activa de Staff, Encargado o Admin. Aquí no se da de alta ni de baja a nadie: solo se capturan sus datos de pago. El nombre y el cargo salen de su cuenta.</p>
       </div>
       <div class="catalog-table-wrap cfg-tabla-wrap" style="margin-top:10px;">
         <table class="catalog-table">
@@ -1369,12 +1365,13 @@ function renderDatosEmpleadosEncargado() {
                 <td>${formatearFechaNomina(e.fechaInicio)}</td>
                 <td>${htmlSueldoCortoNomina(e)}</td>
                 <td>${fmtMoneyNomina(e.pagoHoraExtra)}</td>
-                <td><span class="badge ${e.estado === 'activo' ? 'badge-pagada' : 'badge-pendiente'}">${ESTADOS_EMPLEADO_NOMINA[e.estado]}</span></td>
+                <td><span class="badge badge-pagada">${ESTADOS_EMPLEADO_NOMINA.activo}</span>${faltaSueldoNomina(e) ? ` <span class="badge badge-pendiente">${FALTA_CAPTURAR_SUELDO_NOMINA}</span>` : ''}</td>
                 <td style="white-space:nowrap;">
-                  <button type="button" class="comm-icon-btn" data-nom-editar-empleado="${e.id}" title="Editar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 20h4L18 10l-4-4L4 16v4z"/><path d="M13 7l4 4"/></svg></button>
+                  <button type="button" class="comm-icon-btn" data-nom-editar-empleado="${e.id}" title="${faltaSueldoNomina(e) ? 'Capturar sueldo' : 'Editar'}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 20h4L18 10l-4-4L4 16v4z"/><path d="M13 7l4 4"/></svg></button>
                 </td>
               </tr>
             `).join('')}
+            ${empleados.length ? '' : '<tr><td colspan="8" class="catalog-empty-cell">Todavía no hay empleados de nómina. Cada cuenta activa de Staff, Encargado o Admin aparece aquí.</td></tr>'}
           </tbody>
         </table>
       </div>
@@ -1382,10 +1379,6 @@ function renderDatosEmpleadosEncargado() {
   `;
 
   cont.querySelectorAll('[data-nom-editar-empleado]').forEach(btn => btn.addEventListener('click', () => abrirModalEmpleadoNomina(btn.getAttribute('data-nom-editar-empleado'))));
-  cont.querySelectorAll('[data-nom-solicitar-baja]').forEach(btn => btn.addEventListener('click', () => {
-    const empleado = obtenerEmpleadoNominaPorId(btn.getAttribute('data-nom-solicitar-baja'));
-    if (empleado) abrirModalSolicitudBajaEncargado([empleado]);
-  }));
 
 }
 
@@ -1395,7 +1388,8 @@ function abrirModalEmpleadoNomina(id) {
   const box = document.getElementById('modalBox');
   if (!overlay || !box) return;
 
-  const empleado = id ? obtenerEmpleadoNominaPorId(id) : null;
+  const empleado = obtenerEmpleadoNominaPorId(id);
+  if (!empleado) return;
   let fotoEmpleadoData = empleado?.fotoUrl || '';
   const inicialesEmpleado = obtenerInicialesNomina(empleado?.nombre || 'Empleado');
   const avatarEmpleado = fotoEmpleadoData
@@ -1406,17 +1400,11 @@ function abrirModalEmpleadoNomina(id) {
   box.innerHTML = `
     <button class="modal-close" data-close>&times;</button>
     <div class="auth-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 20h4L18 10l-4-4L4 16v4z"/><path d="M13 7l4 4"/></svg></div>
-    <h3>Editar empleado</h3>
+    <h3>${faltaSueldoNomina(empleado) ? 'Capturar sueldo' : 'Editar empleado'}</h3>
     <div class="cfg-form-grid" style="margin-top:10px;">
-      <label class="cfg-span-2">Nombre completo<input type="text" id="nomEmpNombre" value="${escapeHTMLNomina(empleado?.nombre || '')}"></label>
+      <label class="cfg-span-2">Nombre completo (de su cuenta)<input type="text" id="nomEmpNombre" value="${escapeHTMLNomina(empleado.nombre || '')}" readonly disabled></label>
       <label>Número de empleado<input type="text" id="nomEmpNumero" value="${escapeHTMLNomina(empleado?.numeroEmpleado || '')}" placeholder="Ej. EMP010"></label>
-      <label>Cargo
-        <select id="nomEmpCargo">
-          <option value="staff" ${empleado?.cargo === 'staff' ? 'selected' : ''}>Staff</option>
-          <option value="encargado" ${empleado?.cargo === 'encargado' ? 'selected' : ''}>Encargado</option>
-          <option value="admin" ${empleado?.cargo === 'admin' ? 'selected' : ''}>Administrativo</option>
-        </select>
-      </label>
+      <label>Cargo (de su cuenta)<input type="text" id="nomEmpCargo" value="${escapeHTMLNomina(CARGOS_NOMINA[empleado.cargo] || empleado.cargo)}" readonly disabled></label>
       <label>Fecha de inicio<input type="date" id="nomEmpFechaInicio" value="${empleado?.fechaInicio || new Date().toISOString().slice(0, 10)}"></label>
       <label>Tipo de sueldo
         <select id="nomEmpTipoSueldo">
@@ -1521,12 +1509,9 @@ function abrirModalEmpleadoNomina(id) {
 
   document.getElementById('nomEmpGuardarBtn')?.addEventListener('click', () => {
 
-    if (!empleado) return; // Encargado nunca da de alta directamente
-
+    // El nombre y el cargo no van: salen de su cuenta.
     const datos = {
-      nombre: document.getElementById('nomEmpNombre').value.trim(),
       numeroEmpleado: document.getElementById('nomEmpNumero').value.trim(),
-      cargo: document.getElementById('nomEmpCargo').value,
       fechaInicio: document.getElementById('nomEmpFechaInicio').value,
       ...leerSueldoFormNomina(),
       metodoPago: document.getElementById('nomEmpMetodoPago').value,
@@ -1546,7 +1531,7 @@ function abrirModalEmpleadoNomina(id) {
       registrarAuditoriaEncargado({
         modulo: 'nomina',
         accion: 'editar_empleado',
-        descripcion: `Empleado editado: ${datos.nombre} (${datos.numeroEmpleado})`
+        descripcion: `Empleado editado: ${empleado.nombre} (${datos.numeroEmpleado})`
       });
     }
 
@@ -1709,247 +1694,6 @@ function abrirModalConceptoNomina(id) {
     cerrar();
     mostrarToast(concepto ? 'Concepto actualizado.' : 'Concepto agregado.');
     renderDatosConceptosEncargado();
-  });
-
-}
-
-// ============================================================
-// MIS SOLICITUDES DE EMPLEADOS (alta/baja)
-//
-// Encargado solo solicita y consulta — nunca aprueba/deniega, eso es
-// exclusivo de Administración (ver js/admin-nomina.js). Este módulo es
-// independiente del de solicitudes de inscripción de
-// Emprendedoras/Líderes (js/solicitudes-modelo.js).
-// ============================================================
-
-function renderVistaSolicitudesEmpleadosEncargado() {
-
-  const cont = document.getElementById('nomVistaSolicitudes');
-  if (!cont) return;
-
-  const solicitudes = obtenerSolicitudesNomina().filter(s => s.solicitadoPorId === ENCARGADO_IDENTIDAD.usuarioId || s.solicitadoPorRol === 'encargado');
-  const altas = solicitudes.filter(s => s.tipo === 'alta');
-  const bajas = solicitudes.filter(s => s.tipo === 'baja');
-  const empleadosActivos = obtenerEmpleadosNomina().filter(e => e.estado === 'activo');
-
-  const nombreSolicitud = (s) => s.tipo === 'alta' ? s.datosAlta.nombre : (obtenerEmpleadoNominaPorId(s.empleadoId)?.nombre || '—');
-
-  const filaSolicitud = (s) => `
-    <tr>
-      <td>${escapeHTMLNomina(nombreSolicitud(s))}</td>
-      <td>${s.tipo === 'alta' ? 'Alta' : 'Baja'}</td>
-      <td>${formatearFechaHoraNomina(s.fechaSolicitud)}</td>
-      <td><span class="badge ${s.estado === 'pendiente' ? 'badge-pendiente' : (s.estado === 'aprobada' ? 'badge-pagada' : 'badge-correccion')}">${s.estado === 'pendiente' ? 'Pendiente' : s.estado === 'aprobada' ? 'Aprobada' : 'Denegada'}</span></td>
-      <td>${s.fechaResolucion ? formatearFechaHoraNomina(s.fechaResolucion) : '—'}</td>
-      <td>${escapeHTMLNomina(s.motivoRechazo || '—')}</td>
-      <td>${escapeHTMLNomina(s.revisadoPor || '—')}</td>
-    </tr>
-  `;
-
-  cont.innerHTML = `
-    <div class="cfg-card">
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
-        <div>
-          <h3 class="cfg-card-title" style="margin-bottom:0.15rem;">Altas de empleados</h3>
-          <p class="cfg-card-sub" style="margin-bottom:0;">Solicitudes anteriores. Ahora las altas las hace solo Administración en Cuentas y permisos.</p>
-        </div>
-      </div>
-      <div class="catalog-table-wrap cfg-tabla-wrap" style="margin-top:10px;">
-        <table class="catalog-table">
-          <thead><tr><th>Empleado</th><th>Tipo</th><th>Fecha</th><th>Estado</th><th>Fecha de resolución</th><th>Comentario/motivo de Administración</th><th>Administrador que resolvió</th></tr></thead>
-          <tbody>
-            ${altas.length ? altas.map(filaSolicitud).join('') : `<tr><td colspan="7" class="catalog-empty-cell">Todavía no has solicitado ninguna alta.</td></tr>`}
-          </tbody>
-        </table>
-      </div>
-    </div>
-
-    <div class="cfg-card" style="margin-top:1.1rem;">
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
-        <div>
-          <h3 class="cfg-card-title" style="margin-bottom:0.15rem;">Bajas de empleados</h3>
-          <p class="cfg-card-sub" style="margin-bottom:0;">Solicitudes anteriores. Ahora las bajas las hace solo Administración en Cuentas y permisos (el historial del empleado nunca se elimina).</p>
-        </div>
-      </div>
-      <div class="catalog-table-wrap cfg-tabla-wrap" style="margin-top:10px;">
-        <table class="catalog-table">
-          <thead><tr><th>Empleado</th><th>Tipo</th><th>Fecha</th><th>Estado</th><th>Fecha de resolución</th><th>Comentario/motivo de Administración</th><th>Administrador que resolvió</th></tr></thead>
-          <tbody>
-            ${bajas.length ? bajas.map(filaSolicitud).join('') : `<tr><td colspan="7" class="catalog-empty-cell">Todavía no has solicitado ninguna baja.</td></tr>`}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  `;
-
-
-}
-
-function abrirModalSolicitudAltaEncargado() {
-
-  const overlay = document.getElementById('modalOverlay');
-  const box = document.getElementById('modalBox');
-  if (!overlay || !box) return;
-
-  let fotoAltaData = '';
-
-  box.style.maxWidth = '460px';
-  box.innerHTML = `
-    <button class="modal-close" data-close>&times;</button>
-    <div class="auth-icon">＋</div>
-    <h3>Solicitar alta de empleado</h3>
-    <p class="modal-sub">Queda pendiente de aprobación de Administración — no crea la cuenta de inmediato.</p>
-    <div class="cfg-form-grid" style="margin-top:10px;">
-      <label class="cfg-span-2">Nombre completo<input type="text" id="nomSolAltaNombre"></label>
-      <label>Número de empleado<input type="text" id="nomSolAltaNumero" placeholder="Ej. EMP010"></label>
-      <label>Puesto / rol
-        <select id="nomSolAltaCargo">
-          <option value="staff">Staff</option>
-          <option value="encargado">Encargado</option>
-          <option value="admin">Administrativo</option>
-        </select>
-      </label>
-      <label>Fecha de ingreso<input type="date" id="nomSolAltaFecha" value="${new Date().toISOString().slice(0, 10)}"></label>
-      <label>Tipo de sueldo
-        <select id="nomSolAltaTipoSueldo">
-          <option value="semana">Por semana</option>
-          <option value="hora">Por hora</option>
-        </select>
-      </label>
-      <label id="nomSolAltaSalarioCampo">Salario base semanal<input type="number" step="0.01" id="nomSolAltaSalario" value="0"></label>
-      <label id="nomSolAltaTarifaCampo" style="display:none;">Pago por hora<input type="number" step="0.01" min="0" id="nomSolAltaTarifaHora"></label>
-      <label id="nomSolAltaHoraExtraCampo">Pago por hora extra<input type="number" step="0.01" id="nomSolAltaHoraExtra" value="0"></label>
-      <label>Días laborados por semana<input type="number" step="1" min="1" max="7" id="nomSolAltaDias"></label>
-      <label>Horas por turno<input type="number" step="0.5" min="1" id="nomSolAltaHoras"></label>
-      <div class="cfg-span-2" id="nomSolAltaPreview" style="font-size:0.82rem;color:var(--mw-text-muted);margin-top:-6px;"></div>
-      <label>Correo electrónico<input type="email" id="nomSolAltaCorreo"></label>
-      <label>Número de celular<input type="tel" id="nomSolAltaCelular"></label>
-      <label class="cfg-span-2">Fotografía<input type="file" id="nomSolAltaFoto" accept="image/*"></label>
-    </div>
-    <div id="nomSolAltaError" class="auth-error" style="display:none;"></div>
-    <div style="display:flex;gap:10px;margin-top:14px;">
-      <button class="btn btn-outline" style="flex:1;" id="nomSolAltaCancelarBtn" type="button">Cancelar</button>
-      <button class="btn btn-primary" style="flex:1;" id="nomSolAltaConfirmarBtn" type="button">Enviar solicitud</button>
-    </div>
-  `;
-
-  overlay.classList.add('open');
-  const cerrar = () => overlay.classList.remove('open');
-  box.querySelector('[data-close]')?.addEventListener('click', cerrar);
-  document.getElementById('nomSolAltaCancelarBtn')?.addEventListener('click', cerrar);
-
-  const leerSueldoSolicitudNomina = () => ({
-    tipoSueldo: document.getElementById('nomSolAltaTipoSueldo').value,
-    tarifaHora: parseFloat(document.getElementById('nomSolAltaTarifaHora').value) || 0,
-    salarioBase: parseFloat(document.getElementById('nomSolAltaSalario').value) || 0,
-    diasPorSemana: parseFloat(document.getElementById('nomSolAltaDias').value) || 0,
-    horasPorDia: parseFloat(document.getElementById('nomSolAltaHoras').value) || 0
-  });
-  const actualizarSueldoSolicitud = () => {
-    const d = leerSueldoSolicitudNomina();
-    const porHora = d.tipoSueldo === 'hora';
-    document.getElementById('nomSolAltaSalarioCampo').style.display = porHora ? 'none' : '';
-    document.getElementById('nomSolAltaHoraExtraCampo').style.display = porHora ? 'none' : '';
-    document.getElementById('nomSolAltaTarifaCampo').style.display = porHora ? '' : 'none';
-    document.getElementById('nomSolAltaPreview').innerHTML = !(d.diasPorSemana > 0 && d.horasPorDia > 0)
-      ? FALTA_HORARIO_NOMINA
-      : (porHora ? `Semana normal estimada: <strong>${fmtMoneyNomina(calcularSemanaEstimadaNomina(d))}</strong>` : '');
-  };
-  ['nomSolAltaTipoSueldo', 'nomSolAltaTarifaHora', 'nomSolAltaSalario', 'nomSolAltaDias', 'nomSolAltaHoras'].forEach(id => {
-    document.getElementById(id)?.addEventListener('input', actualizarSueldoSolicitud);
-    document.getElementById(id)?.addEventListener('change', actualizarSueldoSolicitud);
-  });
-  actualizarSueldoSolicitud();
-
-  document.getElementById('nomSolAltaFoto')?.addEventListener('change', (e) => {
-    const archivo = e.target.files?.[0];
-    if (!archivo || !archivo.type.startsWith('image/')) return;
-    const lector = new FileReader();
-    lector.onload = () => { fotoAltaData = lector.result; };
-    lector.readAsDataURL(archivo);
-  });
-
-  document.getElementById('nomSolAltaConfirmarBtn')?.addEventListener('click', () => {
-    const datos = {
-      nombre: document.getElementById('nomSolAltaNombre').value.trim(),
-      numeroEmpleado: document.getElementById('nomSolAltaNumero').value.trim(),
-      cargo: document.getElementById('nomSolAltaCargo').value,
-      fechaInicio: document.getElementById('nomSolAltaFecha').value,
-      ...leerSueldoSolicitudNomina(),
-      pagoHoraExtra: parseFloat(document.getElementById('nomSolAltaHoraExtra').value) || 0,
-      correo: document.getElementById('nomSolAltaCorreo').value.trim(),
-      celular: document.getElementById('nomSolAltaCelular').value.trim(),
-      fotoUrl: fotoAltaData,
-      solicitadoPor: ENCARGADO_IDENTIDAD.usuarioNombre,
-      solicitadoPorId: ENCARGADO_IDENTIDAD.usuarioId
-    };
-    const error = document.getElementById('nomSolAltaError');
-    const resultado = crearSolicitudAltaNomina(datos);
-    if (!resultado.ok) {
-      error.style.display = 'block';
-      error.textContent = resultado.error;
-      return;
-    }
-    cerrar();
-    mostrarToast('Solicitud de alta enviada — pendiente de revisión de Administración.');
-    renderVistaSolicitudesEmpleadosEncargado();
-  });
-
-}
-
-function abrirModalSolicitudBajaEncargado(empleadosActivos) {
-
-  const overlay = document.getElementById('modalOverlay');
-  const box = document.getElementById('modalBox');
-  if (!overlay || !box) return;
-
-  box.style.maxWidth = '440px';
-  box.innerHTML = `
-    <button class="modal-close" data-close>&times;</button>
-    <div class="auth-icon danger">−</div>
-    <h3>Solicitar baja de empleado</h3>
-    <p class="modal-sub">No elimina al empleado de inmediato — queda pendiente de aprobación de Administración.</p>
-    <div class="cfg-form-grid" style="margin-top:10px;">
-      <label class="cfg-span-2">Empleado
-        <select id="nomSolBajaEmpleado">
-          ${empleadosActivos.map(e => `<option value="${e.id}">${escapeHTMLNomina(e.nombre)} (${escapeHTMLNomina(e.numeroEmpleado)})</option>`).join('')}
-        </select>
-      </label>
-      <label>Fecha efectiva de baja<input type="date" id="nomSolBajaFecha" value="${new Date().toISOString().slice(0, 10)}"></label>
-      <label class="cfg-span-2">Motivo de baja<textarea id="nomSolBajaMotivo" rows="3"></textarea></label>
-      <label class="cfg-span-2">Observaciones adicionales<textarea id="nomSolBajaObservaciones" rows="2"></textarea></label>
-    </div>
-    <div id="nomSolBajaError" class="auth-error" style="display:none;"></div>
-    <div style="display:flex;gap:10px;margin-top:14px;">
-      <button class="btn btn-outline" style="flex:1;" id="nomSolBajaCancelarBtn" type="button">Cancelar</button>
-      <button class="btn btn-danger" style="flex:1;" id="nomSolBajaConfirmarBtn" type="button">Enviar solicitud</button>
-    </div>
-  `;
-
-  overlay.classList.add('open');
-  const cerrar = () => overlay.classList.remove('open');
-  box.querySelector('[data-close]')?.addEventListener('click', cerrar);
-  document.getElementById('nomSolBajaCancelarBtn')?.addEventListener('click', cerrar);
-
-  document.getElementById('nomSolBajaConfirmarBtn')?.addEventListener('click', () => {
-    const datos = {
-      empleadoId: document.getElementById('nomSolBajaEmpleado').value,
-      motivoBaja: document.getElementById('nomSolBajaMotivo').value.trim(),
-      fechaEfectivaBaja: document.getElementById('nomSolBajaFecha').value,
-      observaciones: document.getElementById('nomSolBajaObservaciones').value.trim(),
-      solicitadoPor: ENCARGADO_IDENTIDAD.usuarioNombre,
-      solicitadoPorId: ENCARGADO_IDENTIDAD.usuarioId
-    };
-    const error = document.getElementById('nomSolBajaError');
-    const resultado = crearSolicitudBajaNomina(datos);
-    if (!resultado.ok) {
-      error.style.display = 'block';
-      error.textContent = resultado.error;
-      return;
-    }
-    cerrar();
-    mostrarToast('Solicitud de baja enviada — pendiente de revisión de Administración.');
-    renderVistaSolicitudesEmpleadosEncargado();
   });
 
 }

@@ -26,6 +26,10 @@
 // no hace falta ningún caso especial aquí.
 
 let CUENTAS_INTERNAS_CACHE = [];
+// true solo cuando la lista completa de cuentas se leyó bien. Nómina se pone
+// al día con las cuentas solo así: con una lista vacía por un error dejaría
+// inactivos a todos (ver diferenciasNominaConCuentas).
+let CUENTAS_INTERNAS_COMPLETAS = false;
 
 function cuentasInternasSemillaLocal() {
   return typeof construirCuentasInternasEjemplo === 'function' ? construirCuentasInternasEjemplo() : [];
@@ -52,7 +56,7 @@ function firestoreUserACuentaInterna(uid, datos) {
     correo: datos.correo || '',
     fotoUrl: datos.fotoUrl || '',
     empleadoNominaId: datos.empleadoNominaId || null,
-    sinNomina: datos.sinNomina === true, // ver revisarEmpleadosNominaContraCuentas en nomina-modelo.js
+    sinNomina: datos.sinNomina === true, // no lleva nómina (ver diferenciasNominaConCuentas)
     fechaAlta: datos.fechaAlta || null,
     activa: datos.activa !== false,
     ...(datos.rol === 'encargado' ? { permisos: datos.permisos || permisosEncargadoPorDefecto() } : {})
@@ -76,6 +80,7 @@ async function _sesionPuedeLeerCuentasInternas() {
 }
 
 async function cargarCuentasInternasRepo() {
+  CUENTAS_INTERNAS_COMPLETAS = false;
   if (dbFirestore && !(await _sesionPuedeLeerCuentasInternas())) {
     CUENTAS_INTERNAS_CACHE = [];
     return CUENTAS_INTERNAS_CACHE;
@@ -114,6 +119,7 @@ async function cargarCuentasInternasRepo() {
         if (passwordConocida) cuenta.password = passwordConocida;
         return cuenta;
       });
+      CUENTAS_INTERNAS_COMPLETAS = true;
     } catch (error) {
       // La consulta falló (reglas, red) — no se rellena con lo que haya
       // en local: eso podría resucitar cuentas ya eliminadas de
@@ -126,6 +132,7 @@ async function cargarCuentasInternasRepo() {
     }
   } else {
     CUENTAS_INTERNAS_CACHE = cuentasInternasDesdeLocalStorage();
+    CUENTAS_INTERNAS_COMPLETAS = true;
   }
   try { localStorage.setItem(CUENTAS_INTERNAS_STORAGE_KEY, JSON.stringify(CUENTAS_INTERNAS_CACHE)); } catch (error) { /* noop */ }
   return CUENTAS_INTERNAS_CACHE;
