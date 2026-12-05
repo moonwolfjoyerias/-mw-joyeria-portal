@@ -233,42 +233,195 @@ async function crearCuentaInterna({ usuario, nombre, rol, password, empleadoNomi
 }
 
 
-// Nómina sigue a Cuentas: toda cuenta del equipo es un empleado de Nómina
-// (las altas y bajas se hacen SOLO aquí, en Cuentas). Al crear una cuenta
-// se crea su empleado "Falta completar datos"; al quitarle el acceso o
-// eliminarla, su empleado queda inactivo (con todo su historial); al
-// devolverle el acceso, vuelve a activo. Se escribe directo en Firestore
-// (nominaEmpleados) porque esta página no carga Nómina. Si falla, la
-// cuenta queda igual y Admin → Nómina lo ofrece en su revisión.
-async function seguirCuentaEnNomina(cuenta, accion) {
-  if (typeof dbFirestore === 'undefined' || !dbFirestore || !cuenta) return;
-  if (cuenta.sinNomina || !['staff', 'encargado', 'admin'].includes(cuenta.rol)) return;
-  try {
-    const col = dbFirestore.collection('nominaEmpleados');
-    const snap = await col.get();
-    const empleados = snap.docs.map(d => ({ ...d.data(), id: d.id }));
-    const ids = [cuenta.id, cuenta.firebaseUid].filter(Boolean);
-    const suyos = empleados.filter(e => e.id === cuenta.empleadoNominaId || (e.cuentaInternaId && ids.includes(e.cuentaInternaId)));
-    const hoy = new Date().toISOString().slice(0, 10);
-    if (accion === 'crear') {
-      if (suyos.length) return;
-      const maximo = empleados.reduce((m, e) => {
-        const x = /^EMP(\d+)$/i.exec(String(e.numeroEmpleado || ''));
-        return x ? Math.max(m, Number(x[1])) : m;
-      }, 0);
-      const id = `emp-${Date.now()}`;
-      await col.doc(id).set({
-        id, numeroEmpleado: 'EMP' + String(maximo + 1).padStart(3, '0'), nombre: cuenta.nombre, cargo: cuenta.rol,
-        fechaInicio: String(cuenta.fechaAlta || new Date().toISOString()).slice(0, 10), fechaBaja: null,
-        salarioBase: 0, diasPorSemana: 6, horasPorDia: 8, pagoHoraExtra: 0, desfaseInicioEstado: null,
-        estado: 'activo', fotoUrl: '', metodoPago: 'Efectivo', cuentaInternaId: cuenta.id, datosPendientes: true
-      });
+// ============================================================
+// CUENTAS → NÓMINA
+// ============================================================
+//
+// Regla de la dueña: en Nómina SOLO aparecen las personas con cuenta activa
+// de Staff, Encargado o Admin. En Nómina no se da de alta ni de baja a
+// nadie: para salir basta tener cuenta; si ya no tiene cuenta, no aparece.
+// El nombre y el cargo salen de la cuenta; Nómina solo captura los datos de
+// pago (sueldo, fecha de inicio, método de pago, número de empleado).
+//
+// - Cuenta activa sin empleado → se crea su empleado con datosPendientes.
+//   El id sale de la cuenta (emp-<idEnlace>) — el MISMO en BRILLO MW — y se
+//   revisa antes de crear (transacción): si dos personas abren Nómina a la
+//   vez, solo una lo crea.
+// - Cuenta sin acceso o eliminada → su empleado queda inactivo (nunca se
+//   borra, conserva todo su historial) y deja de aparecer.
+// - Cuenta que recupera el acceso → su empleado vuelve a activo.
+// - Cuenta marcada sinNomina → no aparece.
+//
+// Vive aquí (y no en nomina-modelo.js) porque también lo usa Configuración
+// → Cuentas, que no carga Nómina. Misma lógica que src/nomina/cuentas.ts de
+// BRILLO MW (diferenciasConCuentas): si cambias algo aquí, cámbialo allá.
+
+const ROLES_CUENTA_NOMINA = ['staff', 'encargado', 'admin'];
+
+// Con qué id queda ligado el empleado: el de la cuenta (int-…, o su uid si
+// se creó solo en BRILLO). Es el mismo que BRILLO llama idEnlace.
+function idEnlaceCuentaNomina(cuenta) {
+  return String(cuenta.id || cuenta.firebaseUid || '');
+}
+
+function idEmpleadoDeCuentaNomina(cuenta) {
+  return 'emp-' + idEnlaceCuentaNomina(cuenta);
+}
+
+function _nombreSimpleCuentaNomina(texto) {
+  return String(texto || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+}
+
+function _idsDeCuentaNomina(cuenta) {
+  return [cuenta.firebaseUid, cuenta.id].filter(Boolean);
+}
+
+// Empleado de una cuenta: el ligado (por id) o, si nadie lo tiene ligado,
+// el del mismo nombre. `tomados`: empleados que ya le tocaron a otra cuenta
+// en esta misma revisión (dos cuentas con el mismo nombre no se quedan con
+// el mismo empleado).
+function empleadoDeCuentaParaNomina(cuenta, empleados, cuentas = [], tomados = new Set()) {
+  const ids = _idsDeCuentaNomina(cuenta);
+  const ligado = empleados.find(e => (cuenta.empleadoNominaId && e.id === cuenta.empleadoNominaId) || (e.cuentaInternaId && ids.includes(e.cuentaInternaId)))
+    || empleados.find(e => e.id === idEmpleadoDeCuentaNomina(cuenta));
+  if (ligado) return ligado;
+  const nombre = _nombreSimpleCuentaNomina(cuenta.nombre);
+  if (!nombre) return null;
+  const libre = e => !tomados.has(e.id)
+    && (!e.cuentaInternaId || !cuentas.some(o => _idsDeCuentaNomina(o).includes(e.cuentaInternaId)))
+    && !cuentas.some(o => o !== cuenta && o.empleadoNominaId === e.id);
+  return empleados.find(e => _nombreSimpleCuentaNomina(e.nombre) === nombre && libre(e)) || null;
+}
+
+function siguienteNumeroEmpleadoDeCuentas(empleados, usados = []) {
+  const maximo = [...empleados.map(e => e.numeroEmpleado), ...usados].reduce((max, n) => {
+    const m = /^EMP(\d+)$/i.exec(String(n || ''));
+    return m ? Math.max(max, Number(m[1])) : max;
+  }, 0);
+  return 'EMP' + String(maximo + 1).padStart(3, '0');
+}
+
+// Documento de Nómina de una cuenta nueva: activo, con el sueldo por capturar.
+function empleadoDeCuentaNuevaNomina(cuenta, numeroEmpleado, ahora) {
+  const alta = String(cuenta.fechaAlta || '');
+  return {
+    id: idEmpleadoDeCuentaNomina(cuenta),
+    numeroEmpleado,
+    nombre: String(cuenta.nombre || '').trim(),
+    cargo: cuenta.rol,
+    fechaInicio: /^\d{4}-\d{2}-\d{2}/.test(alta) ? alta.slice(0, 10) : ahora.toISOString().slice(0, 10),
+    salarioBase: 0,
+    diasPorSemana: 6,
+    horasPorDia: 8,
+    pagoHoraExtra: 0,
+    fotoUrl: '',
+    metodoPago: 'Efectivo',
+    fechaBaja: null,
+    desfaseInicioEstado: null,
+    estado: cuenta.activa !== false ? 'activo' : 'inactivo',
+    cuentaInternaId: idEnlaceCuentaNomina(cuenta),
+    datosPendientes: true
+  };
+}
+
+// Lo que hay que cambiar en Nómina para que quede igual que Cuentas:
+// [{ tipo: 'alta'|'ligar'|'datos'|'baja'|'reactivar', nombre, id, campos }].
+// `campos` son solo los campos que cambian (en un alta, el documento
+// completo). huerfanos: también deja inactivos a los activos sin cuenta —
+// solo cuando se revisan TODAS las cuentas.
+function diferenciasNominaConCuentas(cuentas, empleados, ahora = new Date(), { huerfanos = true } = {}) {
+  const hoy = ahora.toISOString().slice(0, 10);
+  const cambios = [];
+  const conCuenta = new Set();
+  const usados = [];
+  const delEquipo = cuentas.filter(c => ROLES_CUENTA_NOMINA.includes(c.rol));
+  delEquipo.filter(c => !c.sinNomina).forEach((cuenta) => {
+    const activa = cuenta.activa !== false;
+    const nombreCuenta = String(cuenta.nombre || '').trim();
+    const e = empleadoDeCuentaParaNomina(cuenta, empleados, delEquipo, conCuenta);
+    if (!e) {
+      if (!activa) return; // sin acceso no se crea nada: aparecería inactivo de todos modos
+      const numero = siguienteNumeroEmpleadoDeCuentas(empleados, usados);
+      usados.push(numero);
+      const doc = empleadoDeCuentaNuevaNomina(cuenta, numero, ahora);
+      cambios.push({ tipo: 'alta', nombre: nombreCuenta, id: doc.id, campos: doc });
       return;
     }
-    const activo = accion === 'activar';
-    for (const e of suyos) {
-      if ((e.estado === 'activo') === activo) continue;
-      await col.doc(e.id).set({ estado: activo ? 'activo' : 'inactivo', fechaBaja: activo ? null : hoy }, { merge: true });
+    conCuenta.add(e.id);
+    const campos = {};
+    let tipo = null;
+    if ((nombreCuenta && nombreCuenta !== e.nombre) || cuenta.rol !== e.cargo) {
+      if (nombreCuenta) campos.nombre = nombreCuenta;
+      campos.cargo = cuenta.rol;
+      tipo = 'datos';
+    }
+    // Solo se liga a una cuenta activa: una sin acceso o eliminada no deja su
+    // id en un empleado que se encontró por nombre.
+    if (activa && (!e.cuentaInternaId || !_idsDeCuentaNomina(cuenta).includes(e.cuentaInternaId))) { campos.cuentaInternaId = idEnlaceCuentaNomina(cuenta); tipo = 'ligar'; }
+    const estado = e.estado || 'activo';
+    if (activa && estado !== 'activo') { campos.estado = 'activo'; campos.fechaBaja = null; tipo = 'reactivar'; }
+    if (!activa && estado === 'activo') { campos.estado = 'inactivo'; campos.fechaBaja = hoy; tipo = 'baja'; }
+    if (tipo) cambios.push({ tipo, nombre: nombreCuenta || e.nombre, id: e.id, campos });
+  });
+  if (huerfanos) {
+    empleados.forEach((e) => {
+      if (conCuenta.has(e.id) || (e.estado || 'activo') !== 'activo') return;
+      cambios.push({ tipo: 'baja', nombre: e.nombre, id: e.id, campos: { estado: 'inactivo', fechaBaja: hoy } });
+    });
+  }
+  return cambios;
+}
+
+const TEXTO_CAMBIO_CUENTA_NOMINA = {
+  alta: 'Empleado agregado desde Cuentas',
+  ligar: 'Empleado ligado a su cuenta',
+  datos: 'Nombre o cargo tomados de su cuenta',
+  baja: 'Empleado inactivo (su cuenta ya no tiene acceso)',
+  reactivar: 'Empleado activo otra vez (su cuenta recuperó el acceso)'
+};
+
+// Aplica los cambios en UNA transacción de Firestore: vuelve a leer cada
+// empleado; un alta cuyo documento ya existe no se vuelve a crear y los
+// demás cambios van sobre la versión del servidor (no pisan lo que BRILLO u
+// otro dispositivo acaba de guardar). Regresa los documentos escritos.
+async function aplicarCambiosNominaFirestore(cambios) {
+  if (!cambios.length || typeof dbFirestore === 'undefined' || !dbFirestore) return [];
+  const col = dbFirestore.collection('nominaEmpleados');
+  return dbFirestore.runTransaction(async (tx) => {
+    const refs = cambios.map(c => col.doc(String(c.id)));
+    const actuales = await Promise.all(refs.map(r => tx.get(r)));
+    const escritos = [];
+    cambios.forEach((c, i) => {
+      const s = actuales[i];
+      let doc;
+      if (c.tipo === 'alta') {
+        if (s.exists) return;
+        doc = { ...c.campos };
+      } else {
+        if (!s.exists) return;
+        doc = { ...s.data(), ...c.campos };
+      }
+      tx.set(refs[i], doc);
+      escritos.push({ cambio: c, doc: { ...doc, id: refs[i].id } });
+    });
+    return escritos;
+  });
+}
+
+// Tras crear una cuenta, quitarle o devolverle el acceso, o eliminarla: su
+// empleado de Nómina la sigue al momento (Configuración no carga Nómina, así
+// que se escribe directo en Firestore). Si falla, la cuenta queda igual y
+// Nómina se pone al día sola la próxima vez que Admin la abra.
+async function seguirCuentaEnNomina(cuenta, accion) {
+  if (typeof dbFirestore === 'undefined' || !dbFirestore || !cuenta) return;
+  try {
+    const snap = await dbFirestore.collection('nominaEmpleados').get();
+    const empleados = snap.docs.map(d => ({ ...d.data(), id: d.id }));
+    const asi = accion === 'eliminar' ? { ...cuenta, activa: false } : cuenta;
+    const cambios = diferenciasNominaConCuentas([asi], empleados, new Date(), { huerfanos: false });
+    const escritos = await aplicarCambiosNominaFirestore(cambios);
+    if (escritos.length && typeof registrarAuditoriaAdmin === 'function') {
+      escritos.forEach(({ cambio }) => registrarAuditoriaAdmin({ modulo: 'nomina', accion: `cuenta_${cambio.tipo}_empleado`, descripcion: `${TEXTO_CAMBIO_CUENTA_NOMINA[cambio.tipo]}: ${cambio.nombre}` }));
     }
   } catch (error) {
     console.warn('No se pudo actualizar Nómina con la cuenta', error && error.message);

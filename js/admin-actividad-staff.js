@@ -47,13 +47,11 @@ document.addEventListener('DOMContentLoaded', async () => {
 
 });
 
-// Las personas de esta página salen de Nómina — si ahí todavía hay
-// personas de prueba o cuentas sin registro, se avisa con un enlace a
-// la revisión (ver renderAvisoCuentasNomina en admin-nomina.js).
+// Las personas de esta página salen de Nómina — si Nómina todavía no
+// está al día con las cuentas, se avisa con un enlace: al abrirla se pone
+// al día sola (ver sincronizarNominaConCuentas en nomina-modelo.js).
 function renderAvisoPersonasActividadStaff() {
-  if (typeof revisarEmpleadosNominaContraCuentas !== 'function') return;
-  const { sinEmpleado, dePrueba } = revisarEmpleadosNominaContraCuentas();
-  if (!sinEmpleado.length && !dePrueba.length) return;
+  if (typeof cambiosNominaConCuentas !== 'function' || !cambiosNominaConCuentas().length) return;
   const sub = document.querySelector('.portal-sub');
   if (!sub) return;
   const aviso = document.createElement('div');
@@ -61,7 +59,7 @@ function renderAvisoPersonasActividadStaff() {
   aviso.innerHTML = `
     <div>
       <strong>La lista de personas todavía no coincide con las cuentas dadas de alta.</strong>
-      <span>Las personas de esta página salen de Nómina; ahí puedes revisarlas y quitar las de prueba.</span>
+      <span>Las personas de esta página salen de Nómina: al abrir Nómina se pone al día sola con las cuentas.</span>
     </div>
     <div class="cfg-recuperar-acciones"><a class="btn btn-primary" href="admin-nomina">Ir a Nómina</a></div>
   `;

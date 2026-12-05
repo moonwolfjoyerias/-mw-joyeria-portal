@@ -18,12 +18,10 @@ function cargarModelo() {
     let NOMINA_PERIODOS_CACHE = {};
     let NOMINA_HISTORIAL_AJUSTES_CACHE = [];
     let NOMINA_HISTORIAL_ESTADOS_CACHE = [];
-    let NOMINA_SOLICITUDES_CACHE = [];
     let escrituras = { empleados: 0, conceptos: 0 };
     function guardarNominaEmpleadosRepo(v) { NOMINA_EMPLEADOS_CACHE = v; escrituras.empleados++; }
     function guardarNominaConceptosRepo(v) { NOMINA_CONCEPTOS_CACHE = v; escrituras.conceptos++; }
     function guardarNominaPeriodosRepo(v) { NOMINA_PERIODOS_CACHE = v; }
-    function guardarNominaSolicitudesRepo(v) { NOMINA_SOLICITUDES_CACHE = v; }
     function cargarNominaRepo() { return Promise.resolve(); }
   `, ctx);
   vm.runInContext(readFileSync(new URL('../js/nomina-modelo.js', import.meta.url), 'utf8'), ctx, { filename: 'nomina-modelo.js' });
@@ -83,13 +81,16 @@ test('por hora: la semana nueva trae las horas de la semana; la cantidad cambia 
 
 test('por hora: salarioBase = tarifa × días × horas; el cambio de tipo se describe y no toca semanas guardadas', () => {
   const { M, run } = cargarModelo();
-  run(`NOMINA_EMPLEADOS_CACHE = ${JSON.stringify([ana, beto])}`);
-  const r = M.crearEmpleadoNomina({ numeroEmpleado: 'S03', nombre: 'Caro', cargo: 'staff', fechaInicio: '2026-10-26', salarioBase: 0, tipoSueldo: 'hora', tarifaHora: 62.5, diasPorSemana: 5, horasPorDia: 8 });
+  // Caro llegó desde su cuenta (sueldo por capturar); se le captura por hora.
+  const caro = { id: 'emp-int-3', numeroEmpleado: 'S03', nombre: 'Caro', cargo: 'staff', fechaInicio: '2026-10-26', salarioBase: 0, diasPorSemana: 6, horasPorDia: 8, cuentaInternaId: 'int-3', estado: 'activo', datosPendientes: true };
+  run(`NOMINA_EMPLEADOS_CACHE = ${JSON.stringify([ana, beto, caro])}`);
+  const r = M.editarEmpleadoNomina('emp-int-3', { tipoSueldo: 'hora', tarifaHora: 62.5, diasPorSemana: 5, horasPorDia: 8 });
   assert.equal(r.ok, true);
   assert.equal(r.empleado.tipoSueldo, 'hora');
   assert.equal(r.empleado.tarifaHora, 62.5);
   assert.equal(r.empleado.salarioBase, 2500);
   assert.equal(r.empleado.pagoHoraExtra, 125);
+  assert.equal(r.empleado.datosPendientes, false);
 
   // Semana ya guardada de Beto con sueldo semanal: no se recalcula.
   run(`NOMINA_PERIODOS_CACHE['emp-2__2026-10-19'] = { empleadoId: 'emp-2', periodoKey: '2026-10-19', guardado: true, conceptos: [{ filaId: 'f1', conceptoId: 'sueldo_base', nombre: 'Sueldo base', tipo: 'percepcion', cantidad: 1, importe: 1440, total: 1440 }], totalAPagar: 1440 }`);
@@ -106,27 +107,31 @@ test('por hora: salarioBase = tarifa × días × horas; el cambio de tipo se des
   assert.equal(M.editarEmpleadoNomina('emp-1', { salarioBase: 1500 }).cambioTipoSueldo, null);
 });
 
+test('semana guardada por hora y luego cambia a sueldo semanal: el desfase deja la fila como sueldo semanal', () => {
+  const { M, run } = cargarModelo();
+  run(`NOMINA_EMPLEADOS_CACHE = ${JSON.stringify([{ ...beto, id: 'emp-1' }])}`);
+  M.obtenerPeriodoNomina('emp-1', '2026-10-19'); // fila por hora en memoria
+  run(`NOMINA_PERIODOS_CACHE['emp-1__2026-10-19'] = obtenerPeriodoNomina('emp-1', '2026-10-19')`);
+  run(`NOMINA_EMPLEADOS_CACHE = ${JSON.stringify([ana])}`);
+  const r = M.aplicarDesfaseInicioNomina('emp-1', 'pagar_parcial');
+  assert.equal(r.ok, true);
+  const fila = M.obtenerPeriodosNomina()['emp-1__2026-10-19'].conceptos.find(c => c.conceptoId === 'sueldo_base');
+  assert.deepEqual(copia(fila), { ...copia(fila), nombre: 'Sueldo base', cantidad: 1, importe: 1200, total: 1200 });
+  assert.equal('porHora' in fila, false);
+  assert.equal(M.esFilaSueldoPorHoraNomina(fila), false);
+});
+
 test('sin días u horas no se guarda (no se suponen 6 y 8), en los dos tipos', () => {
   const { M, run } = cargarModelo();
   run(`NOMINA_EMPLEADOS_CACHE = ${JSON.stringify([ana])}`);
-  const base = { numeroEmpleado: 'S09', nombre: 'Dani', cargo: 'staff', fechaInicio: '', salarioBase: 1000 };
   const falta = 'Captura días por semana y horas por turno.';
-  assert.deepEqual(copia(M.crearEmpleadoNomina({ ...base, diasPorSemana: 0, horasPorDia: 8 })), { ok: false, error: falta });
-  assert.deepEqual(copia(M.crearEmpleadoNomina({ ...base, diasPorSemana: 6, horasPorDia: '' })), { ok: false, error: falta });
-  assert.deepEqual(copia(M.crearEmpleadoNomina({ ...base, tipoSueldo: 'hora', tarifaHora: 50, diasPorSemana: 6 })), { ok: false, error: falta });
-  assert.deepEqual(copia(M.crearEmpleadoNomina({ ...base, tipoSueldo: 'hora', tarifaHora: 0, diasPorSemana: 6, horasPorDia: 8 })), { ok: false, error: 'Captura el pago por hora.' });
+  assert.deepEqual(copia(M.validarSueldoNomina({ salarioBase: 1000, diasPorSemana: 0, horasPorDia: 8 })), falta);
+  assert.deepEqual(copia(M.validarSueldoNomina({ salarioBase: 1000, diasPorSemana: 6, horasPorDia: '' })), falta);
+  assert.deepEqual(copia(M.validarSueldoNomina({ tipoSueldo: 'hora', tarifaHora: 50, diasPorSemana: 6 })), falta);
+  assert.deepEqual(copia(M.validarSueldoNomina({ tipoSueldo: 'hora', tarifaHora: 0, diasPorSemana: 6, horasPorDia: 8 })), 'Captura el pago por hora.');
   assert.deepEqual(copia(M.editarEmpleadoNomina('emp-1', { diasPorSemana: 0 })), { ok: false, error: falta });
+  assert.deepEqual(copia(M.editarEmpleadoNomina('emp-1', { tipoSueldo: 'hora', tarifaHora: 50, horasPorDia: 0 })), { ok: false, error: falta });
   assert.equal(M.obtenerEmpleadoNominaPorId('emp-1').diasPorSemana, 6); // no se cambió nada
-
-  const sol = { nombre: 'Eli', numeroEmpleado: 'S10', cargo: 'staff', fechaInicio: '2026-10-26', salarioBase: 0, solicitadoPor: 'Vale' };
-  assert.deepEqual(copia(M.crearSolicitudAltaNomina({ ...sol, tipoSueldo: 'hora', tarifaHora: 50 })), { ok: false, error: falta });
-  const ok = M.crearSolicitudAltaNomina({ ...sol, tipoSueldo: 'hora', tarifaHora: 50, diasPorSemana: 6, horasPorDia: 8 });
-  assert.equal(ok.ok, true);
-  assert.equal(ok.solicitud.datosAlta.tipoSueldo, 'hora');
-  assert.equal(ok.solicitud.datosAlta.tarifaHora, 50);
-  assert.equal(ok.solicitud.datosAlta.salarioBase, 2400);
-  assert.equal(ok.solicitud.datosAlta.diasPorSemana, 6);
-  assert.equal(ok.solicitud.datosAlta.horasPorDia, 8);
 });
 
 test('el desfase de inicio no aplica a quien cobra por hora', () => {
