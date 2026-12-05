@@ -355,7 +355,9 @@ function diferenciasNominaConCuentas(cuentas, empleados, ahora = new Date(), { h
       campos.cargo = cuenta.rol;
       tipo = 'datos';
     }
-    if (!e.cuentaInternaId || !_idsDeCuentaNomina(cuenta).includes(e.cuentaInternaId)) { campos.cuentaInternaId = idEnlaceCuentaNomina(cuenta); tipo = 'ligar'; }
+    // Solo se liga a una cuenta activa: una sin acceso o eliminada no deja su
+    // id en un empleado que se encontró por nombre.
+    if (activa && (!e.cuentaInternaId || !_idsDeCuentaNomina(cuenta).includes(e.cuentaInternaId))) { campos.cuentaInternaId = idEnlaceCuentaNomina(cuenta); tipo = 'ligar'; }
     const estado = e.estado || 'activo';
     if (activa && estado !== 'activo') { campos.estado = 'activo'; campos.fechaBaja = null; tipo = 'reactivar'; }
     if (!activa && estado === 'activo') { campos.estado = 'inactivo'; campos.fechaBaja = hoy; tipo = 'baja'; }

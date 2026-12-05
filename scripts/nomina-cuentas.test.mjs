@@ -155,6 +155,17 @@ test('eliminar una cuenta en Configuración deja su empleado inactivo al momento
   assert.equal(db.datos.get('e2').estado, 'activo'); // las demás no se tocan
 });
 
+test('eliminar una cuenta encontrada por nombre: queda inactivo sin ligarle la cuenta borrada', async () => {
+  const { M, conectar } = cargar();
+  const db = firestoreEnMemoria({ e1: emp('e1', { nombre: 'Lupe Martínez' }) });
+  conectar(db);
+  await M.seguirCuentaEnNomina(cuenta('u1', { nombre: 'Lupe Martínez', cuentaId: 'int-1' }), 'eliminar');
+  assert.equal(db.datos.get('e1').estado, 'inactivo');
+  assert.equal('cuentaInternaId' in db.datos.get('e1'), false);
+  const c = M.diferenciasNominaConCuentas([cuenta('u2', { nombre: 'Lupe', cuentaId: 'int-2', activa: false })], [emp('e2', { nombre: 'Lupe' })], ahora, { huerfanos: false });
+  assert.deepEqual(copia(c), [{ tipo: 'baja', nombre: 'Lupe', id: 'e2', campos: { estado: 'inactivo', fechaBaja: '2026-12-02' } }]);
+});
+
 test('sinNomina → no aparece; liga por nombre sin duplicar', () => {
   const { M } = cargar();
   const c = M.diferenciasNominaConCuentas(
