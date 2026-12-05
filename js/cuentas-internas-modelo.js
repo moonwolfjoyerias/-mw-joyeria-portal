@@ -277,15 +277,19 @@ function _idsDeCuentaNomina(cuenta) {
 }
 
 // Empleado de una cuenta: el ligado (por id) o, si nadie lo tiene ligado,
-// el del mismo nombre.
-function empleadoDeCuentaParaNomina(cuenta, empleados, cuentas = []) {
+// el del mismo nombre. `tomados`: empleados que ya le tocaron a otra cuenta
+// en esta misma revisión (dos cuentas con el mismo nombre no se quedan con
+// el mismo empleado).
+function empleadoDeCuentaParaNomina(cuenta, empleados, cuentas = [], tomados = new Set()) {
   const ids = _idsDeCuentaNomina(cuenta);
   const ligado = empleados.find(e => (cuenta.empleadoNominaId && e.id === cuenta.empleadoNominaId) || (e.cuentaInternaId && ids.includes(e.cuentaInternaId)))
     || empleados.find(e => e.id === idEmpleadoDeCuentaNomina(cuenta));
   if (ligado) return ligado;
   const nombre = _nombreSimpleCuentaNomina(cuenta.nombre);
   if (!nombre) return null;
-  const libre = e => !e.cuentaInternaId || !cuentas.some(o => _idsDeCuentaNomina(o).includes(e.cuentaInternaId));
+  const libre = e => !tomados.has(e.id)
+    && (!e.cuentaInternaId || !cuentas.some(o => _idsDeCuentaNomina(o).includes(e.cuentaInternaId)))
+    && !cuentas.some(o => o !== cuenta && o.empleadoNominaId === e.id);
   return empleados.find(e => _nombreSimpleCuentaNomina(e.nombre) === nombre && libre(e)) || null;
 }
 
@@ -334,7 +338,7 @@ function diferenciasNominaConCuentas(cuentas, empleados, ahora = new Date(), { h
   delEquipo.filter(c => !c.sinNomina).forEach((cuenta) => {
     const activa = cuenta.activa !== false;
     const nombreCuenta = String(cuenta.nombre || '').trim();
-    const e = empleadoDeCuentaParaNomina(cuenta, empleados, delEquipo);
+    const e = empleadoDeCuentaParaNomina(cuenta, empleados, delEquipo, conCuenta);
     if (!e) {
       if (!activa) return; // sin acceso no se crea nada: aparecería inactivo de todos modos
       const numero = siguienteNumeroEmpleadoDeCuentas(empleados, usados);

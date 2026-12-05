@@ -155,6 +155,26 @@ test('sinNomina → no aparece; liga por nombre sin duplicar', () => {
   assert.equal(c[0].campos.cuentaInternaId, 'int-1');
 });
 
+test('dos cuentas con el mismo nombre no se quedan con el mismo empleado', () => {
+  const { M } = cargar();
+  const c = M.diferenciasNominaConCuentas(
+    [cuenta('u1', { nombre: 'Ana López', cuentaId: 'int-1' }), cuenta('u2', { nombre: 'Ana López', cuentaId: 'int-2' })],
+    [emp('e1', { nombre: 'Ana López' })], ahora);
+  assert.deepEqual(copia(c.map(x => [x.tipo, x.id])), [['ligar', 'e1'], ['alta', 'emp-int-2']]);
+});
+
+test('cuenta con empleadoNominaId: liga ese empleado (no crea otro) y nadie más lo toma por nombre', () => {
+  const { M } = cargar();
+  const c = M.diferenciasNominaConCuentas(
+    [cuenta('u1', { nombre: 'Ana López', cuentaId: 'int-1' }), cuenta('u2', { nombre: 'Ana López', cuentaId: 'int-2', empleadoNominaId: 'e1' })],
+    [emp('e1', { nombre: 'Ana López' })], ahora);
+  assert.deepEqual(copia(c.map(x => [x.tipo, x.id])), [['alta', 'emp-int-1'], ['ligar', 'e1']]);
+  assert.equal(c[1].campos.cuentaInternaId, 'int-2');
+  // Cuenta nueva sola (Configuración → Cuentas) con empleadoNominaId: liga, no duplica.
+  const sola = M.diferenciasNominaConCuentas([cuenta('u3', { nombre: 'Eli', cuentaId: 'int-3', empleadoNominaId: 'e9' })], [emp('e9', { nombre: 'Elizabeth' })], ahora, { huerfanos: false });
+  assert.deepEqual(copia(sola.map(x => [x.tipo, x.id])), [['ligar', 'e9']]);
+});
+
 test('nombre y cargo salen de la cuenta', () => {
   const { M } = cargar();
   const c = M.diferenciasNominaConCuentas([cuenta('u1', { nombre: 'Ana María López', cuentaId: 'int-1', rol: 'encargado' })], [emp('e1', { nombre: 'Ana López', cuentaInternaId: 'int-1' })], ahora);
