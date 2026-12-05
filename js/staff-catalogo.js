@@ -22,8 +22,6 @@ let variantesTemporal = [];
 let fotosPropiasTemporal = {};
 let fotosPropiasNuevas = {};
 let productoEditandoId = null;
-const CATALOGO_GALERIA_MAX_FOTOS = 5;
-const CATALOGO_GALERIA_TAMANO_MAX = 700000; // suma de caracteres base64 de la galería — ver nota en catalogo-firestore-sync.js (1 doc por producto, límite ~1MB)
 
 const LOG_KEY = 'mw_staff_catalogo_logs';
 
@@ -490,7 +488,7 @@ function abrirModalProducto(producto = null) {
         </label>
 
         <small>
-          JPG, PNG o WEBP · Máximo ${CATALOGO_GALERIA_MAX_FOTOS} fotos en la galería · Cada variante puede elegir una o subir su propia foto (sin límite)
+          JPG, PNG o WEBP · Sube las fotos que quieras · Cada variante puede elegir una o subir su propia foto
         </small>
 
       </div>
@@ -956,10 +954,6 @@ async function manejarGaleria(e) {
   if (validos.length < archivos.length) mostrarToast('Algún archivo no era una imagen válida y se omitió.');
   if (!validos.length) return;
 
-  if (galeriaTemporal.length + validos.length > CATALOGO_GALERIA_MAX_FOTOS) {
-    mostrarToast(`Un producto admite máximo ${CATALOGO_GALERIA_MAX_FOTOS} fotos.`);
-    return;
-  }
 
   const boton = document.getElementById('guardarProductoBtn');
   const textoBotonOriginal = boton?.textContent;
@@ -1109,15 +1103,7 @@ function obtenerDatosProducto(idEditando) {
   }
 
 
-  const tamanoGaleria = galeriaTemporal.reduce((suma, f) => suma + (f.src?.length || 0), 0);
-
-  if (tamanoGaleria > CATALOGO_GALERIA_TAMANO_MAX) {
-
-    mostrarToast('Las fotos de este producto pesan demasiado juntas. Quita alguna o usa fotos más pequeñas.');
-
-    return null;
-
-  }
+  // Sin tope de fotos: las galerías grandes se guardan una foto por documento (ver repartirGaleriaProducto).
 
 
   return {
