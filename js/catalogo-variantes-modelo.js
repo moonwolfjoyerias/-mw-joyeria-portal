@@ -188,6 +188,22 @@ async function cargarFotoPropiaVariante(productoId, varianteId) {
   });
 }
 
+// Guarda las fotos propias que se subieron en el formulario del Catálogo
+// (Staff/Encargado/Admin), una por variante y sin límite de variantes. Solo
+// las de variantes que siguen en el producto y siguen usando su foto propia.
+async function guardarFotosPropiasVariantes(productoId, fotos, variantes) {
+  const ids = Object.keys(fotos || {}).filter(id => fotos[id] && (variantes || []).some(v => v.id === id && v.fotoId === 'propia'));
+  if (!ids.length || typeof dbFirestore === 'undefined' || !dbFirestore) return;
+  const lote = dbFirestore.batch();
+  ids.forEach(id => lote.set(dbFirestore.collection('productosFotosVariantes').doc(`${productoId}__${id}`), { productoId: String(productoId), varianteId: id, src: fotos[id] }));
+  try {
+    await lote.commit();
+    ids.forEach(id => _fotosPropiasVariante.set(`${productoId}__${id}`, fotos[id]));
+  } catch (error) {
+    if (typeof mostrarToast === 'function') mostrarToast('El producto se guardó, pero no se pudieron subir las fotos de las variantes. Vuelve a intentarlo.');
+  }
+}
+
 function fotoVarianteProducto(producto, variante) {
   const fotoId = variante && variante.fotoId;
   if (!fotoId) return fotoPrincipalProducto(producto, true);

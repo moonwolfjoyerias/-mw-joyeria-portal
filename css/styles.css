@@ -3348,6 +3348,21 @@ img.zoomable-photo { cursor: zoom-in; }
 .variante-foto-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .variante-foto-thumb:hover { opacity: 0.85; }
 .variante-foto-thumb.selected { border-color: var(--mwv-8b55ad); opacity: 1; }
+.variante-foto-cargando { display: grid; place-items: center; width: 100%; height: 100%; color: var(--mwv-776c82); }
+.variante-foto-subir {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: 6px;
+  border: 1px dashed var(--mwv-8b55ad);
+  color: var(--mwv-8b55ad);
+  font-size: 0.8rem;
+  cursor: pointer;
+  transition: background-color 0.15s ease, transform 0.15s ease;
+}
+.variante-foto-subir:hover { background: var(--surface); }
+.variante-foto-subir:active { transform: scale(0.97); }
 
 .variante-stock-row {
   display: flex;
