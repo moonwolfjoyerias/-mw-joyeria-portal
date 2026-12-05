@@ -35,10 +35,10 @@ document.addEventListener('DOMContentLoaded', async () => {
       return;
     }
 
-    grid.innerHTML = productos.map((p) => `
+    grid.innerHTML = productos.map((p, indice) => `
       <a class="product-card" href="catalogo-publico?producto=${encodeURIComponent(p.id)}">
         <div class="product-photo">
-          <img src="${normalizarImagenProductoPublico(p)}" loading="lazy" decoding="async" alt="" class="${esFotoGenericaProductoPublico(p) ? 'foto-generica' : ''}">
+          <img src="${normalizarImagenProductoPublico(p)}" loading="${indice < 4 ? 'eager' : 'lazy'}"${indice < 4 ? ' fetchpriority="high"' : ''} decoding="async" alt="" class="${esFotoGenericaProductoPublico(p) ? 'foto-generica' : ''}">
         </div>
         <h4>${escapeHTMLColecciones(p.nombre)}</h4>
         <p class="product-price">$${p.precioEtiqueta} MXN</p>
@@ -51,7 +51,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 // esta página vive en la raíz del sitio (un nivel menos que /portal/).
 function normalizarImagenProductoPublico(producto) {
   const imagen = fotoPrincipalProducto(producto);
-  if (!imagen) return 'assets/images/isotipo-morado.png';
+  if (!imagen) return 'assets/images/isotipo-morado.webp';
   if (imagen.startsWith('../assets/')) return imagen.slice(3);
   return imagen;
 }
@@ -61,7 +61,7 @@ function normalizarImagenProductoPublico(producto) {
 // en js/catalogo.js (mismo criterio).
 function esFotoGenericaProductoPublico(producto) {
   const imagen = fotoPrincipalProducto(producto);
-  return !imagen || /isotipo-morado\.png/.test(imagen);
+  return !imagen || /isotipo-morado\.(?:png|webp)/.test(imagen);
 }
 
 function escapeHTMLColecciones(texto) {

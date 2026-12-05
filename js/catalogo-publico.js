@@ -20,7 +20,7 @@ const filtro = {
 
 function normalizarImagenPublico(producto) {
   const imagen = fotoPrincipalProducto(producto);
-  if (!imagen) return 'assets/images/isotipo-morado.png';
+  if (!imagen) return 'assets/images/isotipo-morado.webp';
   if (imagen.startsWith('../assets/')) return imagen.slice(3);
   return imagen;
 }
@@ -30,7 +30,7 @@ function normalizarImagenPublico(producto) {
 // esFotoGenericaProducto en js/catalogo.js.
 function esFotoGenericaPublico(producto) {
   const imagen = fotoPrincipalProducto(producto);
-  return !imagen || /isotipo-morado\.png/.test(imagen);
+  return !imagen || /isotipo-morado\.(?:png|webp)/.test(imagen);
 }
 
 function escapeHTMLPublico(texto) {
@@ -168,7 +168,7 @@ function renderProductos(todos, firma) {
     return;
   }
 
-  grid.innerHTML = productos.map((p) => {
+  grid.innerHTML = productos.map((p, indice) => {
     const variantes = variantesDisponibles(p);
     const meta = [p.colorOro, etiquetaCategoriaProducto(p), ...variantes.map(etiquetaVariante)].filter(Boolean).join(' · ');
     const foto = normalizarImagenPublico(p);
@@ -178,7 +178,7 @@ function renderProductos(todos, firma) {
     return `
     <article class="catalog-product-card">
       <div class="cp-photo">
-        <img src="${foto}" loading="lazy" decoding="async" alt="${escapeHTMLPublico(p.nombre)}" class="${esFotoGenericaPublico(p) ? 'foto-generica' : ''}" ${zoom}>
+        <img src="${foto}" loading="${indice < 6 ? 'eager' : 'lazy'}"${indice < 6 ? ' fetchpriority="high"' : ''} decoding="async" alt="${escapeHTMLPublico(p.nombre)}" class="${esFotoGenericaPublico(p) ? 'foto-generica' : ''}" ${zoom}>
       </div>
       <div class="cp-body">
         <h4>${escapeHTMLPublico(p.nombre)}</h4>
