@@ -50,6 +50,7 @@ function inicializarEventos() {
   window.MWDondePieza?.instalar();
 
   document.getElementById('agregarProductoBtn')?.addEventListener('click', () => abrirModalProducto());
+  instalarBotonCatalogoPublico();
   document.getElementById('searchInput')?.addEventListener('input', renderCatalogo);
   document.getElementById('filterMaterial')?.addEventListener('change', renderCatalogo);
   document.getElementById('filterCategoria')?.addEventListener('change', renderCatalogo);
@@ -920,3 +921,41 @@ function normalizarImagenProducto(producto) {
 
 }
 
+
+// ============================================================
+// CATÁLOGO PÚBLICO — ver "CATÁLOGO PÚBLICO" en js/catalogo-firestore-sync.js
+// ============================================================
+//
+// Arma de nuevo catalogoPublico (lo que leen catalogo-publico, catalogo-vivo
+// y colecciones) desde el catálogo de esta página. La primera vez lo crea.
+
+function instalarBotonCatalogoPublico() {
+  // Al final de la sección (debajo de la tabla), para no mover el encabezado.
+  const tabla = document.querySelector('.catalog-table-card');
+  if (!tabla || document.getElementById('regenerarPublicoBtn') || typeof regenerarCatalogoPublico !== 'function') return;
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.id = 'regenerarPublicoBtn';
+  b.className = 'btn btn-outline publico-boton';
+  b.textContent = 'Regenerar catálogo público';
+  b.addEventListener('click', async () => {
+    b.disabled = true;
+    const texto = b.textContent;
+    b.textContent = 'Regenerando…';
+    try {
+      const r = await regenerarCatalogoPublico(CATALOGO_CACHE, { crear: true });
+      mostrarToast(r.ok
+        ? `Catálogo público listo: ${r.total} pieza${r.total === 1 ? '' : 's'} visibles.`
+        : `No se pudo regenerar el catálogo público: ${r.error}`);
+    } catch (error) {
+      mostrarToast('No se pudo regenerar el catálogo público: ' + (error && error.message ? error.message : 'error desconocido'));
+    } finally {
+      b.disabled = false;
+      b.textContent = texto;
+    }
+  });
+  const fila = document.createElement('div');
+  fila.className = 'publico-fila';
+  fila.appendChild(b);
+  tabla.insertAdjacentElement('afterend', fila);
+}

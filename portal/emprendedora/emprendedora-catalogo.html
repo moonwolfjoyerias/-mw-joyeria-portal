@@ -8,25 +8,26 @@
   <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
   <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
   <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin>
-  <link rel="stylesheet" href="../../css/styles.css?v=100">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Poppins:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="../../css/base.css?v=1">
+  <link rel="stylesheet" href="../../css/portal.css?v=1">
   <link rel="stylesheet" href="../../css/mw-sistema.css?v=27">
   <link rel="icon" type="image/png" href="../../assets/images/favicon.png">
   <!-- Fase 2: SDK compat de Firebase — solo se activa si js/firebase-config.js tiene MODO_DEMO=false y credenciales reales; si no, no hace nada. -->
   <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-auth-compat.js"></script>
-  <script src="../../js/firebase-config.js?v=2"></script>
-  <script src="../../js/firebase-init.js?v=4"></script>
-  <script src="../../js/arbol-datos.js?v=5"></script>
-  <script src="../../js/auth-service.js?v=6"></script>
-  <script src="../../js/auth-guard.js?v=7"></script>
+  <!-- paquete: ../../js/firebase-config.js ../../js/firebase-init.js ../../js/arbol-datos.js ../../js/auth-service.js ../../js/auth-guard.js -->
+  <script src="../../js/paquetes/p-ddd1e4575b.js?v=a41603ab"></script>
 </head>
 <body class="mw2">
 
   <div class="layout-portal">
     <aside class="sidebar">
       <a href="../../" class="brand-link">
-        <img src="../../assets/images/isotipo-blanco.png" alt="MOONWOLF Joyería">
+        <img src="../../assets/images/isotipo-blanco.webp?v=2" width="192" height="108" decoding="async" alt="MOONWOLF Joyería">
         <span>
           <span class="logo-main">MOONWOLF</span>
           <span class="logo-sub">JOYERÍA</span>
@@ -164,8 +165,8 @@
     <div class="modal-box" id="modalBox"></div>
   </div>
 
-  <script src="../../js/notificaciones-ejemplo.js?v=2"></script>
-  <script src="../../js/eventos-ejemplo.js?v=2"></script>
+  <!-- paquete: ../../js/notificaciones-ejemplo.js ../../js/eventos-ejemplo.js -->
+  <script defer src="../../js/paquetes/p-5461842207.js?v=61c0c737"></script>
   <script>
   const PORTAL_LINKS = {
     inicio: '../emprendedora/emprendedora-portal',
@@ -177,29 +178,13 @@
     cuenta: '../emprendedora/emprendedora-mi-cuenta',
   };
   </script>
-  <script src="../../js/portal-common.js?v=15"></script>
-  <script src="../../js/saldo-favor-el.js?v=3"></script>
-  <script src="../../js/datos-contacto.js?v=1"></script>
-  <script src="../../js/foto-perfil.js?v=2"></script>
-  <script src="../../js/burbuja-carrito.js?v=4"></script>
-  <script src="../../js/filtros-hoja.js?v=1"></script>
-  <script src="../../js/notificaciones-firestore-sync.js?v=9"></script>
-  <script src="../../js/notificaciones-modelo.js?v=12"></script>
-  <script src="../../js/personas-firestore-sync.js?v=8"></script>
-  <script src="../../js/dom-utils.js?v=7"></script>
-  <script src="../../js/personas-ejemplo.js?v=10"></script>
-  <script src="../../js/apartados-firestore-sync.js?v=8"></script>
-  <script src="../../js/configuracion-modelo.js?v=7"></script>
-  <script src="../../js/apartados-modelo.js?v=27"></script>
-  <script src="../../js/staff-catalogo-ejemplo.js?v=6"></script>
-  <script src="../../js/catalogo-firestore-sync.js?v=10"></script>
-  <script src="../../js/catalogo-variantes-modelo.js?v=18"></script>
-  <script src="../../js/paginas-catalogo.js?v=33"></script>
-  <script src="../../js/apartados-ejemplo.js?v=3"></script>
-  <script src="../../js/catalogo-modelo.js?v=3"></script>
-  <script src="../../js/compartir-pieza.js?v=3"></script>
-  <script src="../../js/pedidos-modelo.js?v=13"></script>
-  <script src="../../js/escaner-qr.js?v=1"></script>
-  <script src="../../js/catalogo.js?v=33"></script>
+  <!-- paquete: ../../js/portal-common.js ../../js/saldo-favor-el.js ../../js/datos-contacto.js ../../js/foto-perfil.js ../../js/burbuja-carrito.js ../../js/filtros-hoja.js ../../js/notificaciones-firestore-sync.js ../../js/notificaciones-modelo.js ../../js/personas-firestore-sync.js ../../js/dom-utils.js ../../js/personas-ejemplo.js ../../js/apartados-firestore-sync.js ../../js/configuracion-modelo.js ../../js/apartados-modelo.js ../../js/staff-catalogo-ejemplo.js ../../js/catalogo-firestore-sync.js -->
+  <script defer src="../../js/paquetes/p-a9aad1c3f6.js?v=4d161e96"></script>
+  <script defer src="../../js/catalogo-variantes-modelo.js?v=57682940"></script>
+  <!-- paquete: ../../js/paginas-catalogo.js ../../js/apartados-ejemplo.js ../../js/catalogo-modelo.js -->
+  <script defer src="../../js/paquetes/p-dce9fa4f73.js?v=b437630d"></script>
+  <script defer src="../../js/compartir-pieza.js?v=a1dc9b50"></script>
+  <!-- paquete: ../../js/pedidos-modelo.js ../../js/escaner-qr.js ../../js/catalogo.js -->
+  <script defer src="../../js/paquetes/p-35c3b9f2a0.js?v=13d86c48"></script>
 </body>
 </html>

@@ -793,6 +793,7 @@ function sanitizarNombreArchivoPlanMW(t) {
 // SVGs de uno en uno.
 async function generarPDFBoletosRifa() {
 
+  if (typeof cargarLibreriasPdf === 'function') await cargarLibreriasPdf();
   if (typeof html2canvas === 'undefined' || typeof window.jspdf === 'undefined') {
     mostrarToast('No se pudo generar el PDF — intenta de nuevo en un momento.');
     return;

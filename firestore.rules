@@ -173,6 +173,16 @@ service cloud.firestore {
         && request.resource.data.productos[request.resource.data.ultimoCambio].diff(resource.data.productos[request.resource.data.ultimoCambio]).affectedKeys().hasOnly(['variantes']);
     }
 
+    // catalogoPublico/{parte} — SOLO las piezas que ven las páginas públicas
+    // (catalogo-publico, catalogo-vivo, colecciones) y SOLO los campos que
+    // usan, sin datos internos ni existencia exacta (ver "CATÁLOGO PÚBLICO"
+    // en js/catalogo-firestore-sync.js). Lectura pública; lo escriben solo
+    // cuentas internas (Staff/Encargado/Admin y BRILLO).
+    match /catalogoPublico/{parte} {
+      allow read: if true;
+      allow write: if esInterno();
+    }
+
     // catalogoTarjetas/{personaId} — lo único que muestra el link de
     // catálogo que cada Emprendedora/Líder comparte con sus clientas
     // (catalogo-vivo.html?e=...): su nombre, su WhatsApp y el título que

@@ -8,7 +8,9 @@
 (function () {
   const PREFIJO = 'MWE:';
   const RAIZ = (document.currentScript && document.currentScript.src.replace(/js\/tarjeta-virtual\.js.*$/, '')) || '../../';
-  const ISOTIPO = RAIZ + 'assets/images/isotipo-blanco.png';
+  const ISOTIPO = RAIZ + 'assets/images/isotipo-blanco.webp';
+  // Para dibujar en el canvas de la imagen descargable se usa el PNG grande (nitidez).
+  const ISOTIPO_GRANDE = RAIZ + 'assets/images/isotipo-blanco.png';
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
   function matrizQR(texto) {
@@ -107,7 +109,7 @@
     g.fillStyle = grad; g.fill();
     g.strokeStyle = '#CB924F'; g.lineWidth = 3; g.strokeRect(36, 36, W - 72, H - 72);
     try {
-      const img = await new Promise((ok, mal) => { const i = new Image(); i.onload = () => ok(i); i.onerror = mal; i.src = ISOTIPO; });
+      const img = await new Promise((ok, mal) => { const i = new Image(); i.onload = () => ok(i); i.onerror = mal; i.src = ISOTIPO_GRANDE; });
       g.drawImage(img, 70, 70, 84, 84);
     } catch (e) { /* sin isotipo */ }
     g.fillStyle = '#fff';

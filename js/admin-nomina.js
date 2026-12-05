@@ -1250,6 +1250,7 @@ function generarComprobanteNomina() {
 
 async function ejecutarGeneracionComprobanteNomina(empleado) {
 
+  if (typeof cargarLibreriasPdf === 'function') await cargarLibreriasPdf();
   if (typeof html2canvas === 'undefined' || typeof window.jspdf === 'undefined') {
     mostrarToast('No se pudo generar el comprobante — intenta de nuevo en un momento.');
     return;

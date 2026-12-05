@@ -5,14 +5,18 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Iniciar sesión — MW Joyería</title>
   <meta name="robots" content="noindex">
-  <link rel="stylesheet" href="css/styles.css?v=100">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Poppins:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="css/base.css?v=1">
+  <link rel="stylesheet" href="css/publico.css?v=1">
   <link rel="icon" type="image/png" href="assets/images/favicon.png">
 </head>
 <body>
 
   <header class="topbar">
     <a class="logo" href="./">
-      <img src="assets/images/isotipo-blanco.png" alt="MOONWOLF Joyería">
+      <img src="assets/images/isotipo-blanco.webp?v=2" width="192" height="108" decoding="async" alt="MOONWOLF Joyería">
       <span class="logo-text">
         <span class="logo-main">MOONWOLF</span>
         <span class="logo-sub">JOYERÍA</span>
@@ -59,7 +63,7 @@
     <div class="footer-grid">
       <div>
         <a href="./" class="footer-logo">
-          <img src="assets/images/isotipo-blanco.png" alt="MOONWOLF Joyería">
+          <img src="assets/images/isotipo-blanco.webp?v=2" width="192" height="108" decoding="async" alt="MOONWOLF Joyería">
         </a>
       </div>
 
@@ -97,26 +101,15 @@
     <div class="footer-bottom">© 2026 MW Joyería y Accesorios. Todos los derechos reservados. · <a href="aviso-de-privacidad">Aviso de privacidad</a></div>
   </footer>
 
-  <script src="js/nav-toggle.js?v=3"></script>
+  <script defer src="js/nav-toggle.js?v=04488793"></script>
   <!-- Fase 2: SDK compat de Firebase — solo se activa si js/firebase-config.js tiene MODO_DEMO=false y credenciales reales; si no, no hace nada. -->
-  <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-app-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-auth-compat.js"></script>
-  <script src="js/firebase-config.js?v=2"></script>
-  <script src="js/firebase-init.js?v=4"></script>
-  <script src="js/auth-service.js?v=6"></script>
-  <script src="js/auth-guard.js?v=7"></script>
-  <script src="js/cuentas-firestore-sync.js?v=5"></script>
-  <script src="js/cuentas-internas-modelo.js?v=10"></script>
-  <script src="js/personas-firestore-sync.js?v=8"></script>
-  <script src="js/dom-utils.js?v=7"></script>
-  <script src="js/personas-ejemplo.js?v=10"></script>
-  <script src="js/auth-login.js?v=3"></script>
+  <script defer src="https://www.gstatic.com/firebasejs/10.13.2/firebase-app-compat.js"></script>
+  <script defer src="https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore-compat.js"></script>
+  <script defer src="https://www.gstatic.com/firebasejs/10.13.2/firebase-auth-compat.js"></script>
+  <!-- paquete: js/firebase-config.js js/firebase-init.js js/auth-service.js js/auth-guard.js js/cuentas-firestore-sync.js js/cuentas-internas-modelo.js js/personas-firestore-sync.js js/dom-utils.js js/personas-ejemplo.js js/auth-login.js -->
+  <script defer src="js/paquetes/p-2a153de7d2.js?v=0c954551"></script>
   <!-- FEAT-09: botón "Inscribirse" — autoregistro sin cuenta previa (ya no pide INE, no necesita Storage). -->
-  <script src="js/notificaciones-ejemplo.js?v=2"></script>
-  <script src="js/notificaciones-firestore-sync.js?v=9"></script>
-  <script src="js/notificaciones-modelo.js?v=12"></script>
-  <script src="js/solicitudes-modelo.js?v=13"></script>
-  <script src="js/registro-publico.js?v=8"></script>
+  <!-- paquete: js/notificaciones-ejemplo.js js/notificaciones-firestore-sync.js js/notificaciones-modelo.js js/solicitudes-modelo.js js/registro-publico.js -->
+  <script defer src="js/paquetes/p-8b55dc0428.js?v=8f7c6995"></script>
 </body>
 </html>

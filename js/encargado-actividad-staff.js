@@ -820,6 +820,7 @@ function abrirModalElegirReporte() {
 
 async function generarReporteSemanalAct() {
 
+  if (typeof cargarLibreriasPdf === 'function') await cargarLibreriasPdf();
   if (typeof html2canvas === 'undefined' || typeof window.jspdf === 'undefined') {
     mostrarToast('No se pudo generar el reporte — intenta de nuevo en un momento.');
     return;
@@ -865,6 +866,7 @@ async function generarReporteSemanalAct() {
 
 async function generarReporteOrganizacionAct() {
 
+  if (typeof cargarLibreriasPdf === 'function') await cargarLibreriasPdf();
   if (typeof html2canvas === 'undefined' || typeof window.jspdf === 'undefined') {
     mostrarToast('No se pudo generar el reporte — intenta de nuevo en un momento.');
     return;

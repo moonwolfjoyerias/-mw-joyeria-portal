@@ -40,13 +40,13 @@ function linkWhatsappVivo(mensaje) {
 }
 
 function _fotoVivo(src) {
-  if (!src) return 'assets/images/isotipo-morado.png';
+  if (!src) return 'assets/images/isotipo-morado.webp';
   if (src.startsWith('../assets/')) return src.slice(3);
   return src;
 }
 
 function _esFotoGenericaVivo(src) {
-  return !src || /isotipo-morado\.png/.test(src);
+  return !src || /isotipo-morado\.(?:png|webp)/.test(src);
 }
 
 function _materialVivo(producto) {
@@ -231,13 +231,13 @@ function renderProductosVivo(todos, firma) {
     return;
   }
 
-  grid.innerHTML = productos.map((p) => {
+  grid.innerHTML = productos.map((p, indice) => {
     const foto = fotoPrincipalProducto(p);
     const meta = [p.colorOro, etiquetaCategoriaProducto(p)].filter(Boolean).join(' · ');
     return `
     <article class="catalog-product-card catalogo-vivo-card" data-producto="${escapeAttribute(p.id)}" tabindex="0" role="button" aria-label="Ver ${escapeAttribute(p.nombre)}">
       <div class="cp-photo">
-        <img src="${_fotoVivo(foto)}" alt="${escapeAttribute(p.nombre)}" class="${_esFotoGenericaVivo(foto) ? 'foto-generica' : ''}">
+        <img src="${_fotoVivo(foto)}" loading="${indice < 6 ? 'eager' : 'lazy'}"${indice < 6 ? ' fetchpriority="high"' : ''} decoding="async" alt="${escapeAttribute(p.nombre)}" class="${_esFotoGenericaVivo(foto) ? 'foto-generica' : ''}">
       </div>
       <div class="cp-body">
         <h4>${escapeHTML(p.nombre)}</h4>
