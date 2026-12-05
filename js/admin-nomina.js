@@ -23,6 +23,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   if (typeof nominaRepoListo !== 'undefined') await nominaRepoListo;
   if (typeof cuentasInternasRepoListo !== 'undefined') await cuentasInternasRepoListo;
 
+  // La prima dominical entra al catálogo una sola vez si todavía no está.
+  if (typeof asegurarConceptosFijosNomina === 'function') asegurarConceptosFijosNomina();
+
   renderAvisoCuentasNomina();
   revisarBorradorNominaAlCargar();
   renderSelectorPeriodoNomina();
@@ -188,6 +191,7 @@ function fmtMoneyNomina(n) {
 // una sola vez (ver aplicarDesfaseInicioNomina en nomina-modelo.js).
 function etiquetaEstadoDesfaseInicioNomina(empleado) {
   if (!empleado.desfaseInicioEstado) {
+    if (typeof esSueldoPorHoraNomina === 'function' && esSueldoPorHoraNomina(empleado)) return 'No disponible: se paga por hora';
     return typeof puedeAplicarDesfaseInicioNomina === 'function' && puedeAplicarDesfaseInicioNomina(empleado)
       ? 'Disponible, sin usar todavía'
       : 'No aplica (entró justo al inicio de la semana de referencia)';
@@ -240,6 +244,26 @@ function construirAvatarEmpleadoNomina(empleado, estilos = '') {
     ? `<img src="${escapeHTMLNomina(empleado.fotoUrl)}" alt="Foto de ${escapeHTMLNomina(empleado.nombre)}" style="width:100%;height:100%;object-fit:cover;border-radius:50%;">`
     : escapeHTMLNomina(obtenerInicialesNomina(empleado.nombre));
   return `<span class="profile-avatar" style="${estilos}overflow:hidden;">${contenido}</span>`;
+}
+
+// "Salario base semanal", o para quien cobra por hora "Pago por hora"
+// con su semana estimada debajo (ficha del empleado).
+function htmlDatoSueldoNomina(empleado) {
+  const t = textoSueldoNomina(empleado);
+  const estimada = t.semanaEstimada !== null ? `<small style="display:block;font-weight:400;color:var(--mw-text-muted);">Semana estimada: ${fmtMoneyNomina(t.semanaEstimada)}</small>` : '';
+  return `<div><span>${t.etiqueta}</span><strong>${fmtMoneyNomina(t.valor)}</strong>${estimada}</div>`;
+}
+
+// Columna "Salario" de la tabla de empleados.
+function htmlSueldoCortoNomina(empleado) {
+  const t = textoSueldoNomina(empleado);
+  return t.semanaEstimada === null
+    ? fmtMoneyNomina(t.valor)
+    : `${fmtMoneyNomina(t.valor)}/hora<small style="display:block;color:var(--mw-text-muted);">Semana estimada: ${fmtMoneyNomina(t.semanaEstimada)}</small>`;
+}
+
+function semanaPagadaNomina(periodo) {
+  return periodo?.estadoNomina === 'pagado' || periodo?.estadoPago?.estado === 'pagada';
 }
 
 function escapeHTMLNomina(texto) {
@@ -377,7 +401,7 @@ function renderVistaDetalleNomina() {
         <div class="detail-grid" style="margin-top:14px;">
           <div><span>Número de empleado</span><strong>${escapeHTMLNomina(empleado.numeroEmpleado)}</strong></div>
           <div><span>Fecha de inicio</span><strong>${formatearFechaNomina(empleado.fechaInicio)}</strong></div>
-          <div><span>Salario base semanal</span><strong>${fmtMoneyNomina(empleado.salarioBase)}</strong></div>
+          ${htmlDatoSueldoNomina(empleado)}
           <div><span>Pago por hora extra</span><strong>${fmtMoneyNomina(empleado.pagoHoraExtra)}</strong></div>
           <div><span>Horario</span><strong>${empleado.diasPorSemana || 6} días/semana · ${empleado.horasPorDia || 8} hrs/turno</strong></div>
           <div><span>Desfase de inicio</span><strong>${etiquetaEstadoDesfaseInicioNomina(empleado)}</strong></div>
@@ -413,6 +437,7 @@ function renderVistaDetalleNomina() {
         <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px;">
           <button class="btn btn-outline" id="nomAgregarConceptoBtn" type="button" style="width:auto;">+ Agregar concepto</button>
           <button class="btn btn-outline" id="nomDesfaseHorasBtn" type="button" style="width:auto;">+ Desfase de horas</button>
+          <button class="btn btn-outline" id="nomPrimaDominicalBtn" type="button" style="width:auto;" ${semanaPagadaNomina(nomPeriodoEnEdicion) ? 'disabled title="Esta semana ya se pagó."' : ''}>+ Prima dominical</button>
         </div>
 
         <div id="nomResumenTotales" class="nom-resumen-totales"></div>
@@ -455,6 +480,7 @@ function renderVistaDetalleNomina() {
 
   document.getElementById('nomAgregarConceptoBtn').addEventListener('click', abrirModalAgregarConceptoFila);
   document.getElementById('nomDesfaseHorasBtn').addEventListener('click', () => abrirModalDesfaseHoras(empleado));
+  document.getElementById('nomPrimaDominicalBtn').addEventListener('click', () => abrirModalPrimaDominical(empleado));
   document.getElementById('nomVerHistorialBtn').addEventListener('click', abrirModalHistorialAjustesNomina);
   document.getElementById('nomRegistrarPagoBtn').addEventListener('click', abrirModalRegistrarPagoNomina);
   document.getElementById('nomGenerarPdfBtn').addEventListener('click', generarComprobanteNomina);
@@ -550,7 +576,9 @@ function renderTablaConceptosNomina() {
     <tr data-fila-id="${fila.filaId}">
       <td>${escapeHTMLNomina(fila.nombre)}${fila.conceptoId === 'sueldo_base' ? '' : ` <button type="button" class="comm-icon-btn" data-nom-eliminar-fila="${fila.filaId}" title="Eliminar concepto"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/></svg></button>`}</td>
       <td class="nom-celda-editable" data-fila-id="${fila.filaId}" data-campo="cantidad" tabindex="0">${fila.cantidad}</td>
-      <td class="nom-celda-editable" data-fila-id="${fila.filaId}" data-campo="importe" tabindex="0">${fmtMoneyNomina(fila.importe)}</td>
+      ${esFilaSueldoPorHoraNomina(fila)
+        ? `<td title="El pago por hora viene de la ficha del empleado; aquí solo cambian las horas.">${fmtMoneyNomina(fila.importe)}</td>`
+        : `<td class="nom-celda-editable" data-fila-id="${fila.filaId}" data-campo="importe" tabindex="0">${fmtMoneyNomina(fila.importe)}</td>`}
       <td><span class="badge ${fila.tipo === 'percepcion' ? 'badge-pagada' : 'badge-pendiente'}">${fila.tipo === 'percepcion' ? 'Percepción' : 'Deducción'}</span></td>
       <td><strong>${fmtMoneyNomina(fila.total)}</strong></td>
     </tr>
@@ -614,6 +642,7 @@ function activarEdicionCeldaNomina(td) {
   const campo = td.dataset.campo;
   const fila = nomPeriodoEnEdicion.conceptos.find(f => f.filaId === filaId);
   if (!fila) return;
+  if (campo === 'importe' && esFilaSueldoPorHoraNomina(fila)) return;
 
   td.innerHTML = `<input type="number" step="0.01" value="${fila[campo]}">`;
   const input = td.querySelector('input');
@@ -676,7 +705,7 @@ function finalizarEdicionCeldaNomina(td, modo) {
     }
 
     fila[campo] = nuevoValor;
-    fila.total = fila.cantidad * fila.importe;
+    fila.total = calcularTotalFilaNomina(fila);
     pintarCeldaNomina(td, nuevoValor, campo);
 
     const filaTr = td.closest('tr');
@@ -824,7 +853,7 @@ function abrirModalDesfaseHoras(empleado) {
     <div class="cfg-form-grid" style="margin-top:10px;">
       <label class="cfg-span-2">Tipo
         <select id="nomDesfaseTipo">
-          <option value="inicio">De inicio (primera semana incompleta)</option>
+          <option value="inicio">${escapeHTMLNomina(opcionDesfaseInicioNomina(empleado))}</option>
           <option value="normal">Normal (cambio de turno / horas de más o de menos)</option>
         </select>
       </label>
@@ -847,15 +876,12 @@ function abrirModalDesfaseHoras(empleado) {
   function renderCuerpo(tipo) {
     const cuerpo = document.getElementById('nomDesfaseCuerpo');
     if (!cuerpo) return;
+    confirmarBtn.textContent = tipo === 'inicio' ? 'Aplicar desfase' : 'Agregar';
 
     if (tipo === 'inicio') {
 
       if (!puedeInicio) {
-        const razon = empleado.desfaseInicioEstado
-          ? (empleado.desfaseInicioEstado.pagado
-              ? 'Ya se pagó su desfase de inicio — no se puede volver a aplicar.'
-              : `Ya está aplicado (semana ${formatearRangoSemanaNomina(empleado.desfaseInicioEstado.periodoAplicado)}), pendiente de pago.`)
-          : 'Este empleado no tiene desfase de inicio — su fecha de inicio ya coincide con el arranque de la semana de referencia (miércoles).';
+        const razon = escapeHTMLNomina(razonSinDesfaseInicioNomina(empleado));
         cuerpo.innerHTML = `<div class="modal-note" style="margin-top:10px;">${razon}</div>`;
         confirmarBtn.disabled = true;
         return;
@@ -906,7 +932,11 @@ function abrirModalDesfaseHoras(empleado) {
   }
 
   document.getElementById('nomDesfaseTipo').addEventListener('change', (e) => renderCuerpo(e.target.value));
-  renderCuerpo('inicio');
+  // Si "De inicio" no se puede usar (ya aplicado, ya pagado, sin días
+  // sueltos o se paga por hora), la ventana abre directo en "Normal".
+  const tipoInicial = tipoInicialDesfaseNomina(empleado);
+  document.getElementById('nomDesfaseTipo').value = tipoInicial;
+  renderCuerpo(tipoInicial);
 
   confirmarBtn.addEventListener('click', () => {
 
@@ -965,6 +995,72 @@ function abrirModalDesfaseHoras(empleado) {
     renderResumenTotalesNomina();
     mostrarToast('Concepto agregado.');
 
+  });
+
+}
+
+// ============================================================
+// PRIMA DOMINICAL — 25 % del salario diario por domingo trabajado
+// (por hora: salario diario = pago por hora × horas por turno). Una
+// sola fila por semana; para cambiar los domingos se edita la cantidad.
+// ============================================================
+
+function abrirModalPrimaDominical(empleado) {
+
+  const overlay = document.getElementById('modalOverlay');
+  const box = document.getElementById('modalBox');
+  if (!overlay || !box || !nomPeriodoEnEdicion) return;
+
+  const yaTiene = tienePrimaDominicalNomina(nomPeriodoEnEdicion.conceptos);
+  const pagada = semanaPagadaNomina(nomPeriodoEnEdicion);
+  const aviso = pagada ? 'Esta semana ya se pagó: el recibo ya no se modifica.' : (yaTiene ? 'Ya tiene prima dominical; cambia la cantidad en esa fila.' : '');
+
+  box.style.maxWidth = '420px';
+  box.innerHTML = `
+    <button class="modal-close" data-close>&times;</button>
+    <div class="auth-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></div>
+    <h3>Prima dominical</h3>
+    <p class="modal-sub">${escapeHTMLNomina(empleado.nombre)}</p>
+    ${aviso ? `<div class="modal-note" style="margin-top:10px;">${aviso}</div>` : `
+      <div class="cfg-form-grid" style="margin-top:10px;">
+        <label class="cfg-span-2">¿Cuántos domingos trabajó esta semana?<input type="number" min="1" step="1" inputmode="numeric" id="nomPrimaDomingos" value="1"></label>
+      </div>
+      <div class="modal-note" style="margin-top:10px;" id="nomPrimaPreview"></div>
+    `}
+    <div id="nomPrimaError" class="auth-error" style="display:none;"></div>
+    <div style="display:flex;gap:10px;margin-top:14px;">
+      <button class="btn btn-outline" style="flex:1;" id="nomPrimaCancelarBtn" type="button">Cancelar</button>
+      <button class="btn btn-primary" style="flex:1;" id="nomPrimaConfirmarBtn" type="button" ${aviso ? 'disabled' : ''}>Agregar</button>
+    </div>
+  `;
+
+  overlay.classList.add('open');
+  const cerrar = () => overlay.classList.remove('open');
+  box.querySelector('[data-close]')?.addEventListener('click', cerrar);
+  document.getElementById('nomPrimaCancelarBtn')?.addEventListener('click', cerrar);
+  if (aviso) return;
+
+  const input = document.getElementById('nomPrimaDomingos');
+  const actualizarPreview = () => {
+    const n = Number(input.value);
+    const r = resumenPrimaDominicalNomina(empleado, Number.isInteger(n) && n > 0 ? n : 0);
+    document.getElementById('nomPrimaPreview').textContent = `${r.domingos} domingo${r.domingos === 1 ? '' : 's'} × ${PRIMA_DOMINICAL * 100} % de ${fmtMoneyNomina(r.diario)} = ${fmtMoneyNomina(r.total)}`;
+  };
+  input.addEventListener('input', actualizarPreview);
+  actualizarPreview();
+
+  document.getElementById('nomPrimaConfirmarBtn').addEventListener('click', () => {
+    const error = document.getElementById('nomPrimaError');
+    const resultado = construirFilaPrimaDominicalNomina(nomPeriodoEnEdicion.conceptos, empleado, Number(input.value));
+    if (!resultado.ok) { error.style.display = 'block'; error.textContent = resultado.error; return; }
+    const fila = resultado.fila;
+    nomPeriodoEnEdicion.conceptos.push(fila);
+    nomPendienteCambios.push({ filaId: fila.filaId, concepto: fila.nombre, campo: 'agregado', valorAnterior: 0, valorNuevo: fila.total });
+    programarAutoguardadoNomina();
+    cerrar();
+    renderTablaConceptosNomina();
+    renderResumenTotalesNomina();
+    mostrarToast('Prima dominical agregada.');
   });
 
 }
@@ -1387,7 +1483,7 @@ function renderDatosEmpleados() {
                 <td>${escapeHTMLNomina(e.numeroEmpleado)}</td>
                 <td>${escapeHTMLNomina(CARGOS_NOMINA[e.cargo] || e.cargo)}</td>
                 <td>${formatearFechaNomina(e.fechaInicio)}</td>
-                <td>${fmtMoneyNomina(e.salarioBase)}</td>
+                <td>${htmlSueldoCortoNomina(e)}</td>
                 <td>${fmtMoneyNomina(e.pagoHoraExtra)}</td>
                 <td><span class="badge ${e.estado === 'activo' ? 'badge-pagada' : 'badge-pendiente'}">${ESTADOS_EMPLEADO_NOMINA[e.estado]}</span>${e.datosPendientes ? ' <span class="badge badge-pendiente">Falta completar datos</span>' : ''}</td>
                 <td style="white-space:nowrap;">
@@ -1595,12 +1691,18 @@ function abrirModalEmpleadoNomina(id) {
         </select>
       </label>
       <label>Fecha de inicio<input type="date" id="nomEmpFechaInicio" value="${empleado?.fechaInicio || new Date().toISOString().slice(0, 10)}"></label>
-      <label>Salario base semanal<input type="number" step="0.01" id="nomEmpSalario" value="${empleado?.salarioBase ?? 0}"></label>
-      <label>Días laborados por semana<input type="number" step="1" min="1" max="7" id="nomEmpDiasSemana" value="${empleado?.diasPorSemana ?? 6}"></label>
-      <label>Horas por turno<input type="number" step="0.5" min="1" id="nomEmpHorasDia" value="${empleado?.horasPorDia ?? 8}"></label>
-      <div class="cfg-span-2" style="font-size:0.82rem;color:var(--mw-text-muted);margin-top:-6px;">
-        Salario diario: <strong id="nomEmpSalarioDiarioPreview">$0.00</strong> · Tarifa hora extra (doble): <strong id="nomEmpHoraExtraPreview">$0.00</strong>
-      </div>
+      <label>Tipo de sueldo
+        <select id="nomEmpTipoSueldo">
+          <option value="semana" ${empleado?.tipoSueldo !== 'hora' ? 'selected' : ''}>Por semana</option>
+          <option value="hora" ${empleado?.tipoSueldo === 'hora' ? 'selected' : ''}>Por hora</option>
+        </select>
+      </label>
+      <label id="nomEmpSalarioCampo">Salario base semanal<input type="number" step="0.01" id="nomEmpSalario" value="${empleado?.salarioBase ?? 0}"></label>
+      <label id="nomEmpTarifaCampo">Pago por hora<input type="number" step="0.01" min="0" id="nomEmpTarifaHora" value="${empleado?.tipoSueldo === 'hora' ? (empleado.tarifaHora || '') : ''}"></label>
+      <label>Días laborados por semana<input type="number" step="1" min="1" max="7" id="nomEmpDiasSemana" value="${Number(empleado?.diasPorSemana) > 0 ? empleado.diasPorSemana : ''}"></label>
+      <label>Horas por turno<input type="number" step="0.5" min="1" id="nomEmpHorasDia" value="${Number(empleado?.horasPorDia) > 0 ? empleado.horasPorDia : ''}"></label>
+      <div class="cfg-span-2" id="nomEmpSueldoPreview" style="font-size:0.82rem;color:var(--mw-text-muted);margin-top:-6px;"></div>
+      ${empleado ? `<div class="cfg-span-2" id="nomEmpAvisoTipo" style="font-size:0.82rem;color:var(--mw-text-muted);margin-top:-6px;">Tipo de sueldo: ${escapeHTMLNomina(AVISO_CAMBIO_SUELDO_NOMINA.charAt(0).toLowerCase() + AVISO_CAMBIO_SUELDO_NOMINA.slice(1))}</div>` : ''}
       <div class="cfg-span-2" style="font-size:0.82rem;color:var(--mw-text-muted);margin-top:-6px;">
         El desfase de horas de la primera semana ya no se configura aquí — se aplica desde el botón "+ Desfase de horas" al capturar la nómina.
       </div>
@@ -1629,17 +1731,35 @@ function abrirModalEmpleadoNomina(id) {
   box.querySelector('[data-close]')?.addEventListener('click', cerrar);
   document.getElementById('nomEmpCancelarBtn')?.addEventListener('click', cerrar);
 
+  // Días y horas vacíos se quedan en 0 (ya no se suponen 6 y 8): el
+  // modelo no deja guardar y lo dice.
+  const leerSueldoFormNomina = () => ({
+    tipoSueldo: document.getElementById('nomEmpTipoSueldo').value,
+    tarifaHora: parseFloat(document.getElementById('nomEmpTarifaHora').value) || 0,
+    salarioBase: parseFloat(document.getElementById('nomEmpSalario').value) || 0,
+    diasPorSemana: parseFloat(document.getElementById('nomEmpDiasSemana').value) || 0,
+    horasPorDia: parseFloat(document.getElementById('nomEmpHorasDia').value) || 0
+  });
   const actualizarPreviewHorarioNomina = () => {
-    const datosPreview = {
-      salarioBase: parseFloat(document.getElementById('nomEmpSalario').value) || 0,
-      diasPorSemana: parseFloat(document.getElementById('nomEmpDiasSemana').value) || 6,
-      horasPorDia: parseFloat(document.getElementById('nomEmpHorasDia').value) || 8
-    };
-    const salarioDiario = calcularSalarioDiarioEmpleado(datosPreview);
-    document.getElementById('nomEmpSalarioDiarioPreview').textContent = fmtMoneyNomina(salarioDiario);
-    document.getElementById('nomEmpHoraExtraPreview').textContent = fmtMoneyNomina(calcularTarifaHoraExtraEmpleado(datosPreview));
+    const d = leerSueldoFormNomina();
+    const porHora = d.tipoSueldo === 'hora';
+    document.getElementById('nomEmpSalarioCampo').style.display = porHora ? 'none' : '';
+    document.getElementById('nomEmpTarifaCampo').style.display = porHora ? '' : 'none';
+    const preview = document.getElementById('nomEmpSueldoPreview');
+    if (!(d.diasPorSemana > 0 && d.horasPorDia > 0)) {
+      preview.textContent = FALTA_HORARIO_NOMINA;
+    } else {
+      preview.innerHTML = `${porHora ? `Semana normal estimada: <strong>${fmtMoneyNomina(calcularSemanaEstimadaNomina(d))}</strong> · ` : ''}Salario diario: <strong>${fmtMoneyNomina(calcularSalarioDiarioEmpleado(d))}</strong> · Tarifa hora extra (doble): <strong>${fmtMoneyNomina(calcularTarifaHoraExtraEmpleado(d))}</strong>`;
+    }
+    const aviso = document.getElementById('nomEmpAvisoTipo');
+    if (aviso && empleado) {
+      const cambio = (empleado.tipoSueldo === 'hora' ? 'hora' : 'semana') !== d.tipoSueldo;
+      aviso.textContent = cambio ? AVISO_CAMBIO_SUELDO_NOMINA : `Tipo de sueldo: ${AVISO_CAMBIO_SUELDO_NOMINA.charAt(0).toLowerCase()}${AVISO_CAMBIO_SUELDO_NOMINA.slice(1)}`;
+      aviso.style.color = cambio ? 'var(--mw-purple-dark)' : 'var(--mw-text-muted)';
+      aviso.style.fontWeight = cambio ? '600' : '400';
+    }
   };
-  ['nomEmpSalario', 'nomEmpDiasSemana', 'nomEmpHorasDia', 'nomEmpFechaInicio'].forEach(id => {
+  ['nomEmpTipoSueldo', 'nomEmpSalario', 'nomEmpTarifaHora', 'nomEmpDiasSemana', 'nomEmpHorasDia', 'nomEmpFechaInicio'].forEach(id => {
     document.getElementById(id)?.addEventListener('input', actualizarPreviewHorarioNomina);
     document.getElementById(id)?.addEventListener('change', actualizarPreviewHorarioNomina);
   });
@@ -1680,9 +1800,7 @@ function abrirModalEmpleadoNomina(id) {
       numeroEmpleado: document.getElementById('nomEmpNumero').value.trim(),
       cargo: document.getElementById('nomEmpCargo').value,
       fechaInicio: document.getElementById('nomEmpFechaInicio').value,
-      salarioBase: parseFloat(document.getElementById('nomEmpSalario').value) || 0,
-      diasPorSemana: parseFloat(document.getElementById('nomEmpDiasSemana').value) || 6,
-      horasPorDia: parseFloat(document.getElementById('nomEmpHorasDia').value) || 8,
+      ...leerSueldoFormNomina(),
       metodoPago: document.getElementById('nomEmpMetodoPago').value,
       fotoUrl: fotoEmpleadoData
     };
@@ -1702,6 +1820,13 @@ function abrirModalEmpleadoNomina(id) {
         accion: empleado ? 'editar_empleado' : 'crear_empleado',
         descripcion: `${empleado ? 'Empleado editado' : 'Empleado creado'}: ${datos.nombre} (${datos.numeroEmpleado})`
       });
+    }
+
+
+    // Cambio de tipo de sueldo: a la auditoría con el valor anterior y el
+    // nuevo. Las semanas ya guardadas o pagadas no se recalculan.
+    if (resultado.cambioTipoSueldo && typeof registrarAuditoriaAdmin === 'function') {
+      registrarAuditoriaAdmin({ modulo: 'nomina', accion: 'cambiar_tipo_sueldo', descripcion: resultado.cambioTipoSueldo });
     }
 
     cerrar();
@@ -1994,8 +2119,9 @@ function abrirModalDetalleSolicitudNomina(id) {
       <div><span>Fecha de ingreso</span><strong>${formatearFechaNomina(solicitud.datosAlta.fechaInicio)}</strong></div>
       <div><span>Puesto</span><strong>${escapeHTMLNomina(CARGOS_NOMINA[solicitud.datosAlta.cargo] || solicitud.datosAlta.cargo)}</strong></div>
       <div><span>Número de empleado</span><strong>${escapeHTMLNomina(solicitud.datosAlta.numeroEmpleado)}</strong></div>
-      <div><span>Salario base semanal</span><strong>${fmtMoneyNomina(solicitud.datosAlta.salarioBase)}</strong></div>
+      ${htmlDatoSueldoNomina(solicitud.datosAlta)}
       <div><span>Pago por hora extra</span><strong>${fmtMoneyNomina(solicitud.datosAlta.pagoHoraExtra)}</strong></div>
+      ${Number(solicitud.datosAlta.diasPorSemana) > 0 ? `<div><span>Horario</span><strong>${solicitud.datosAlta.diasPorSemana} días/semana · ${solicitud.datosAlta.horasPorDia} hrs/turno</strong></div>` : ''}
       <div><span>Correo</span><strong>${escapeHTMLNomina(solicitud.datosAlta.correo || '—')}</strong></div>
       <div><span>Celular</span><strong>${escapeHTMLNomina(solicitud.datosAlta.celular || '—')}</strong></div>
     </div>
