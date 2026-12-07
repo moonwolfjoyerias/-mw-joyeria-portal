@@ -169,6 +169,9 @@
     if (!grid) return;
     if (!yo) { grid.innerHTML = ''; return; }
     const niveles = nivelesDeYo();
+    const totalPersonas = Array.from(niveles.values()).reduce((suma, lista) => suma + lista.length, 0);
+    const totalEl = document.getElementById('totalPersonasArbol');
+    if (totalEl) totalEl.textContent = pts(totalPersonas);
     const maximo = Math.max(5, ...Array.from(niveles.keys()));
     grid.innerHTML = Array.from({ length: maximo }, (_, i) => i + 1).map(d => {
       const lista = niveles.get(d) || [];

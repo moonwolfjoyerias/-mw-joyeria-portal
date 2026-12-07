@@ -12,23 +12,17 @@ let equipoMesSeleccionado = null;
 let equipoZoomActual = 1;
 let equipoResultadosBusqueda = [];
 let equipoIndiceResultado = 0;
+let alertasInactividadPreparadas = false;
 
 document.addEventListener('DOMContentLoaded', async () => {
   if (typeof apartadosRepoListo !== 'undefined') await apartadosRepoListo;
   if (typeof personasRepoListo !== 'undefined') await personasRepoListo;
 
-  // Se calcula aquí para que la alerta de inactividad esté al día apenas
-  // la líder entra a Mi equipo — solo para mostrarla: los avisos los
-  // manda Admin (admin-comun.js), que sí puede guardar la marca de "ya
-  // avisado" (ver procesarAlertasInactividadTodas).
-  if (typeof procesarAlertasInactividadTodas === 'function') procesarAlertasInactividadTodas({ soloMostrar: true });
-
   equipoMesSeleccionado = mesKeyActualComprasModelo();
   renderEquipoMesSelect();
   renderNivelCards();
   renderArbolVisual();
-  renderAlertasInactividadEquipo();
-  renderGestionEquipo();
+  iniciarPanelesEquipoDiferidos();
   renderReclamarEmprendedora();
   iniciarCuentaRegresivaEquipo();
 
@@ -61,6 +55,32 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('equipoPrevMatchBtn')?.addEventListener('click', () => moverResultadoBusquedaEquipo(-1));
   document.getElementById('equipoNextMatchBtn')?.addEventListener('click', () => moverResultadoBusquedaEquipo(1));
 });
+
+function iniciarPanelesEquipoDiferidos() {
+  const configurar = (botonId, panelId, textoCerrado, textoAbierto, cargar) => {
+    const boton = document.getElementById(botonId);
+    const panel = document.getElementById(panelId);
+    if (!boton || !panel) return;
+
+    boton.addEventListener('click', () => {
+      const mostrar = boton.getAttribute('aria-expanded') !== 'true';
+      boton.setAttribute('aria-expanded', String(mostrar));
+      panel.hidden = !mostrar;
+      boton.querySelector('span').textContent = mostrar ? textoAbierto : textoCerrado;
+      if (mostrar) cargar();
+    });
+  };
+
+  configurar('alertasEquipoToggle', 'alertasEquipoPanel', 'Ver alertas', 'Ocultar alertas', () => {
+    if (!alertasInactividadPreparadas && typeof procesarAlertasInactividadTodas === 'function') {
+      procesarAlertasInactividadTodas({ soloMostrar: true });
+      alertasInactividadPreparadas = true;
+    }
+    renderAlertasInactividadEquipo();
+  });
+
+  configurar('gestionEquipoToggle', 'gestionEquipoPanel', 'Ver opciones', 'Ocultar opciones', renderGestionEquipo);
+}
 
 // ---------- Gestionar equipo (solicitar cambio de rama) ----------
 //
