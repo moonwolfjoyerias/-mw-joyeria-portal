@@ -38,7 +38,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     mostrarToast('No se pudo poner Nómina al día con las cuentas: ' + (error && error.message ? error.message : 'error desconocido') + '. Vuelve a cargar la página.');
   }
 
-  renderAvisoSemanasSinPagarNomina();
   revisarBorradorNominaAlCargar();
   renderSelectorPeriodoNomina();
   renderVistaActualNomina();
@@ -1516,43 +1515,6 @@ function renderDatosEmpleados() {
 
 }
 
-// ============================================================
-// QUIEN YA NO TIENE CUENTA Y TIENE SEMANAS SIN PAGAR — solo aquí (Admin).
-// Fuera de este aviso, los inactivos no se muestran; "Ver semanas" abre su
-// historial para pagarlas o revisarlas.
-// ============================================================
-
-function renderAvisoSemanasSinPagarNomina() {
-  let aviso = document.getElementById('nomAvisoSemanasSinPagar');
-  if (!aviso) {
-    const ancla = document.getElementById('nomRecuperarBanner');
-    if (!ancla) return;
-    aviso = document.createElement('div');
-    aviso.id = 'nomAvisoSemanasSinPagar';
-    aviso.className = 'nom-aviso-sin-cuenta';
-    ancla.parentNode.insertBefore(aviso, ancla);
-  }
-  const lista = semanasSinPagarSinCuentaNomina();
-  aviso.hidden = !lista.length;
-  aviso.innerHTML = lista.map(x => `
-    <div class="cfg-recuperar-banner">
-      <div><strong>${escapeHTMLNomina(textoSemanasSinPagarNomina(x))}</strong></div>
-      <div class="cfg-recuperar-acciones">
-        <button class="btn btn-primary" type="button" data-nom-ver-semanas="${escapeHTMLNomina(x.empleado.id)}" data-nom-semana-inicial="${escapeHTMLNomina(x.semanas[0])}">Ver semanas</button>
-      </div>
-    </div>
-  `).join('');
-  aviso.querySelectorAll('[data-nom-ver-semanas]').forEach(btn => btn.addEventListener('click', () => {
-    nomPeriodoActual = btn.getAttribute('data-nom-semana-inicial');
-    const select = document.getElementById('nomPeriodoSelect');
-    if (select && ![...select.options].some(o => o.value === nomPeriodoActual)) {
-      select.insertAdjacentHTML('beforeend', `<option value="${nomPeriodoActual}">${formatearRangoSemanaNomina(nomPeriodoActual)}</option>`);
-    }
-    if (select) select.value = nomPeriodoActual;
-    abrirDetalleEmpleadoNomina(btn.getAttribute('data-nom-ver-semanas'));
-  }));
-}
-
 function abrirModalEmpleadoNomina(id) {
 
   const overlay = document.getElementById('modalOverlay');
@@ -1880,9 +1842,7 @@ window.addEventListener('mw:nomina-actualizada', () => {
     const escribiendo = document.activeElement && document.getElementById('nomVistaDetalle')?.contains(document.activeElement)
       && ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName);
     if (!nomPendienteCambios.length && !ventanaAbierta && !escribiendo) renderVistaDetalleNomina();
-    renderAvisoSemanasSinPagarNomina();
     return;
   }
-  renderAvisoSemanasSinPagarNomina();
   renderVistaActualNomina();
 });
