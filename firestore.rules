@@ -799,7 +799,16 @@ service cloud.firestore {
         // Staff confirma pagos de pedidos en línea (venta de la Caja en línea).
         || (miRol() == 'staff' && request.resource.data.origen == 'en_linea');
       allow update: if esAdmin()
-        || (miRol() == 'encargado' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cambioFisico']));
+        || (miRol() == 'encargado' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cambioFisico']))
+        // Encargado con permiso de Nómina puede asignar la comisión una sola
+        // vez al ticket; las filas de nómina se guardan en nominaPeriodos.
+        || (puedeEditarNomina()
+            && miRol() == 'encargado'
+            && resource.data.estado == 'completada'
+            && !resource.data.keys().hasAny(['comisionesVenta'])
+            && request.resource.data.comisionesVenta is list
+            && request.resource.data.comisionesVenta.size() > 0
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['comisionesVenta']));
       allow delete: if false;
     }
     // Historial de tickets por persona y mes ({personaId}__{AAAA-MM}): la
