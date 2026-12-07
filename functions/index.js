@@ -34,6 +34,7 @@ const logger = require('firebase-functions/logger');
 const { initializeApp } = require('firebase-admin/app');
 const { getFirestore, FieldValue } = require('firebase-admin/firestore');
 const { getAuth } = require('firebase-admin/auth');
+const { getStorage } = require('firebase-admin/storage');
 const { numeroWhatsapp, subirPdf, enviarPlantilla } = require('./whatsapp');
 const { pdfTicket, MXN } = require('./ticket-pdf');
 
@@ -261,8 +262,39 @@ exports.cambiarPasswordCuenta = onCall({ region: 'us-central1' }, async (request
 // una e/l, el servidor arma el PDF del ticket y se lo manda por WhatsApp
 // (plantilla con el PDF) y por correo (adjunto). Una sola vez por ticket:
 // el registro queda en enviosTickets/{folio}.
+//
+// El PDF es EL MISMO que imprime la caja: BRILLO, al cerrar la venta de una
+// e/l, guarda su ticket en Storage (tickets/{folio}.pdf). Aquí se espera ese
+// archivo hasta ESPERA_PDF_MS; si no llega (sin internet en la caja, pago en
+// línea, etc.) se arma el PDF de respaldo de ticket-pdf.js. El registro dice
+// cuál se mandó en `pdf`: 'brillo' o 'respaldo'.
+const ESPERA_PDF_MS = 45000;
+const BUCKET = (() => {
+  try { return JSON.parse(process.env.FIREBASE_CONFIG || '{}').storageBucket || 'moonwolf-portal.firebasestorage.app'; }
+  catch (e) { return 'moonwolf-portal.firebasestorage.app'; }
+})();
+
+async function pdfDeBrillo(folio, esperaMs = ESPERA_PDF_MS) {
+  const archivo = getStorage().bucket(BUCKET).file(`tickets/${folio}.pdf`);
+  const limite = Date.now() + esperaMs;
+  for (;;) {
+    try {
+      const [existe] = await archivo.exists();
+      if (existe) {
+        await new Promise(r => setTimeout(r, 1500)); // por si todavía se está terminando de subir
+        const [contenido] = await archivo.download();
+        if (contenido.length > 1000) return contenido;
+      }
+    } catch (error) {
+      logger.warn('No se pudo leer el PDF de BRILLO', { folio, error: error && error.message });
+      return null;
+    }
+    if (Date.now() >= limite) return null;
+    await new Promise(r => setTimeout(r, 3000));
+  }
+}
 exports.ticketEmprendedoraLider = onDocumentCreated(
-  { document: 'brilloVentas/{folio}', region: REGION, secrets: [BREVO_API_KEY, WHATSAPP_TOKEN], retry: false, memory: '512MiB' },
+  { document: 'brilloVentas/{folio}', region: REGION, secrets: [BREVO_API_KEY, WHATSAPP_TOKEN], retry: false, memory: '512MiB', timeoutSeconds: 120 },
   async (event) => {
     const venta = event.data && event.data.data();
     if (!venta || venta.estado !== 'completada') return;
@@ -280,7 +312,9 @@ exports.ticketEmprendedoraLider = onDocumentCreated(
 
     const persona = await personaParaAvisos(cliente.personaId);
     if (!persona) { await registro.update({ estado: 'sin_cuenta' }); return; }
-    const pdf = await pdfTicket(venta);
+    const deBrillo = await pdfDeBrillo(folio);
+    const pdf = deBrillo || await pdfTicket(venta);
+    await registro.update({ pdf: deBrillo ? 'brillo' : 'respaldo' });
     const archivo = `Ticket ${folio}.pdf`;
     const total = MXN(venta.totales && venta.totales.total);
 
