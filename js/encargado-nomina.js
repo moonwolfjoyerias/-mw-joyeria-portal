@@ -552,17 +552,19 @@ function renderTablaConceptosNomina() {
   const body = document.getElementById('nomTablaConceptosBody');
   if (!body || !nomPeriodoEnEdicion) return;
 
-  body.innerHTML = nomPeriodoEnEdicion.conceptos.map(fila => `
-    <tr data-fila-id="${fila.filaId}">
-      <td>${escapeHTMLNomina(fila.nombre)}${fila.conceptoId === 'sueldo_base' ? '' : ` <button type="button" class="comm-icon-btn" data-nom-eliminar-fila="${fila.filaId}" title="Eliminar concepto"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/></svg></button>`}</td>
-      <td class="nom-celda-editable" data-fila-id="${fila.filaId}" data-campo="cantidad" tabindex="0">${fila.cantidad}</td>
-      ${esFilaSueldoPorHoraNomina(fila)
-        ? `<td title="El pago por hora viene de la ficha del empleado; aquí solo cambian las horas.">${fmtMoneyNomina(fila.importe)}</td>`
-        : `<td class="nom-celda-editable" data-fila-id="${fila.filaId}" data-campo="importe" tabindex="0">${fmtMoneyNomina(fila.importe)}</td>`}
-      <td><span class="badge ${fila.tipo === 'percepcion' ? 'badge-pagada' : 'badge-pendiente'}">${fila.tipo === 'percepcion' ? 'Percepción' : 'Deducción'}</span></td>
-      <td><strong>${fmtMoneyNomina(fila.total)}</strong></td>
-    </tr>
-  `).join('');
+  body.innerHTML = nomPeriodoEnEdicion.conceptos.map(fila => {
+    const comisionVenta = !!fila.comisionVentaId || fila.conceptoId === 'comision_venta';
+    return `
+      <tr data-fila-id="${fila.filaId}">
+        <td>${escapeHTMLNomina(fila.nombre)}${comisionVenta ? ' <small class="muted">· Venta</small>' : fila.conceptoId === 'sueldo_base' ? '' : ` <button type="button" class="comm-icon-btn" data-nom-eliminar-fila="${fila.filaId}" title="Eliminar concepto"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/></svg></button>`}</td>
+        <td ${comisionVenta ? 'title="La comisión se gestiona desde el ticket de venta."' : `class="nom-celda-editable" data-fila-id="${fila.filaId}" data-campo="cantidad" tabindex="0"`}>${fila.cantidad}</td>
+        ${comisionVenta || esFilaSueldoPorHoraNomina(fila)
+          ? `<td title="${comisionVenta ? 'La comisión se gestiona desde el ticket de venta.' : 'El pago por hora viene de la ficha del empleado; aquí solo cambian las horas.'}">${fmtMoneyNomina(fila.importe)}</td>`
+          : `<td class="nom-celda-editable" data-fila-id="${fila.filaId}" data-campo="importe" tabindex="0">${fmtMoneyNomina(fila.importe)}</td>`}
+        <td><span class="badge ${fila.tipo === 'percepcion' ? 'badge-pagada' : 'badge-pendiente'}">${fila.tipo === 'percepcion' ? 'Percepción' : 'Deducción'}</span></td>
+        <td><strong>${fmtMoneyNomina(fila.total)}</strong></td>
+      </tr>`;
+  }).join('');
 
   body.querySelectorAll('[data-nom-eliminar-fila]').forEach(btn => {
     btn.addEventListener('click', (e) => {
@@ -720,7 +722,7 @@ function moverASiguienteCeldaNomina(tdActual, direccion = 1) {
 
 function eliminarFilaConceptoNomina(filaId) {
   const fila = nomPeriodoEnEdicion.conceptos.find(f => f.filaId === filaId);
-  if (!fila) return;
+  if (!fila || fila.comisionVentaId || fila.conceptoId === 'comision_venta') return;
 
   abrirAutorizacionEncargado({
     titulo: 'Eliminar concepto',
