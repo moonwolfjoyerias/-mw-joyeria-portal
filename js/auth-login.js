@@ -86,6 +86,17 @@ document.addEventListener('DOMContentLoaded', () => {
   const errorBox = document.getElementById('loginError');
   if (!form) return;
 
+  const passwordInput = document.getElementById('loginPassword');
+  const passwordToggle = document.getElementById('loginPasswordToggle');
+  if (passwordInput && passwordToggle) {
+    passwordToggle.addEventListener('click', () => {
+      const visible = passwordInput.type === 'password';
+      passwordInput.type = visible ? 'text' : 'password';
+      passwordToggle.setAttribute('aria-pressed', String(visible));
+      passwordToggle.setAttribute('aria-label', visible ? 'Ocultar contraseña' : 'Mostrar contraseña');
+    });
+  }
+
   form.addEventListener('submit', async evento => {
     evento.preventDefault();
 

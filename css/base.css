@@ -708,6 +708,57 @@ a:hover { color: var(--mw-gold); }
   box-sizing: border-box;
 }
 
+.login-password-wrap {
+  position: relative;
+  margin-bottom: 1.1rem;
+}
+
+.login-password-wrap input[type="password"] {
+  padding-right: 3rem;
+  margin-bottom: 0;
+}
+
+.login-password-toggle {
+  position: absolute;
+  top: 50%;
+  right: 0.25rem;
+  transform: translateY(-50%);
+  width: 2.5rem;
+  height: 2.5rem;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--mw-text-muted);
+  cursor: pointer;
+  transition: color 150ms ease, background-color 150ms ease;
+}
+
+.login-password-toggle:hover {
+  color: var(--mw-accent-text);
+  background: var(--mw-lilac-soft);
+}
+
+.login-password-toggle:focus-visible {
+  outline: 2px solid var(--mw-gold);
+  outline-offset: 2px;
+}
+
+.login-password-toggle svg {
+  width: 1.2rem;
+  height: 1.2rem;
+}
+
+.login-password-toggle .icon-eye-off,
+.login-password-toggle[aria-pressed="true"] .icon-eye {
+  display: none;
+}
+
+.login-password-toggle[aria-pressed="true"] .icon-eye-off {
+  display: block;
+}
+
 .login-form .auth-error { margin-bottom: 1.1rem; }
 
 /* ---------- Portal privado: sidebar con logo e íconos ---------- */
