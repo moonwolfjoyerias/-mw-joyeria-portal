@@ -1714,6 +1714,22 @@ img.zoomable-photo { cursor: zoom-in; }
 
 .equipo-toolbar p { color: var(--mw-text-muted); font-size: 0.9rem; margin: 0; }
 
+.equipo-toolbar.titulo-lineas { align-items: center; }
+
+.pagina-mi-equipo .team-levels-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); gap: 0.85rem; }
+
+.pagina-mi-equipo .team-level-card { min-height: 156px; padding: 1rem; }
+
+.pagina-mi-equipo .team-level-card .tl-sub { display: block; font-size: 0.76rem; line-height: 1.45; margin-bottom: 0; overflow-wrap: anywhere; }
+
+.titulo-lineas-copy h3 { margin: 0 0 0.2rem; }
+
+.equipo-total-arbol { display: flex; align-items: baseline; gap: 0.55rem; padding: 0.55rem 0.85rem; border: 1px solid var(--mw-border); border-radius: var(--radius-sm); background: var(--mw-lilac-soft); color: var(--mw-text); }
+
+.equipo-total-arbol strong { color: var(--mw-accent-text); font-family: var(--font-heading); font-size: 1.2rem; font-variant-numeric: tabular-nums; }
+
+.equipo-total-arbol span { color: var(--mw-text-muted); font-size: 0.8rem; }
+
 .org-tree-card { background: var(--surface); border: 1px solid var(--mw-border); border-radius: var(--radius); padding: 1.5rem; box-shadow: var(--shadow-card); margin-top: 1.8rem; }
 
 .org-tree-card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem; flex-wrap: wrap; gap: 0.8rem; }
@@ -1721,6 +1737,8 @@ img.zoomable-photo { cursor: zoom-in; }
 .org-tree-card-header h3 { font-size: 1.15rem; margin: 0; }
 
 .org-tree-wrap { overflow-x: auto; padding: 1rem 0; }
+
+.pagina-mi-equipo .org-tree-wrap.arbol-me-lienzo { max-height: min(68vh, 760px); overflow: auto; overscroll-behavior: contain; touch-action: pan-x pan-y; -webkit-overflow-scrolling: touch; border: 1px solid var(--mw-border); border-radius: var(--radius-sm); background: var(--mw-surface-soft); scrollbar-gutter: stable; }
 
 .org-tree { display: flex; justify-content: center; justify-content: safe center; min-width: min-content; padding: 10px 20px 0; }
 
@@ -1814,6 +1832,24 @@ img.zoomable-photo { cursor: zoom-in; }
 .equipo-modal-row .em-puntos { color: var(--mw-accent-text); font-weight: 600; font-family: var(--font-heading); }
 
 .equipo-modal-empty { text-align: center; color: var(--mw-text-muted); font-size: 0.88rem; padding: 1.5rem 0; }
+
+.pagina-mi-equipo .equipo-lista-card { padding: 1.15rem 1.35rem; }
+
+.pagina-mi-equipo .equipo-lista-card .org-tree-card-header { margin-bottom: 0; }
+
+.pagina-mi-equipo .equipo-lista-card .org-tree-card-header h3 { flex: 1 1 220px; }
+
+.equipo-lista-toggle { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 0.55rem; white-space: nowrap; }
+
+.equipo-lista-toggle svg { width: 1rem; height: 1rem; transition: transform 160ms ease; }
+
+.equipo-lista-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
+
+.equipo-lista-panel { padding-top: 1rem; }
+
+.equipo-lista-panel[hidden] { display: none; }
+
+.equipo-lista-panel .modal-sub { margin: 0 0 0.8rem; }
 
 /* ---------- Toolbar del árbol: mes / buscador / zoom ---------- */
 .tree-toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 14px; margin: 1rem 0; }
@@ -4824,7 +4860,7 @@ img[src*="#mwfoto="] { background: var(--mw-lilac-soft); }
 :root[data-theme="dark"] .arbol-me-no { color: #e59a9a; }
 
 /* ---------- Modal "Línea N" del árbol ---------- */
-.modal-box.linea-modal { padding: 1.8rem 1.8rem 1.4rem; max-width: min(760px, 100%); }
+.modal-box.linea-modal { padding: 1.8rem 1.8rem 1.4rem; max-width: min(900px, 100%); max-height: min(88vh, 900px); overflow-y: auto; }
 
 .linea-modal .lm-cabeza { padding-right: 2rem; margin-bottom: 1.1rem; }
 
@@ -4907,7 +4943,7 @@ img[src*="#mwfoto="] { background: var(--mw-lilac-soft); }
 }
 
 @media (max-width: 640px) {
-  .lm-fila { grid-template-columns: 36px 1fr; padding: 0.7rem 0.4rem; row-gap: 0.5rem; }
+.lm-fila { grid-template-columns: 36px minmax(0, 1fr); padding: 0.7rem 0.4rem; row-gap: 0.5rem; }
 }
 
 @media (max-width: 640px) {
@@ -5075,3 +5111,28 @@ img[src*="#mwfoto="] { background: var(--mw-lilac-soft); }
 .saldo-partes { list-style: none; padding: 0; margin: 0 0 12px; }
 
 .saldo-partes li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--border, rgba(0,0,0,.08)); font-size: .9rem; }
+
+@media (max-width: 760px) {
+  .equipo-toolbar.titulo-lineas { align-items: stretch; gap: 0.75rem; }
+  .equipo-total-arbol { align-self: flex-start; }
+  .pagina-mi-equipo .team-levels-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); }
+  .pagina-mi-equipo .org-tree-wrap.arbol-me-lienzo { max-height: 62vh; }
+  .pagina-mi-equipo .equipo-lista-card { padding: 1rem; }
+  .pagina-mi-equipo .equipo-lista-card .org-tree-card-header { align-items: flex-start; }
+  .pagina-mi-equipo .equipo-lista-card .org-tree-card-header h3 { flex-basis: 100%; }
+  .pagina-mi-equipo .equipo-lista-toggle { width: 100%; }
+  .pagina-mi-equipo .equipo-modal-row { align-items: flex-start; flex-wrap: wrap; gap: 0.6rem; }
+  .pagina-mi-equipo .equipo-modal-row > :first-child { min-width: 0; overflow-wrap: anywhere; }
+}
+
+@media (max-width: 420px) {
+  .pagina-mi-equipo .team-levels-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem; }
+  .pagina-mi-equipo .team-level-card { min-height: 144px; padding: 0.8rem; }
+  .pagina-mi-equipo .team-level-card .tl-count { font-size: 1.4rem; }
+  .pagina-mi-equipo .team-level-card .tl-sub { font-size: 0.7rem; }
+  .equipo-total-arbol { width: 100%; justify-content: center; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .equipo-lista-toggle svg { transition: none; }
+}
