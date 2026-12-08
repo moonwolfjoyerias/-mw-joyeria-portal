@@ -72,8 +72,8 @@ function iniciarPanelesEquipoDiferidos() {
   };
 
   configurar('alertasEquipoToggle', 'alertasEquipoPanel', 'Ver alertas', 'Ocultar alertas', () => {
-    if (!alertasInactividadPreparadas && typeof procesarAlertasInactividadTodas === 'function') {
-      procesarAlertasInactividadTodas({ soloMostrar: true });
+    if (!alertasInactividadPreparadas) {
+      document.getElementById('configurarAlertasBtn')?.addEventListener('click', abrirConfigurarAlertasEquipo);
       alertasInactividadPreparadas = true;
     }
     renderAlertasInactividadEquipo();
@@ -186,49 +186,149 @@ function abrirModalCambioRama(personaId, liderReal) {
 
 }
 
-// ---------- Alertas de inactividad (datos reales) ----------
+// ---------- Alertas de tu equipo (datos reales, por línea) ----------
 //
-// A diferencia del árbol visual de abajo (todavía sobre datos de
-// ejemplo, ver nota de arquitectura al inicio del archivo), esta
-// sección SÍ usa el registro real de personas — calcularDescendenciaPersona
-// y persona.alertaInactividad (js/alertas-inactividad-modelo.js) — para
-// que la líder vea de verdad a quién de su equipo hay que contactar.
+// La regla vive en js/alertas-inactividad-modelo.js
+// (calcularAlertasEquipoLider): cada líder elige sus líneas y sus días en
+// su propio registro (persona.alertasEquipo). Aquí solo se pinta un
+// acordeón por línea elegida, todos cerrados al inicio.
+let alertasEquipoUltimoCalculo = null;
+
 function renderAlertasInactividadEquipo() {
 
   const wrap = document.getElementById('alertasInactividadLista');
-  if (!wrap || typeof calcularDescendenciaPersona !== 'function') return;
+  const resumen = document.getElementById('alertasEquipoResumen');
+  if (!wrap || typeof calcularAlertasEquipoLider !== 'function') return;
 
-  const { conNivel } = calcularDescendenciaPersona(obtenerLiderActualId());
-  const conAlerta = conNivel
-    .map(n => n.persona)
-    .filter(p => p.alertaInactividad)
-    .sort((a, b) => a.alertaInactividad.desde.localeCompare(b.alertaInactividad.desde));
+  const calculo = calcularAlertasEquipoLider(obtenerLiderActualId());
+  alertasEquipoUltimoCalculo = calculo;
+  const { preferencias, lineas } = calculo;
 
-  if (!conAlerta.length) {
-    wrap.innerHTML = '<p class="equipo-modal-empty">Todo tu equipo tiene actividad reciente — no hay alertas por ahora.</p>';
+  if (!preferencias.lineas.length) {
+    if (resumen) resumen.textContent = '';
+    wrap.innerHTML = '<p class="equipo-modal-empty alertas-equipo-apagadas">Tienes las alertas apagadas. Actívalas en Configurar alertas.</p>';
     return;
   }
 
-  wrap.innerHTML = conAlerta.map(p => `
-    <div class="equipo-modal-row">
-      <span>${escapeHTMLMiEquipo(nombreCompletoPersona(p))} <span class="badge team-alert-badge">Sin actividad desde ${formatearFechaCortaMiEquipo(p.alertaInactividad.desde)}</span></span>
-      <button class="btn btn-outline" type="button" data-contactar="${p.id}">Contactar por WhatsApp</button>
-    </div>
-  `).join('');
+  const elegidas = lineas.filter(l => l.elegida);
+  if (resumen) {
+    const nums = elegidas.map(l => l.linea);
+    resumen.textContent = `Te avisamos a los ${preferencias.dias} días sin llegar a la compra mínima${nums.length ? ` · ${nums.length === 1 ? 'Línea' : 'Líneas'} ${nums.join(', ')}` : ''}`;
+  }
+
+  if (!elegidas.length) {
+    wrap.innerHTML = '<p class="equipo-modal-empty">Todavía no hay personas en las líneas que elegiste.</p>';
+    return;
+  }
+
+  wrap.innerHTML = `<div class="alertas-lineas">${elegidas.map(l => {
+    const n = l.alertas.length;
+    const conteo = n ? `${n} ${n === 1 ? 'alerta' : 'alertas'}` : 'sin alertas';
+    const cuerpo = n
+      ? l.alertas.map(({ persona, desde }) => `
+          <div class="equipo-modal-row alertas-linea-fila">
+            <span>${escapeHTMLMiEquipo(nombreCompletoPersona(persona))} <span class="badge team-alert-badge">Sin actividad desde ${formatearFechaCortaMiEquipo(desde)}</span></span>
+            <button class="btn btn-outline" type="button" data-contactar="${escapeHTMLMiEquipo(String(persona.id))}" data-desde="${desde}">Contactar por WhatsApp</button>
+          </div>`).join('')
+      : '<p class="equipo-modal-empty">Todas en esta línea llegaron a la compra mínima.</p>';
+    return `
+      <details class="alertas-linea${n ? ' con-alertas' : ''}">
+        <summary>
+          <span class="alertas-linea-titulo">Línea ${l.linea}</span>
+          <span class="alertas-linea-conteo">${conteo}</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </summary>
+        <div class="alertas-linea-cuerpo">${cuerpo}</div>
+      </details>`;
+  }).join('')}</div>`;
 
   wrap.querySelectorAll('[data-contactar]').forEach(btn => {
-    btn.addEventListener('click', () => abrirContactoWhatsappInactividad(obtenerPersonaPorId(btn.getAttribute('data-contactar'))));
+    btn.addEventListener('click', () => abrirContactoWhatsappInactividad(obtenerPersonaPorId(btn.getAttribute('data-contactar')), btn.getAttribute('data-desde')));
+  });
+
+}
+
+const OPCIONES_DIAS_ALERTAS_EQUIPO = [
+  { dias: 15, texto: '15 días' },
+  { dias: 30, texto: '1 mes', detalle: '30 días' },
+  { dias: 60, texto: '2 meses', detalle: '60 días', recomendado: true },
+  { dias: 90, texto: '3 meses', detalle: '90 días' }
+];
+
+function abrirConfigurarAlertasEquipo() {
+
+  const overlay = document.getElementById('modalOverlay');
+  const box = document.getElementById('modalBox');
+  if (!overlay || !box || typeof calcularAlertasEquipoLider !== 'function') return;
+
+  const calculo = alertasEquipoUltimoCalculo || calcularAlertasEquipoLider(obtenerLiderActualId());
+  const { preferencias, lineas } = calculo;
+
+  const casillas = lineas.length
+    ? lineas.map(l => `
+        <label class="alertas-config-opcion">
+          <input type="checkbox" name="alertasLinea" value="${l.linea}"${preferencias.lineas.includes(l.linea) ? ' checked' : ''}>
+          <span class="alertas-config-texto"><strong>Línea ${l.linea}</strong>${l.linea === 1 ? ' <small>tus directas</small>' : ''}</span>
+          <span class="alertas-config-detalle">${l.personas} ${l.personas === 1 ? 'persona' : 'personas'}</span>
+        </label>`).join('')
+    : '<p class="equipo-modal-empty">Todavía no tienes personas en tu equipo.</p>';
+
+  const radios = OPCIONES_DIAS_ALERTAS_EQUIPO.map(o => `
+    <label class="alertas-config-opcion">
+      <input type="radio" name="alertasDias" value="${o.dias}"${preferencias.dias === o.dias ? ' checked' : ''}>
+      <span class="alertas-config-texto"><strong>${o.texto}</strong>${o.detalle ? ` <small>${o.detalle}</small>` : ''}</span>
+      ${o.recomendado ? '<span class="alertas-config-recomendado">Recomendado</span>' : ''}
+    </label>`).join('');
+
+  box.innerHTML = `
+    <button class="modal-close" data-close aria-label="Cerrar">&times;</button>
+    <h3>Configurar alertas</h3>
+    <fieldset class="alertas-config-grupo">
+      <legend>¿De qué líneas quieres recibir alertas?</legend>
+      ${casillas}
+    </fieldset>
+    <fieldset class="alertas-config-grupo">
+      <legend>Avísame cuando lleven sin llegar a la compra mínima:</legend>
+      ${radios}
+    </fieldset>
+    <div id="alertasConfigError" class="auth-error" style="display:none;"></div>
+    <div class="alertas-config-acciones">
+      <button class="btn btn-outline" type="button" data-close>Cancelar</button>
+      <button class="btn btn-primary" type="button" id="guardarAlertasEquipoBtn">Guardar</button>
+    </div>
+  `;
+  overlay.classList.add('open');
+
+  document.getElementById('guardarAlertasEquipoBtn').addEventListener('click', () => {
+    const lineasElegidas = [...box.querySelectorAll('input[name="alertasLinea"]:checked')].map(i => Number(i.value));
+    // Líneas que hoy no existen en su equipo (p. ej. la 4 por defecto) se conservan
+    // tal cual, salvo que apague todas: entonces quedan apagadas.
+    const existentes = new Set(lineas.map(l => l.linea));
+    const conservadas = preferencias.lineas.filter(n => !existentes.has(n));
+    const dias = Number(box.querySelector('input[name="alertasDias"]:checked')?.value || preferencias.dias);
+    const resultado = guardarPreferenciasAlertasEquipo(obtenerLiderActualId(), { lineas: lineasElegidas.length ? [...lineasElegidas, ...conservadas] : [], dias });
+    if (!resultado.ok) {
+      const error = document.getElementById('alertasConfigError');
+      if (error) { error.textContent = resultado.error; error.style.display = 'block'; }
+      return;
+    }
+    overlay.classList.remove('open');
+    renderAlertasInactividadEquipo();
+    if (typeof mostrarToast === 'function') {
+      mostrarToast(resultado.preferencias.lineas.length ? 'Listo, guardamos tus alertas.' : 'Listo, apagaste tus alertas.');
+    }
   });
 
 }
 
 function formatearFechaCortaMiEquipo(fechaISO) {
-  const fecha = new Date(fechaISO);
+  // Una fecha sola (AAAA-MM-DD) se lee a mediodía local: a medianoche UTC saldría un día antes en México.
+  const fecha = new Date(/^\d{4}-\d{2}-\d{2}$/.test(String(fechaISO)) ? `${fechaISO}T12:00:00` : fechaISO);
   if (Number.isNaN(fecha.getTime())) return '—';
   return fecha.toLocaleDateString('es-MX', { day: 'numeric', month: 'short' });
 }
 
-function abrirContactoWhatsappInactividad(persona) {
+function abrirContactoWhatsappInactividad(persona, desde) {
 
   if (!persona) return;
 
@@ -243,7 +343,7 @@ function abrirContactoWhatsappInactividad(persona) {
   box.innerHTML = `
     <button class="modal-close" data-close>&times;</button>
     <h3>Contactar a ${escapeHTMLMiEquipo(nombreCompletoPersona(persona))}</h3>
-    <p class="modal-sub">Lleva sin llegar a la compra mínima desde el ${formatearFechaCortaMiEquipo(persona.alertaInactividad?.desde)}.</p>
+    <p class="modal-sub">Lleva sin llegar a la compra mínima desde el ${formatearFechaCortaMiEquipo(desde || persona.alertaInactividad?.desde)}.</p>
     ${numero
       ? `<a class="btn btn-primary" style="width:100%;display:grid;place-items:center;text-decoration:none;" href="${enlace}" target="_blank" rel="noopener">Abrir WhatsApp</a>`
       : '<p class="auth-error">Esta persona no tiene un número de teléfono registrado.</p>'}
