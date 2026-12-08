@@ -27,7 +27,7 @@
 // con Brevo (https://www.brevo.com, 300 correos/día gratis) — ver
 // functions/README.md para activarlo.
 
-const { onDocumentCreated, onDocumentWritten } = require('firebase-functions/v2/firestore');
+const { onDocumentCreated, onDocumentWritten, onDocumentUpdated } = require('firebase-functions/v2/firestore');
 const { onCall, onRequest, HttpsError } = require('firebase-functions/v2/https');
 const { defineSecret, defineString } = require('firebase-functions/params');
 const logger = require('firebase-functions/logger');
@@ -55,6 +55,8 @@ const PLANTILLA_TICKET = defineString('WHATSAPP_PLANTILLA_TICKET', { default: 't
 const IDIOMA_PLANTILLAS = defineString('WHATSAPP_IDIOMA', { default: 'es_MX' });
 // Clave compartida con el bot (la misma en Cloudflare como MW_BOT_SECRET).
 const BOT_SECRET = defineSecret('BOT_SECRET');
+// Dirección del bot para mandarle avisos a Celia (corte de caja).
+const URL_AVISO_BOT = defineString('MW_URL_AVISO_BOT', { default: 'https://mw-reparto.mwjoyerias.workers.dev/aviso' });
 const REMITENTE_CORREO = defineString('REMITENTE_CORREO', { description: 'Correo remitente ya verificado en Brevo (ej. hola@tudominio.com)' });
 const REMITENTE_NOMBRE = defineString('REMITENTE_NOMBRE', { default: 'MW Joyería' });
 // Debe coincidir con la ubicación de la base de datos de Firestore
@@ -397,3 +399,65 @@ exports.telefonoEmprendedoraLider = onRequest({ region: 'us-central1', secrets: 
   const x = d.exists ? d.data() : null;
   res.json(x && x.esEL ? { esEL: true, nombre: x.nombre || '' } : { esEL: false });
 });
+
+// ---------------------------------------------------------------------
+// 5. Corte de caja → aviso a Celia por WhatsApp (por medio del bot)
+// ---------------------------------------------------------------------
+//
+// Cuando BRILLO cierra una caja (brilloTurnosCaja: abierta → cerrada), se
+// cuentan los tickets (enviosTickets) y los avisos de la página
+// (correosNotificaciones) que salieron ese día, y el bot se lo manda a
+// Celia. El bot decide si va como mensaje normal o como plantilla.
+const MESES_CORTO = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+
+async function enviadosDesde(coleccion, desde) {
+  const s = await db.collection(coleccion).where('fecha', '>=', desde).get();
+  const n = { whatsapp: 0, correo: 0, total: 0 };
+  s.forEach(d => {
+    const x = d.data();
+    if (x.whatsapp === 'enviado') n.whatsapp++;
+    if (x.correo === 'enviado') n.correo++;
+    if (x.whatsapp === 'enviado' || x.correo === 'enviado') n.total++;
+  });
+  return n;
+}
+
+exports.avisoCorteCaja = onDocumentUpdated(
+  { document: 'brilloTurnosCaja/{turnoId}', region: REGION, secrets: [BOT_SECRET], retry: false },
+  async (event) => {
+    const antes = event.data.before.data() || {};
+    const turno = event.data.after.data() || {};
+    if (antes.estado === 'cerrada' || turno.estado !== 'cerrada') return;
+    if (!BOT_SECRET.value()) { logger.warn('Falta BOT_SECRET: no se avisa el corte'); return; }
+
+    // Día del turno en hora de San Luis Potosí (UTC-6, sin horario de verano).
+    const fecha = /^\d{4}-\d{2}-\d{2}$/.test(String(turno.fecha)) ? turno.fecha
+      : new Date(Date.now() - 6 * 3600e3).toISOString().slice(0, 10);
+    const desde = new Date(`${fecha}T00:00:00-06:00`);
+    const [tickets, avisos] = await Promise.all([
+      enviadosDesde('enviosTickets', desde),
+      enviadosDesde('correosNotificaciones', desde)
+    ]);
+    const [, m, d] = fecha.split('-').map(Number);
+    const cerro = turno.cierre && turno.cierre.cerradaPor && turno.cierre.cerradaPor.nombre;
+    const texto = [
+      `🧾 *Corte de caja* · ${turno.caja ? `Caja ${turno.caja} · ` : ''}${d} ${MESES_CORTO[m - 1]}`,
+      cerro ? `Cerró: ${cerro}` : null,
+      typeof turno.numVentas === 'number' ? `Ventas del turno: ${turno.numVentas}` : null,
+      `Tickets enviados hoy: ${tickets.total} (WhatsApp ${tickets.whatsapp} · correo ${tickets.correo})`,
+      `Notificaciones de la página enviadas hoy: ${avisos.total} (WhatsApp ${avisos.whatsapp} · correo ${avisos.correo})`
+    ].filter(Boolean).join('\n');
+
+    try {
+      const r = await fetch(URL_AVISO_BOT.value(), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-mw-bot': BOT_SECRET.value() },
+        body: JSON.stringify({ texto }),
+        signal: AbortSignal.timeout(15000)
+      });
+      if (!r.ok) logger.warn('El bot no aceptó el aviso del corte', { status: r.status });
+    } catch (error) {
+      logger.warn('No se pudo avisar el corte al bot', { error: String(error).slice(0, 200) });
+    }
+  }
+);

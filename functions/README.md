@@ -146,3 +146,8 @@ Como los tickets y avisos salen del mismo número del bot, si una e/l contesta, 
 4. Pega el código nuevo del bot y dale **Deploy**.
 
 La primera consulta arma el índice `telefonosEL` con el teléfono de cada e/l (lee a todas una sola vez); después se actualiza solo cuando cambia una persona.
+
+
+## Aviso del corte de caja a Celia
+
+Cuando BRILLO cierra una caja, `avisoCorteCaja` cuenta los tickets (`enviosTickets`) y las notificaciones de la página (`correosNotificaciones`) que salieron ese día (WhatsApp y correo) y se lo manda al bot, que se lo reenvía a Celia por WhatsApp. Usa la misma clave `BOT_SECRET`; la dirección del bot está en `MW_URL_AVISO_BOT` (ya trae el valor correcto). Si el bot no contesta, el corte se cierra igual.
