@@ -638,7 +638,7 @@ const EVENTOS_NOTIF_CONFIG = [
   { clave: 'constancia_hito_detectado', label: 'Se cumplió un hito del Reto de Constancia (avisa a Admin)' },
   { clave: 'recompensa_constancia_entregada', label: 'Recompensa de Constancia entregada (avisa a la persona)' },
   { clave: 'apartado_vencido', label: 'El plazo de un pedido ya venció (avisa a Admin)' },
-  { clave: 'emprendedora_sin_actividad_detectada', label: 'Una Emprendedora lleva varias semanas sin compra mínima (avisa a su línea de líderes)' },
+  { clave: 'emprendedora_sin_actividad_detectada', label: 'Una Emprendedora no llega a la compra mínima en el tiempo que eligió cada líder (avisa a las líderes que tienen esa línea activada)' },
   { clave: 'emprendedora_actividad_recuperada', label: 'Una Emprendedora marcada sin actividad volvió a comprar (avisa a su línea de líderes)' }
 ];
 
