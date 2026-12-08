@@ -68,6 +68,13 @@ function fotoPiezaApartadoPanel(pieza) {
   return normalizarImagenApartadoPanel(producto && typeof fotoPrincipalProducto === 'function' ? fotoPrincipalProducto(producto) : producto?.imagen);
 }
 
+function descripcionPiezaApartadoPanel(pieza) {
+  const producto = typeof obtenerCatalogoStaffStorage === 'function'
+    ? obtenerCatalogoStaffStorage().find(p => p.id === pieza.productoId)
+    : null;
+  return String(producto?.descripcion || '').trim();
+}
+
 // LOG-11 de la auditoría: expandir la fila para ver sus piezas ya
 // cuenta como "revisar" el cambio que la clienta hizo — quita el aviso
 // de la fila sin necesitar un botón aparte. Se llama desde los 3
@@ -1000,6 +1007,7 @@ function crearFilaDetalle(v) {
     const estadoPieza = obtenerEstadoPieza(p.estado);
     const foto = fotoPiezaApartadoPanel(p);
     const generica = /isotipo-morado\.png/.test(foto);
+    const descripcion = descripcionPiezaApartadoPanel(p);
 
     // Solo las piezas activas siguen apartadas en el local; una liquidada
     // o cancelada conserva su marca de bolsita (si la tuvo) pero ya no se
@@ -1025,7 +1033,7 @@ function crearFilaDetalle(v) {
         <div class="piece-thumb"><img src="${foto}" alt="${escapeAttribute(p.producto)}" style="width:100%;height:100%;object-fit:cover;border-radius:8px;${generica ? 'opacity:.35;' : ''}" ${generica ? '' : `data-zoom="${escapeAttribute(foto)}" data-zoom-alt="${escapeAttribute(p.producto)}"`}></div>
         <div style="flex:1;">
           <strong>${escapeHTML(p.producto)}</strong>
-          <small>${escapeHTML([p.colorOro, p.variante].filter(Boolean).join(" · "))} · Precio etiqueta $${precioEtiquetaPiezaPanel(p).toLocaleString("es-MX")} MXN</small>
+          <small>${escapeHTML([p.colorOro, descripcion, p.variante].filter(Boolean).join(" · "))} · Precio etiqueta $${precioEtiquetaPiezaPanel(p).toLocaleString("es-MX")} MXN</small>
           <div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
             <span class="status ${estadoPieza.clase}">${estadoPieza.texto}</span>
             ${elegidaParaPagar ? `<span class="pieza-elegida-persona">Avisó que la pagó</span>` : ""}
