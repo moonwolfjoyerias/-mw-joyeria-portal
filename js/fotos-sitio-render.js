@@ -36,7 +36,10 @@ async function pintarFotoUnicaSitio(el) {
   el.classList.remove('foto-sitio-cargando');
   el.classList.toggle('foto-sitio-personalizada', personalizada);
   el.classList.toggle('foto-sitio-predeterminada', !personalizada);
-  el.innerHTML = `<img src="${src}" alt="${alt}" loading="lazy">`;
+  // La foto de la primera pantalla (marcada con data-foto-sitio-prioridad)
+  // carga enseguida y con prioridad; las demás, cuando la persona baja hasta ellas.
+  const prioridad = el.hasAttribute('data-foto-sitio-prioridad');
+  el.innerHTML = `<img src="${src}" alt="${alt}" ${prioridad ? 'loading="eager" fetchpriority="high"' : 'loading="lazy"'}>`;
 
   const img = el.querySelector('img');
   if (img && fallback) {
