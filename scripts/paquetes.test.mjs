@@ -39,3 +39,21 @@ test('ninguna página carga un archivo suelto de js/ que deba ir en paquete sin 
     assert.deepEqual(sinDefer, [], `${path.relative(ROOT, html)}: scripts del body sin defer — corre npm run build`);
   }
 });
+
+test('ninguna página carga el mismo script dos veces', async () => {
+  // Dos copias del mismo archivo duplican sus manejadores: por ejemplo,
+  // nav-toggle.js dos veces abría y cerraba el menú en el mismo toque.
+  for (const html of await paginasHtml()) {
+    const texto = await readFile(html, 'utf8');
+    const vistos = new Map();
+    const anotar = (src) => {
+      const limpio = src.split('?')[0];
+      if (limpio.includes('js/paquetes/')) return;
+      vistos.set(limpio, (vistos.get(limpio) ?? 0) + 1);
+    };
+    for (const m of texto.matchAll(/<script\b[^>]*\bsrc="([^"]+)"/g)) anotar(m[1]);
+    for (const m of texto.matchAll(/<!--\s*paquete:\s*([^>]*?)\s*-->/g)) m[1].split(/\s+/).filter(Boolean).forEach(anotar);
+    const repetidos = [...vistos].filter(([, n]) => n > 1).map(([s]) => s);
+    assert.deepEqual(repetidos, [], `${path.relative(ROOT, html)} carga dos veces: ${repetidos.join(', ')}`);
+  }
+});

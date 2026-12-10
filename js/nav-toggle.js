@@ -3,6 +3,10 @@ document.addEventListener('DOMContentLoaded', () => {
   const btn = document.getElementById('navToggle');
   const nav = document.getElementById('publicNav');
   if (!btn || !nav) return;
+  // Si la página cargara este archivo dos veces, el segundo no hace nada
+  // (dos manejadores abrían y cerraban el menú en el mismo toque).
+  if (btn.dataset.menuListo) return;
+  btn.dataset.menuListo = '1';
 
   const ICONO_MENU = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h16"/></svg>';
   const ICONO_CERRAR = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18"/></svg>';
