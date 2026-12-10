@@ -6,6 +6,17 @@ rules_version = '2';
 // WhatsApp (ver EnviarTicketWhatsapp.tsx en BRILLO).
 service firebase.storage {
   match /b/{bucket}/o {
+    // checador/{fecha}/{id}.jpg — selfie del checador de BRILLO (asistencia).
+    // La sube cualquier cuenta interna (solo crear, no reemplazar). La ven y
+    // la borran (a los 7 días) solo Administración y Encargado.
+    match /checador/{fecha}/{archivo} {
+      allow create: if request.auth != null
+        && firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.rol in ['staff', 'encargado', 'admin']
+        && request.resource.contentType.matches('image/(jpeg|webp)')
+        && request.resource.size < 300 * 1024;
+      allow read, delete: if request.auth != null
+        && firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.rol in ['encargado', 'admin'];
+    }
     match /tickets/{archivo} {
       allow write: if request.auth != null
         && request.resource.contentType == 'application/pdf'
