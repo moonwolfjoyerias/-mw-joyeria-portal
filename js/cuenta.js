@@ -69,7 +69,8 @@ function renderPerfil() {
 
   setText('perfilNombre', nombre);
   let textoLider = '';
-  if (lider) textoLider = `Equipo de ${nombreCompletoPersona(lider)}`;
+  // Las emprendedoras no tienen equipo ni rango: solo ven quién es su líder.
+  if (lider) textoLider = `Tu líder: ${nombreCompletoPersona(lider)}`;
   else if (persona && !persona.liderId) textoLider = 'Sin líder asignada';
   else if (!persona && demo) textoLider = CUENTA_EJEMPLO.lider;
   setText('perfilLider', textoLider);
