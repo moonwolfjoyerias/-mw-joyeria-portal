@@ -126,6 +126,8 @@ function renderTablaDeseosStaff() {
     );
   }
   if (ldFiltroEstado) solicitudes = solicitudes.filter(s => s.estado === ldFiltroEstado);
+  // La más nueva arriba y la más vieja hasta abajo.
+  solicitudes = [...solicitudes].sort((a, b) => (b.fechaCreacion || '').localeCompare(a.fechaCreacion || ''));
 
   const count = document.getElementById('ldResultCount');
   if (count) count.textContent = `${solicitudes.length} solicitud${solicitudes.length === 1 ? '' : 'es'}`;
@@ -413,6 +415,9 @@ function renderTablaResurtidoStaff() {
 
   if (resFiltroTexto) solicitudes = solicitudes.filter(s => s.producto.toLowerCase().includes(resFiltroTexto));
   if (resFiltroEstado) solicitudes = solicitudes.filter(s => s.estado === resFiltroEstado);
+
+  // La más nueva arriba y la más vieja hasta abajo.
+  solicitudes = [...solicitudes].sort((a, b) => (b.fechaSolicitud || '').localeCompare(a.fechaSolicitud || ''));
 
   const count = document.getElementById('resResultCount');
   if (count) count.textContent = `${solicitudes.length} solicitud${solicitudes.length === 1 ? '' : 'es'}`;
