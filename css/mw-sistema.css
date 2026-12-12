@@ -911,3 +911,9 @@ body.mw2 .alertas-config-acciones .btn { min-height: var(--mw2-toque); width: 10
   body.mw2 .alertas-linea-fila .btn { width: 100%; }
 }
 @media (prefers-reduced-motion: reduce) { body.mw2 .alertas-linea > summary svg { transition: none; } }
+
+/* Cancelar pedido (e/l, antes de pagar) */
+body.mw2 .pagado-cancelar { display: block; width: 100%; margin-top: 10px; min-height: var(--mw2-toque); }
+body.mw2 .pagado-cancelado { margin: 8px 0 0; font-size: 0.9rem; color: var(--mw-text-muted); }
+body.mw2 .pagado-cancelar-acciones { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+body.mw2 .pagado-cancelar-acciones .btn { flex: 1 1 180px; min-height: var(--mw2-toque); }

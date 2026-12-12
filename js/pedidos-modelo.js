@@ -558,6 +558,49 @@ async function revisarPedidosVencidos() {
   }
 }
 
+// La e/l cancela su propio pedido, solo antes de pagar: mientras se revisa
+// en bolsita, mientras espera su comprobante o con el comprobante rechazado.
+// Las piezas regresan al catálogo (menos las que en la revisión resultó que
+// no teníamos). Con comprobante enviado o ya pagado, lo cancela la tienda
+// desde BRILLO (ahí se abona lo pagado como saldo a favor).
+const ESTADOS_CANCELABLES_PERSONA = ['esperando_bolsita', 'pago_disponible', 'rechazado'];
+function puedeCancelarPedidoPropio(pedido) {
+  return !!pedido && pedido.origen === 'carrito' && !pedido.venta && ESTADOS_CANCELABLES_PERSONA.includes(pedido.estado);
+}
+
+async function cancelarPedidoPropio(pedido, motivo) {
+  if (!puedeCancelarPedidoPropio(pedido)) return { ok: false, error: 'Este pedido ya no se puede cancelar desde aquí. Si ya pagaste, pídelo a la tienda.' };
+  if (typeof dbFirestore === 'undefined' || !dbFirestore) return { ok: false, error: 'Sin conexión. Inténtalo de nuevo.' };
+  const ref = dbFirestore.collection(PEDIDOS_PAGADOS_COLECCION).doc(pedido.id);
+  const texto = String(motivo || '').trim().slice(0, 200);
+  let piezas = [];
+  try {
+    const ok = await dbFirestore.runTransaction(async (tx) => {
+      const d = await tx.get(ref);
+      if (!d.exists || !puedeCancelarPedidoPropio(d.data())) return false;
+      const ahora = new Date().toISOString();
+      const nota = texto || 'Lo canceló ella misma';
+      const quien = _quienPedidos();
+      piezas = (d.data().piezas || []).filter(x => !x.bolsita || x.bolsita.estado !== 'no');
+      tx.update(ref, {
+        estado: 'cancelado',
+        cancelacion: { motivo: nota, por: pedido.personaNombre || quien.nombre, rol: 'emprendedora_lider', en: ahora, abono: 0 },
+        historial: [...(d.data().historial || []), { estado: 'cancelado', por: pedido.personaNombre || quien.nombre, rol: 'emprendedora_lider', en: ahora, nota }],
+        actualizadoEn: ahora
+      });
+      return true;
+    });
+    if (!ok) return { ok: false, error: 'Este pedido cambió (quizá ya lo revisó la tienda). Vuelve a cargar la página.' };
+  } catch (error) {
+    return { ok: false, error: 'No se pudo cancelar. Revisa tu conexión e inténtalo de nuevo.' };
+  }
+  if (typeof restaurarStockVariante === 'function') {
+    for (const pieza of piezas) await restaurarStockVariante(pieza.productoId, pieza.varianteId);
+  }
+  _notificarEquipoPedidos(`${pedido.personaNombre} canceló su pedido (${_montoTexto(pedido.total)}, ${piezas.length} pieza${piezas.length === 1 ? '' : 's'})${texto ? `: ${texto}` : ''}. Las piezas regresaron al catálogo; si ya estaban en su bolsita, regrésalas a su lugar.`, pedido.personaNombre);
+  return { ok: true, piezas: piezas.length };
+}
+
 async function leerComprobantePedido(pedidoId) {
   try {
     const d = await dbFirestore.collection(COMPROBANTES_PEDIDOS_COLECCION).doc(pedidoId).get();
