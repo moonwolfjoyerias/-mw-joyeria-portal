@@ -349,6 +349,8 @@
         ${['vencido', 'cancelado'].includes(p.estado) ? '' : lineaTiempo(p)}
         ${rechazado ? `<div class="pagado-rechazo"><strong>No se pudo validar tu comprobante:</strong> ${esc(p.rechazo?.motivo || '')}<br>Sube otro hoy antes de las 11:59 p.m.; si no, tus piezas regresan al catálogo.<button type="button" class="btn btn-primary" data-reenviar="${esc(p.id)}">Subir otro comprobante</button></div>` : ''}
         ${p.estado === 'pago_disponible' ? `<button type="button" class="btn btn-primary" data-pago-disponible="${esc(p.id)}">Ver datos y pagar ${pesos(p.total)}</button>` : ''}
+        ${p.estado === 'cancelado' && p.cancelacion ? `<p class="pagado-cancelado">Cancelado${p.cancelacion.rol === 'emprendedora_lider' ? '' : ' por la tienda'}: ${esc(p.cancelacion.motivo || '')}${Number(p.cancelacion.abono) > 0 ? ` · ${pesos(p.cancelacion.abono)} quedaron como tu saldo a favor` : ''}</p>` : ''}
+        ${typeof puedeCancelarPedidoPropio === 'function' && puedeCancelarPedidoPropio(p) ? `<button type="button" class="btn btn-outline pagado-cancelar" data-cancelar-pedido="${esc(p.id)}">Cancelar pedido</button>` : ''}
         ${p.envioInfo ? `<p class="pagado-guia">Guía ${esc(p.envioInfo.paqueteria)} <strong>${esc(p.envioInfo.guia)}</strong></p>` : ''}
         <details class="pagado-piezas"${['vencido', 'cancelado', 'entregado'].includes(p.estado) ? '' : ' open'}><summary>Piezas</summary><ul>${p.piezas.map(x => `<li><span>${esc(x.producto)}${x.variante && x.variante !== 'Única' ? ` · ${esc(x.variante)}` : ''}${estado ? `<small class="pagado-pieza-estado${estado.ok ? ' pagado-pieza-estado--ok' : ''}">${esc(estado.texto)}</small>` : ''}</span><span>${pesos(x.total)}</span></li>`).join('')}${Number(p.envio) > 0 ? `<li><span>Envío</span><span>${pesos(p.envio)}</span></li>` : ''}</ul></details>
       </li>`;
@@ -357,10 +359,40 @@
       const p = pedidos.find(x => x.id === b.dataset.pagoDisponible);
       if (p && p.estado === 'pago_disponible') abrirModalPagoDisponiblePedido(p);
     }));
+    panel.querySelectorAll('[data-cancelar-pedido]').forEach(b => b.addEventListener('click', () => {
+      const p = pedidos.find(x => x.id === b.dataset.cancelarPedido);
+      if (p) abrirCancelar(p);
+    }));
     panel.querySelectorAll('[data-reenviar]').forEach(b => b.addEventListener('click', () => {
       const p = pedidos.find(x => x.id === b.dataset.reenviar);
       if (p) abrirReenvio(p);
     }));
+  }
+
+  function abrirCancelar(pedido) {
+    const n = pedido.piezas.length;
+    const box = abrirModal(`
+      <h3>¿Cancelar tu pedido?</h3>
+      <p class="modal-sub">${n} pieza${n === 1 ? '' : 's'} · <strong>${pesos(pedido.total)}</strong>. Las piezas regresan al catálogo y alguien más las podrá comprar. Esto no se puede deshacer.</p>
+      <label class="comprobante-ref">¿Por qué lo cancelas? (opcional)
+        <input type="text" id="cancelarMotivo" maxlength="200" autocomplete="off" placeholder="Ej. Me equivoqué de pieza">
+      </label>
+      <p class="error-comprobante" id="cancelarError" hidden></p>
+      <div class="pagado-cancelar-acciones">
+        <button type="button" class="btn btn-outline" data-close>No, conservarlo</button>
+        <button type="button" class="btn btn-danger" id="cancelarPedidoBtn">Sí, cancelar pedido</button>
+      </div>`);
+    const boton = box.querySelector('#cancelarPedidoBtn');
+    boton.addEventListener('click', async () => {
+      boton.disabled = true; boton.textContent = 'Cancelando…';
+      const r = await cancelarPedidoPropio(pedido, box.querySelector('#cancelarMotivo').value);
+      if (!r.ok) {
+        const err = box.querySelector('#cancelarError'); err.textContent = r.error; err.hidden = false;
+        boton.disabled = false; boton.textContent = 'Sí, cancelar pedido';
+        return;
+      }
+      exito('Pedido cancelado', 'Tus piezas regresaron al catálogo. Le avisamos a la tienda.');
+    });
   }
 
   function abrirReenvio(pedido) {
