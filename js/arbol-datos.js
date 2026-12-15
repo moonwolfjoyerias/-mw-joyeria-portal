@@ -1,10 +1,19 @@
-// MW JOYERÍA — Datos del árbol de mi-equipo (la verdad para rangos, comisiones y boletos)
+// MW JOYERÍA — Datos del árbol de equipo (la verdad para rangos, comisiones y boletos)
 //
-// El árbol de "mi-equipo" (proyecto gala-mw-2026, arbolEquipo/team-tree-v2)
-// es la calculadora aprobada de rangos y comisiones. Este archivo lo lee y
+// El árbol vive en BRILLO, dentro de la Firebase de MW (la misma de la
+// página). Ya NO se lee de mi-equipo (gala-mw-2026), que dejó de
+// actualizarse el 4 de diciembre de 2026. Este archivo lee el árbol y
 // expone sus resultados por persona del portal (window.ArbolMW), para que
 // el resto de la página (Mi cuenta, Inicio, Plan MW, ascensos, comisiones,
 // rifa) use esos números en vez de calcularlos con sus propias compras.
+//
+// De dónde sale, según quién tiene la sesión (users/{uid}):
+// - Personal interno (staff, encargado, admin): brilloArbol/arbol, el árbol
+//   completo ({ value: JSON de la lista }).
+// - Emprendedora o líder: resumenEquipo/{personaId}, que BRILLO arma para
+//   cada cuenta con `arbol`: ella (raíz, leaderId null) y su subárbol, en el
+//   mismo formato. Sin resumen, vacío (sinDatos) o sin `arbol`: lista vacía.
+// - Sin sesión o con error: arbolMWListo se resuelve en false.
 //
 // - A cada e/l se le encuentra en el árbol por el vínculo que pone Admin
 //   en BRILLO (portalPersonaId); si no tiene, por su usuario igual a la
@@ -14,17 +23,10 @@
 //   dejar la página colgada sin internet); personas-ejemplo.js lo espera
 //   junto con personasRepoListo, así todas las páginas ya lo tienen al pintar.
 //
-// Los cálculos son copia fiel de mi-equipo/index.html (y de BRILLO
-// src/arbol/modelo.ts). Si cambia uno, cambian los tres.
+// Los cálculos son copia fiel de BRILLO src/arbol/modelo.ts (que a su vez
+// copió los de mi-equipo/index.html). Si cambia uno, cambia el otro.
 (function () {
-  const FIREBASE_MI_EQUIPO = {
-    apiKey: 'AIzaSyCl_am3ptjgU6j8ykRrCItBIJK8qCLNi6c',
-    authDomain: 'gala-mw-2026-f82f1.firebaseapp.com',
-    projectId: 'gala-mw-2026-f82f1',
-    storageBucket: 'gala-mw-2026-f82f1.firebasestorage.app',
-    messagingSenderId: '560061816519',
-    appId: '1:560061816519:web:c423c0de2cb1e8f0f168e2'
-  };
+  const ROLES_INTERNOS = ['staff', 'encargado', 'admin'];
 
   const TASAS = {
     1: { sinRango: 10, plata: 10, oro: 10, diamante: 10, corona: 10 },
@@ -288,7 +290,7 @@
     // Boletos de rifa de ese mes según los puntos del árbol.
     boletosMes(persona, k) { const m = miembroDePersona(persona); if (!m) return null; const p = puntos(m, k); return boletos(p.p1 + p.p2); },
     puntosMes(persona, k) { const m = miembroDePersona(persona); return m ? puntos(m, k) : null; },
-    // Rango a mostrar en su portal: el mayor entre el registrado en la página y el que ya calificó en mi-equipo.
+    // Rango a mostrar en su portal: el mayor entre el registrado en la página y el que ya calificó en el árbol.
     rangoMostrar(persona) {
       const registrado = (persona && persona.rangoActualKey) || 'sin_rango';
       const h = this.rangoHistoricoPersona(persona);
@@ -303,24 +305,59 @@
   window.arbolMWListo = new Promise(r => { resolver = r; });
   setTimeout(() => resolver(false), 6000);
 
+  // Pone la lista leída (del árbol completo o del resumen) y avisa.
+  function cargar(lista) {
+    miembros = (Array.isArray(lista) ? lista : []).filter(m => m && typeof m.id === 'string').map(m => Object.assign({}, m, { fullName: String(m.fullName || '') }));
+    cache = new Map();
+    hijosCache = null;
+    const primera = !cargado;
+    cargado = true;
+    resolver(true);
+    if (!primera) window.dispatchEvent(new CustomEvent('mw:arbol-actualizado'));
+  }
+  function textoALista(valor) {
+    try { const l = JSON.parse(valor || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; }
+  }
+
   function arrancar() {
-    if (typeof firebase === 'undefined' || typeof firebase.firestore !== 'function') { resolver(false); return; }
-    let db;
-    try {
-      const app = firebase.apps.find(a => a.name === 'mi-equipo') || firebase.initializeApp(FIREBASE_MI_EQUIPO, 'mi-equipo');
-      db = app.firestore();
-    } catch (e) { resolver(false); return; }
-    db.collection('arbolEquipo').doc('team-tree-v2').onSnapshot(s => {
-      let lista;
-      try { lista = s.exists ? JSON.parse(s.data().value || '[]') : []; } catch (e) { lista = []; }
-      miembros = (Array.isArray(lista) ? lista : []).filter(m => m && typeof m.id === 'string').map(m => Object.assign({}, m, { fullName: String(m.fullName || '') }));
-      cache = new Map();
-      hijosCache = null;
-      const primera = !cargado;
-      cargado = true;
-      resolver(true);
-      if (!primera) window.dispatchEvent(new CustomEvent('mw:arbol-actualizado'));
-    }, () => resolver(false));
+    if (typeof firebase === 'undefined' || !firebase.apps || !firebase.apps.length || typeof firebase.firestore !== 'function' || typeof firebase.auth !== 'function') { resolver(false); return; }
+    let db, auth;
+    try { db = firebase.firestore(); auth = firebase.auth(); } catch (e) { resolver(false); return; }
+    let cortar = null;
+    let turno = 0;
+    auth.onAuthStateChanged(async user => {
+      const mio = ++turno;
+      if (cortar) { try { cortar(); } catch (e) { /* ya cortado */ } cortar = null; }
+      if (!user) {
+        // Cerró sesión: no se queda en memoria el árbol de la cuenta anterior.
+        if (cargado) cargar([]);
+        resolver(false);
+        return;
+      }
+      let perfil = null;
+      try {
+        const s = await db.collection('users').doc(user.uid).get();
+        perfil = s.exists ? s.data() : null;
+      } catch (e) { perfil = null; }
+      if (mio !== turno) return; // cambió la sesión mientras se leía el perfil
+      if (!perfil || !perfil.rol || perfil.activa === false) { resolver(false); return; }
+
+      if (ROLES_INTERNOS.includes(perfil.rol)) {
+        cortar = db.collection('brilloArbol').doc('arbol').onSnapshot(
+          s => cargar(s.exists ? textoALista(s.data().value) : []),
+          () => resolver(false)
+        );
+      } else {
+        const personaId = String(perfil.personaId || user.uid);
+        cortar = db.collection('resumenEquipo').doc(personaId).onSnapshot(
+          s => {
+            const d = s.exists ? s.data() : null;
+            cargar(d && !d.sinDatos && Array.isArray(d.arbol) ? d.arbol : []);
+          },
+          () => resolver(false)
+        );
+      }
+    });
   }
   arrancar();
 })();

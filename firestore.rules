@@ -957,6 +957,16 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    match /resumenEquipo/{personaId} {
+      allow read: if esInterno() || esMiPersona(personaId);
+      allow create, update: if esInterno();
+      allow delete: if false;
+    }
+    match /resumenEquipoMeta/{docId} {
+      allow read, create, update: if esInterno();
+      allow delete: if false;
+    }
+
     // Copia congelada del árbol de mi-equipo (fuente oficial hasta nov 2026).
     // Solo Administración; nunca se borra.
     match /historialMiEquipo/{id} {
