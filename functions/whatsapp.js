@@ -37,11 +37,15 @@ async function subirPdf({ token, telefonoId, pdf, nombre }) {
   return j.id;
 }
 
-/** Manda una plantilla. variables = textos del cuerpo en orden ({{1}}, {{2}}…). */
-async function enviarPlantilla({ token, telefonoId, para, plantilla, idioma = 'es_MX', variables = [], documento }) {
+/**
+ * Manda una plantilla. variables = textos del cuerpo en orden ({{1}}, {{2}}…).
+ * boton = la parte variable de la dirección del botón (si la plantilla tiene botón de URL).
+ */
+async function enviarPlantilla({ token, telefonoId, para, plantilla, idioma = 'es_MX', variables = [], documento, boton }) {
   const componentes = [];
   if (documento) componentes.push({ type: 'header', parameters: [{ type: 'document', document: { id: documento.id, filename: documento.nombre } }] });
   if (variables.length) componentes.push({ type: 'body', parameters: variables.map(v => ({ type: 'text', text: textoVariable(v) })) });
+  if (boton) componentes.push({ type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: boton }] });
   const r = await fetch(`${API}/${telefonoId}/messages`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'content-type': 'application/json' },

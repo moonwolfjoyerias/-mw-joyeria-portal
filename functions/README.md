@@ -93,18 +93,9 @@ Usa la **misma app de Meta y el mismo número del bot** (668 515 1408). Cada not
 
 Categoría **Utilidad**, idioma **Español (MEX)**. El texto tiene que quedar exactamente así (las `{{n}}` son las variables):
 
-**`ticket_compra_mw`**
-- Encabezado: **Documento** (el PDF del ticket se adjunta solo).
-- Cuerpo: `Hola {{1}}, gracias por tu compra en MW Joyería. Te enviamos tu ticket {{2}} por un total de {{3}}. Puedes ver todas tus compras en tu portal.`
-- Pie: `Mensaje automático de MW Joyería`
-- Ejemplos para Meta: `Valeria`, `26-200-000123`, `$730.80`.
+Son 13 plantillas (categoría Utilidad, español de México), todas con un botón que abre la página del portal que les toca. Sus textos, ejemplos y botones están en `functions/plantillas.js` (la fuente única): `mw_ticket` (con el PDF como documento), `mw_apartado_por_vencer`, `mw_apartado_vencido`, `mw_pago_apartado`, `mw_pieza_quitada`, `mw_pieza_regreso`, `mw_pedido_cancelado`, `mw_comision`, `mw_rango`, `mw_premio`, `mw_compra_no_confirmada`, `mw_deseo_disponible` y `mw_aviso` (todos los demás avisos).
 
-**`aviso_cuenta_mw`**
-- Cuerpo: `Hola {{1}}, tienes un aviso nuevo en tu cuenta de MW Joyería: {{2}}. También lo puedes ver en la campana de tu portal.`
-- Pie: `Mensaje automático de MW Joyería`
-- Ejemplos para Meta: `Valeria`, `Tu depósito de $50 quedó confirmado`.
-
-Meta las revisa (normalmente en minutos u horas). Si cambian el nombre de una plantilla, pónganlo al desplegar (`WHATSAPP_PLANTILLA_TICKET` / `WHATSAPP_PLANTILLA_AVISO`).
+Cada aviso de la campana se reconoce por su texto y sale con su plantilla (`plantillaDeAviso`); lo que no se reconozca sale con `mw_aviso` y el texto completo. Si cambian el texto de un aviso en el portal o en BRILLO, revisen que `functions/plantillas.test.js` siga pasando (`node --test functions/plantillas.test.js`).
 
 ### 2. Token y número
 

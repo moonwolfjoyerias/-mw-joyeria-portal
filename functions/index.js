@@ -37,6 +37,7 @@ const { getAuth } = require('firebase-admin/auth');
 const { getStorage } = require('firebase-admin/storage');
 const { numeroWhatsapp, subirPdf, enviarPlantilla } = require('./whatsapp');
 const { pdfTicket, MXN } = require('./ticket-pdf');
+const { PLANTILLAS, plantillaDeAviso, ventanaDelAviso, sufijoBoton, fechaLarga } = require('./plantillas');
 
 initializeApp();
 const db = getFirestore();
@@ -50,8 +51,7 @@ const BREVO_API_KEY = defineSecret('BREVO_API_KEY');
 // de un usuario del sistema y el ID del número (Meta → WhatsApp → API Setup).
 const WHATSAPP_TOKEN = defineSecret('WHATSAPP_TOKEN');
 const WHATSAPP_TELEFONO_ID = defineString('WHATSAPP_TELEFONO_ID', { description: 'ID del número de WhatsApp (Meta → WhatsApp → Configuración de la API), no el número en sí' });
-const PLANTILLA_AVISO = defineString('WHATSAPP_PLANTILLA_AVISO', { default: 'aviso_cuenta_mw' });
-const PLANTILLA_TICKET = defineString('WHATSAPP_PLANTILLA_TICKET', { default: 'ticket_compra_mw' });
+// Las plantillas (nombres, textos y botones) están en functions/plantillas.js.
 const IDIOMA_PLANTILLAS = defineString('WHATSAPP_IDIOMA', { default: 'es_MX' });
 // Clave compartida con el bot (la misma en Cloudflare como MW_BOT_SECRET).
 const BOT_SECRET = defineSecret('BOT_SECRET');
@@ -186,10 +186,21 @@ exports.correoNotificacionEmprendedoraLider = onDocumentCreated(
         const para = numeroWhatsapp(persona.telefono);
         if (!para) return 'sin_telefono';
         if (persona.avisosWhatsapp === false) return 'no_quiere';
+        // Cada aviso sale con su plantilla (apartado por vencer, pago, comisión…); los demás con mw_aviso.
+        const idVentana = ventanaDelAviso(notifId);
+        let ventana = null;
+        if (idVentana) {
+          const v = await db.collection('ventanasApartado').doc(idVentana).get().catch(() => null);
+          ventana = v && v.exists ? v.data() : null;
+        }
+        const p = plantillaDeAviso({ texto }, { ventana });
+        const paginaBoton = PLANTILLAS[p.nombre].pagina || notif.link;
         await enviarPlantilla({
           token: WHATSAPP_TOKEN.value(), telefonoId: WHATSAPP_TELEFONO_ID.value(), para,
-          plantilla: PLANTILLA_AVISO.value(), idioma: IDIOMA_PLANTILLAS.value(), variables: [primerNombre(persona), texto]
+          plantilla: p.nombre, idioma: IDIOMA_PLANTILLAS.value(), variables: [primerNombre(persona), ...p.datos],
+          boton: sufijoBoton(linkPortal(persona.tipo, paginaBoton))
         });
+        await registro.update({ plantilla: p.nombre }).catch(() => {});
         return 'enviado';
       },
       correo: async () => {
@@ -328,8 +339,9 @@ exports.ticketEmprendedoraLider = onDocumentCreated(
         const token = WHATSAPP_TOKEN.value(); const telefonoId = WHATSAPP_TELEFONO_ID.value();
         const id = await subirPdf({ token, telefonoId, pdf, nombre: archivo });
         await enviarPlantilla({
-          token, telefonoId, para, plantilla: PLANTILLA_TICKET.value(), idioma: IDIOMA_PLANTILLAS.value(),
-          variables: [primerNombre(persona), folio, total], documento: { id, nombre: archivo }
+          token, telefonoId, para, plantilla: 'mw_ticket', idioma: IDIOMA_PLANTILLAS.value(),
+          variables: [primerNombre(persona), folio, total, fechaLarga(venta.fechaLocal || Date.now())], documento: { id, nombre: archivo },
+          boton: sufijoBoton(linkPortal(persona.tipo, 'compras'))
         });
         return 'enviado';
       },
