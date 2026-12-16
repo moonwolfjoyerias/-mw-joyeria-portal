@@ -74,11 +74,17 @@ async function iniciarSesion(usuario, password) {
 
 }
 
+// Si llegó desde el link de una pieza (/apartar?p=…, ver js/apartar-destino.js),
+// va directo a apartarla; si no había destino o ya venció, sigue como siempre.
+function rutaTrasLoginLink(rol) {
+  return typeof rutaTrasLoginConDestino === 'function' ? rutaTrasLoginConDestino(rol) : null;
+}
+
 document.addEventListener('DOMContentLoaded', () => {
 
   const sesionExistente = typeof obtenerSesionActiva === 'function' ? obtenerSesionActiva() : null;
   if (sesionExistente && RUTA_PORTAL_POR_ROL[sesionExistente.rol]) {
-    window.location.replace(RUTA_PORTAL_POR_ROL[sesionExistente.rol]);
+    window.location.replace(rutaTrasLoginLink(sesionExistente.rol) || RUTA_PORTAL_POR_ROL[sesionExistente.rol]);
     return;
   }
 
@@ -116,7 +122,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     errorBox.style.display = 'none';
-    window.location.href = RUTA_PORTAL_POR_ROL[resultado.sesion.rol] || './';
+    window.location.href = rutaTrasLoginLink(resultado.sesion.rol) || RUTA_PORTAL_POR_ROL[resultado.sesion.rol] || './';
   });
 
 });

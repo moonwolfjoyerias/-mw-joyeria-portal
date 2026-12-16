@@ -37,6 +37,7 @@ const { getAuth } = require('firebase-admin/auth');
 const { getStorage } = require('firebase-admin/storage');
 const { numeroWhatsapp, subirPdf, enviarPlantilla } = require('./whatsapp');
 const { pdfTicket, MXN } = require('./ticket-pdf');
+const { PLANTILLAS, plantillaDeAviso, ventanaDelAviso, sufijoBoton, fechaLarga } = require('./plantillas');
 
 initializeApp();
 const db = getFirestore();
@@ -50,8 +51,7 @@ const BREVO_API_KEY = defineSecret('BREVO_API_KEY');
 // de un usuario del sistema y el ID del número (Meta → WhatsApp → API Setup).
 const WHATSAPP_TOKEN = defineSecret('WHATSAPP_TOKEN');
 const WHATSAPP_TELEFONO_ID = defineString('WHATSAPP_TELEFONO_ID', { description: 'ID del número de WhatsApp (Meta → WhatsApp → Configuración de la API), no el número en sí' });
-const PLANTILLA_AVISO = defineString('WHATSAPP_PLANTILLA_AVISO', { default: 'aviso_cuenta_mw' });
-const PLANTILLA_TICKET = defineString('WHATSAPP_PLANTILLA_TICKET', { default: 'ticket_compra_mw' });
+// Las plantillas (nombres, textos y botones) están en functions/plantillas.js.
 const IDIOMA_PLANTILLAS = defineString('WHATSAPP_IDIOMA', { default: 'es_MX' });
 // Clave compartida con el bot (la misma en Cloudflare como MW_BOT_SECRET).
 const BOT_SECRET = defineSecret('BOT_SECRET');
@@ -186,10 +186,21 @@ exports.correoNotificacionEmprendedoraLider = onDocumentCreated(
         const para = numeroWhatsapp(persona.telefono);
         if (!para) return 'sin_telefono';
         if (persona.avisosWhatsapp === false) return 'no_quiere';
+        // Cada aviso sale con su plantilla (apartado por vencer, pago, comisión…); los demás con mw_aviso.
+        const idVentana = ventanaDelAviso(notifId);
+        let ventana = null;
+        if (idVentana) {
+          const v = await db.collection('ventanasApartado').doc(idVentana).get().catch(() => null);
+          ventana = v && v.exists ? v.data() : null;
+        }
+        const p = plantillaDeAviso({ texto }, { ventana });
+        const paginaBoton = PLANTILLAS[p.nombre].pagina || notif.link;
         await enviarPlantilla({
           token: WHATSAPP_TOKEN.value(), telefonoId: WHATSAPP_TELEFONO_ID.value(), para,
-          plantilla: PLANTILLA_AVISO.value(), idioma: IDIOMA_PLANTILLAS.value(), variables: [primerNombre(persona), texto]
+          plantilla: p.nombre, idioma: IDIOMA_PLANTILLAS.value(), variables: [primerNombre(persona), ...p.datos],
+          boton: sufijoBoton(linkPortal(persona.tipo, paginaBoton))
         });
+        await registro.update({ plantilla: p.nombre }).catch(() => {});
         return 'enviado';
       },
       correo: async () => {
@@ -328,8 +339,9 @@ exports.ticketEmprendedoraLider = onDocumentCreated(
         const token = WHATSAPP_TOKEN.value(); const telefonoId = WHATSAPP_TELEFONO_ID.value();
         const id = await subirPdf({ token, telefonoId, pdf, nombre: archivo });
         await enviarPlantilla({
-          token, telefonoId, para, plantilla: PLANTILLA_TICKET.value(), idioma: IDIOMA_PLANTILLAS.value(),
-          variables: [primerNombre(persona), folio, total], documento: { id, nombre: archivo }
+          token, telefonoId, para, plantilla: 'mw_ticket', idioma: IDIOMA_PLANTILLAS.value(),
+          variables: [primerNombre(persona), folio, total, fechaLarga(venta.fechaLocal || Date.now())], documento: { id, nombre: archivo },
+          boton: sufijoBoton(linkPortal(persona.tipo, 'compras'))
         });
         return 'enviado';
       },
@@ -458,6 +470,82 @@ exports.avisoCorteCaja = onDocumentUpdated(
       if (!r.ok) logger.warn('El bot no aceptó el aviso del corte', { status: r.status });
     } catch (error) {
       logger.warn('No se pudo avisar el corte al bot', { error: String(error).slice(0, 200) });
+    }
+  }
+);
+
+// ---------------------------------------------------------------------
+// 6. enviarPiezasNuevas — BRILLO manda por el bot un carrusel con 5 o 10
+//    piezas nuevas a las e/l (plantillas mw_piezas_nuevas_5 / _10). La
+//    lógica y sus pruebas están en functions/piezas-nuevas.js; aquí solo
+//    se conecta con Firestore y WhatsApp. Las fotos se convierten a JPG y
+//    se suben a la API de medios de WhatsApp (no se publican en ningún
+//    otro lado). Cada envío queda en avisosPiezasNuevas/{id}.
+const piezasNuevas = require('./piezas-nuevas');
+const { subirImagen, enviarPlantillaComponentes } = require('./whatsapp');
+
+/** Bytes de una foto guardada como data URL o como dirección https. */
+async function bytesDeFoto(src) {
+  const m = /^data:([^;,]+)?(;base64)?,(.*)$/s.exec(String(src || ''));
+  if (m) return Buffer.from(m[2] ? m[3] : decodeURIComponent(m[3]), m[2] ? 'base64' : 'utf8');
+  if (/^https:\/\//.test(String(src))) {
+    const r = await fetch(src);
+    if (!r.ok) throw new Error(`No se pudo descargar la foto (${r.status}).`);
+    return Buffer.from(await r.arrayBuffer());
+  }
+  throw new Error('Foto con formato desconocido.');
+}
+
+/** JPG para WhatsApp: si ya es JPG se manda igual; si no (webp, png…), se convierte. */
+async function aJpg(bytes) {
+  if (bytes[0] === 0xff && bytes[1] === 0xd8) return bytes;
+  const sharp = require('sharp');
+  return sharp(bytes).rotate().flatten({ background: '#ffffff' }).jpeg({ quality: 85 }).toBuffer();
+}
+
+/** Primera foto de la pieza, en el mismo orden en que la busca el catálogo. */
+async function fotoPrincipalDe(producto) {
+  const id = String(producto.id);
+  try {
+    const f = await db.collection('productosFotos').doc(id).get();
+    const g = f.exists && Array.isArray(f.data().galeria) ? f.data().galeria : [];
+    if (g[0] && g[0].src) return g[0].src;
+  } catch (e) { /* sigue con la miniatura */ }
+  if (Array.isArray(producto.galeria) && producto.galeria[0] && producto.galeria[0].src) return producto.galeria[0].src;
+  if (producto.imagen) return producto.imagen;
+  const mini = await db.collection('productosMiniaturas').doc(id).get().catch(() => null);
+  return (mini && mini.exists && mini.data().src) || '';
+}
+
+exports.enviarPiezasNuevas = onCall(
+  { region: 'us-central1', secrets: [WHATSAPP_TOKEN], memory: '1GiB', timeoutSeconds: 540 },
+  async (request) => {
+    const token = WHATSAPP_TOKEN.value();
+    const telefonoId = WHATSAPP_TELEFONO_ID.value();
+    const idioma = IDIOMA_PLANTILLAS.value();
+    try {
+      return await piezasNuevas.enviarPiezasNuevas({ uid: request.auth && request.auth.uid, data: request.data || {} }, {
+        perfil: async (uid) => { const d = await db.collection('users').doc(uid).get(); return d.exists ? d.data() : null; },
+        productos: async (ids) => {
+          const docs = await db.getAll(...ids.map(id => db.collection('productos').doc(id)));
+          return new Map(docs.filter(d => d.exists).map(d => [d.id, { ...d.data(), id: d.id }]));
+        },
+        fotoPrincipal: fotoPrincipalDe,
+        personas: async () => (await db.collection('personas').get()).docs.map(d => ({ ...d.data(), id: d.id })),
+        compras: async () => (await db.collection('comprasBrillo').where('fechaCuenta', '>=', piezasNuevas.fechaHaceDias(60)).get()).docs.map(d => d.data()),
+        subirFoto: async (src) => {
+          if (!token || !telefonoId) throw new Error('WhatsApp no está configurado (WHATSAPP_TOKEN / WHATSAPP_TELEFONO_ID).');
+          return subirImagen({ token, telefonoId, jpg: await aJpg(await bytesDeFoto(src)) });
+        },
+        enviar: ({ para, plantilla, componentes }) => enviarPlantillaComponentes({ token, telefonoId, para, plantilla, idioma, componentes }),
+        guardarRegistro: async (registro) => (await db.collection('avisosPiezasNuevas').add({ ...registro, creadoEn: FieldValue.serverTimestamp() })).id,
+        esperar: (ms) => new Promise(r => setTimeout(r, ms)),
+        ahora: () => Date.now()
+      });
+    } catch (error) {
+      if (error instanceof piezasNuevas.ErrorPiezas) throw new HttpsError(error.codigo, error.message);
+      logger.error('enviarPiezasNuevas falló', { error: error && error.message });
+      throw new HttpsError('internal', `No se pudo mandar el aviso: ${String((error && error.message) || error).slice(0, 200)}`);
     }
   }
 );

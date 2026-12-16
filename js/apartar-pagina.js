@@ -1,0 +1,52 @@
+// MW JOYERÍA — apartar.html: link único de una pieza (?p=<productoId>).
+// Con sesión → catálogo de su rol con el modal de Apartar abierto.
+// Sin sesión → guarda el destino 30 min y manda a iniciar sesión.
+
+(function () {
+  const ESPERA_SESION_MS = 6000;
+
+  function ir(ruta) { window.location.replace(ruta); }
+
+  function decidir() {
+    const p = new URLSearchParams(window.location.search).get('p') || '';
+    if (!idPiezaValido(p)) { ir('catalogo-publico'); return; }
+
+    const conSesion = () => {
+      const sesion = typeof obtenerSesionActiva === 'function' ? obtenerSesionActiva() : null;
+      return sesion && rutaApartarPorRol(sesion.rol, p);
+    };
+    const aLogin = () => {
+      const texto = document.getElementById('apartarTexto');
+      if (texto) texto.textContent = 'Inicia sesión para apartar tu pieza 💜';
+      guardarDestinoTrasLogin(p);
+      setTimeout(() => ir('login'), 900);
+    };
+
+    const ruta = conSesion();
+    if (ruta) { ir(ruta); return; }
+
+    // Con Firebase la sesión guardada se recupera de forma asíncrona (otra
+    // pestaña o el navegador de WhatsApp no tienen sessionStorage): se
+    // espera la primera respuesta y a que auth-guard arme la sesión.
+    if (typeof authFirebase !== 'undefined' && authFirebase) {
+      let resuelto = false;
+      authFirebase.onAuthStateChanged(user => {
+        if (resuelto) return;
+        if (!user || user.isAnonymous) { resuelto = true; aLogin(); return; }
+        const inicio = Date.now();
+        const revisar = () => {
+          const r = conSesion();
+          if (r) { resuelto = true; ir(r); return; }
+          if (Date.now() - inicio > ESPERA_SESION_MS) { resuelto = true; aLogin(); return; }
+          setTimeout(revisar, 150);
+        };
+        revisar();
+      });
+      return;
+    }
+    aLogin();
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', decidir);
+  else decidir();
+})();

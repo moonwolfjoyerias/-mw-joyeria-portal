@@ -1183,6 +1183,18 @@ function verificarApartadosVencidosPendientes() {
           idFijo: idAvisoVencimiento('vencido', ventana)
         });
       }
+      // Y a ella (mismo aviso que BRILLO): por WhatsApp le llega con la plantilla mw_apartado_vencido.
+      const piezasEl = obtenerPiezasActivas(ventana).length;
+      if (typeof agregarNotificacion === 'function' && ventana.usuarioId && piezasEl) {
+        const dia = new Date(ventana.fechaVencimiento).toLocaleDateString('es-MX', { timeZone: 'America/Mexico_City', day: 'numeric', month: 'long' });
+        agregarNotificacion({
+          texto: `Tu apartado de ${piezasEl} pieza${piezasEl === 1 ? '' : 's'} venció el ${dia}. Escríbenos al 444 810 0805 y con gusto te decimos qué sigue con tus piezas.`,
+          link: 'apartados',
+          paraId: ventana.usuarioId,
+          rolDestino: 'emprendedora_lider',
+          idFijo: idAvisoVencimiento('vencidoel', ventana)
+        });
+      }
 
     }
 

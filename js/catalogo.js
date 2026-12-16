@@ -84,6 +84,18 @@ document.addEventListener('DOMContentLoaded', async () => {
   if (productoIdDesdeUrl) abrirModalApartar(productoIdDesdeUrl);
 });
 
+// Link directo a una pieza (?apartar=<productoId>: lista de deseos y el
+// link único /apartar?p=… que manda BRILLO por WhatsApp). Antes esta
+// función no existía y el link no abría nada.
+function abrirModalApartar(productoId) {
+  const producto = obtenerCatalogoReal().find(p => p.id === productoId);
+  if (!producto || !variantesDisponibles(producto).length) {
+    mostrarToast('Esta pieza ya no está disponible. Mira las demás del catálogo 💜');
+    return;
+  }
+  abrirModalDetalleProducto(productoId);
+}
+
 // ---------- Link de catálogo para sus clientas ----------
 // Cada e/l comparte catalogo-vivo.html?e={personaId}: solo el catálogo
 // con precio etiqueta, su nombre y su WhatsApp — sin menú ni nada más
