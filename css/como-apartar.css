@@ -1,0 +1,87 @@
+/* MW JOYERÍA — /como-apartar (tutorial para emprendedoras y líderes).
+   Celular primero: una columna; desde 900 px, texto y captura lado a lado. */
+
+.tuto { background: var(--mw-cream); color: var(--mw-text); }
+.tuto h1, .tuto h2, .tuto h3 { font-family: 'Cinzel', Georgia, serif; color: var(--mw-accent-text); text-wrap: balance; }
+
+/* ---------- Portada ---------- */
+.tuto-hero {
+  display: grid; gap: 2rem; align-items: center;
+  max-width: 1080px; margin: 0 auto;
+  padding: 2.5rem max(16px, env(safe-area-inset-left, 0px)) 3rem max(16px, env(safe-area-inset-right, 0px));
+}
+.tuto-eyebrow {
+  display: inline-flex; align-items: center; gap: .6rem;
+  color: #9A6A2E; font-size: .78rem; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; margin-bottom: .8rem;
+}
+.tuto-eyebrow::before { content: ""; width: 28px; height: 1px; background: #CB924F; }
+.tuto-hero h1 { font-size: clamp(1.7rem, 6.4vw, 2.7rem); line-height: 1.15; margin: 0 0 1rem; }
+.tuto-lede { font-size: 1.02rem; line-height: 1.65; color: var(--mw-text-muted); max-width: 34rem; margin: 0 0 1.6rem; }
+.tuto-hero .btn { min-height: 48px; display: inline-flex; align-items: center; justify-content: center; width: 100%; max-width: 340px; }
+
+.tuto-video { justify-self: center; width: min(100%, 300px); }
+.tuto-video video,
+.tuto-video-pronto { width: 100%; aspect-ratio: 9 / 16; border-radius: 22px; }
+.tuto-video video { display: block; background: #000; box-shadow: 0 18px 40px rgba(94, 26, 138, .18); }
+.tuto-video video[hidden], .tuto-video-pronto[hidden] { display: none; }
+.tuto-video-pronto {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .55rem; text-align: center; padding: 1.5rem;
+  background: #F8F4EF; border: 1px solid #E8DCCB; color: var(--mw-accent-text);
+}
+.tuto-video-pronto svg { width: 46px; height: 46px; color: #CB924F; }
+.tuto-video-pronto strong { font-family: 'Cinzel', Georgia, serif; font-size: 1.15rem; }
+.tuto-video-pronto span { font-size: .9rem; color: var(--mw-text-muted); }
+
+/* ---------- Pasos ---------- */
+.tuto-pasos { max-width: 1080px; margin: 0 auto; padding: 1rem max(16px, env(safe-area-inset-left, 0px)) 3rem max(16px, env(safe-area-inset-right, 0px)); }
+.tuto-pasos > h2 { font-size: clamp(1.4rem, 5vw, 2rem); margin: 0 0 1.6rem; }
+.pasos { list-style: none; margin: 0; padding: 0; display: grid; gap: 1.25rem; }
+.paso {
+  display: grid; gap: 1.2rem; align-items: center;
+  background: #fff; border: 1px solid var(--mw-border); border-radius: 20px; padding: 1.4rem 1.2rem;
+}
+.paso-texto { min-width: 0; }
+.paso-num {
+  display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 50%;
+  background: var(--mw-purple); color: #fff; font-weight: 600; font-size: 1.05rem;
+  box-shadow: 0 0 0 3px #fff, 0 0 0 4px #CB924F; margin-bottom: .8rem;
+}
+.paso h3 { font-size: 1.2rem; margin: 0 0 .5rem; }
+.paso p { margin: 0; line-height: 1.65; font-size: .98rem; }
+.paso strong { color: var(--mw-accent-text); font-weight: 600; }
+.paso-foto { margin: 0; justify-self: center; width: min(100%, 270px); }
+.paso-foto img {
+  display: block; width: 100%; height: auto; border-radius: 22px;
+  border: 6px solid #2A2230; box-shadow: 0 14px 30px rgba(42, 34, 48, .16);
+}
+
+/* ---------- Ayuda ---------- */
+.tuto-ayuda {
+  text-align: center; background: var(--mw-lilac-soft);
+  padding: 3rem max(16px, env(safe-area-inset-left, 0px)) 3.4rem max(16px, env(safe-area-inset-right, 0px));
+}
+.tuto-ayuda h2 { font-size: clamp(1.4rem, 5vw, 2rem); margin: 0 0 .6rem; }
+.tuto-ayuda p { margin: 0 0 1.4rem; color: var(--mw-text-muted); }
+.tuto-ayuda .btn { min-height: 48px; display: inline-flex; align-items: center; justify-content: center; gap: .55rem; width: 100%; max-width: 360px; }
+.tuto-ayuda .btn svg { width: 20px; height: 20px; }
+
+/* Botones: responden al toque. */
+.tuto .btn { transition: transform 160ms cubic-bezier(.23, 1, .32, 1); }
+.tuto .btn:active { transform: scale(.97); }
+
+@media (min-width: 900px) {
+  .tuto-hero { grid-template-columns: 1.2fr .8fr; padding-top: 4rem; padding-bottom: 4rem; gap: 3rem; }
+  .tuto-hero .btn { width: auto; padding-inline: 2rem; }
+  .pasos { gap: 1.6rem; }
+  .paso { grid-template-columns: 1fr 300px; padding: 2rem 2.6rem; gap: 2.6rem; }
+  .paso:nth-child(even) { grid-template-columns: 300px 1fr; }
+  .paso:nth-child(even) .paso-texto { order: 2; }
+  .paso h3 { font-size: 1.45rem; }
+  .paso p { font-size: 1.04rem; max-width: 30rem; }
+  .paso-foto { width: 260px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tuto .btn { transition: none; }
+  .tuto .btn:active { transform: none; }
+}

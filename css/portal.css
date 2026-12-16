@@ -1947,3 +1947,9 @@ body.contacto-pendiente { overflow: hidden; }
 .contacto-error { color: var(--mw-error-texto, #b3261e); font-weight: 600; }
 
 .contacto-salir { text-align: center; font-size: .9rem; color: var(--mw-text); min-height: 44px; display: flex; align-items: center; justify-content: center; }
+
+/* Mi cuenta (e/l): casilla de avisos de piezas nuevas por WhatsApp (js/avisos-piezas-nuevas.js). */
+.profile-field label.avisos-piezas { display: flex; align-items: flex-start; gap: 0.6rem; font-size: 0.9rem; color: var(--mw-text); text-transform: none; letter-spacing: 0; margin: 0; cursor: pointer; min-height: 44px; }
+.avisos-piezas input { width: 20px; height: 20px; margin-top: 2px; flex-shrink: 0; accent-color: var(--mw-purple, #5E1A8A); }
+.avisos-piezas-estado { font-size: 0.78rem; color: var(--mw-text-muted); margin: 0.2rem 0 0 1.9rem; min-height: 1em; }
+body.mw2 .profile-field label.avisos-piezas { letter-spacing: 0; }

@@ -313,6 +313,15 @@ service cloud.firestore {
             && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['tipo', 'liderId', 'rangoActualKey', 'categoria', 'estado', 'usuario', 'firebaseUid', 'ascensoPendiente', 'recompensaPendiente']));
     }
 
+    // avisosPiezasNuevas/{id} — registro de cada envío del carrusel de
+    // piezas nuevas (Cloud Function enviarPiezasNuevas). Lo leen los
+    // internos; solo la función escribe (con el SDK de administración, que
+    // no pasa por estas reglas).
+    match /avisosPiezasNuevas/{id} {
+      allow read: if esInterno();
+      allow write: if false;
+    }
+
     // personasFinanciero/{id} — SEC-01 de la auditoría: datos bancarios
     // (CLABE, banco, titular) y cifras financieras individuales
     // (constancia.montoMesActual, rifa.montoAcumuladoMes) ya NO viven
