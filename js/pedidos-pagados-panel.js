@@ -150,17 +150,28 @@
     return `<li class="pagado-pieza">
       <span class="pagado-pieza-foto" data-foto-producto="${esc(x.productoId || '')}" data-foto-alt="${esc(x.producto)}"></span>
       <span class="pagado-pieza-texto"><strong>${esc(x.producto)}${variante}</strong>${datos ? `<small>${datos}</small>` : ''}${estado}</span>
-      <span class="pagado-pieza-precio" title="Precio etiqueta">${pesos(x.precioEtiqueta || x.total)}<small>etiqueta</small></span>
+      <span class="pagado-pieza-precio" title="Precio etiqueta">${pesos(etiquetaPieza(x))}<small>etiqueta</small></span>
     </li>`;
   }
 
-  // Piezas a precio etiqueta; el total ya con su descuento (y envío).
+  // Precio etiqueta de la pieza, solo para mostrarlo: el de la pieza o, si no
+  // lo trae (pedidos de un apartado liquidado), el del catálogo. Lo que se
+  // cobra no cambia (sigue con su descuento).
+  function etiquetaPieza(x) {
+    const propio = Number(x.precioEtiqueta);
+    if (propio > 0) return propio;
+    const producto = typeof obtenerCatalogoStaffStorage === 'function' && x.productoId ? obtenerCatalogoStaffStorage().find(c => c.id === x.productoId) : null;
+    const delCatalogo = Number(producto && producto.precioEtiqueta);
+    return delCatalogo > 0 ? delCatalogo : Number(x.total) || 0;
+  }
+
+  // Piezas a precio etiqueta (sin la línea del descuento); el total ya con su descuento (y envío).
   function totalesHtml(p) {
-    const etiqueta = (p.piezas || []).reduce((s, x) => s + (Number(x.precioEtiqueta) || Number(x.total) || 0), 0);
+    const etiqueta = (p.piezas || []).reduce((s, x) => s + etiquetaPieza(x), 0);
     const subtotal = Number(p.subtotal ?? (p.piezas || []).reduce((s, x) => s + (Number(x.total) || 0), 0));
     const descuento = Math.round((etiqueta - subtotal) * 100) / 100;
     return `
-      ${descuento > 0 ? `<li class="pagado-subtotal"><span>Precio etiqueta</span><span>${pesos(etiqueta)}</span></li><li class="pagado-subtotal"><span>Su descuento</span><span>−${pesos(descuento)}</span></li>` : ''}
+      ${descuento > 0 ? `<li class="pagado-subtotal"><span>Precio etiqueta</span><span>${pesos(etiqueta)}</span></li>` : ''}
       ${Number(p.envio) > 0 ? `<li class="pagado-subtotal"><span>Envío</span><span>${pesos(p.envio)}</span></li>` : ''}
       ${p.envioPorConfirmar ? '<li class="pagado-subtotal"><span>Envío</span><span>Sin costo configurado</span></li>' : ''}
       <li class="pagado-total"><span>Total a pagar</span><strong>${pesos(p.total)}</strong></li>`;
