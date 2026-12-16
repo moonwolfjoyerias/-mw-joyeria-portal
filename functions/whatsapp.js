@@ -56,4 +56,37 @@ async function enviarPlantilla({ token, telefonoId, para, plantilla, idioma = 'e
   return (j.messages && j.messages[0] && j.messages[0].id) || '';
 }
 
-module.exports = { numeroWhatsapp, textoVariable, subirPdf, enviarPlantilla };
+/** Sube una foto JPG a WhatsApp y regresa su id (encabezado de cada tarjeta del carrusel). */
+async function subirImagen({ token, telefonoId, jpg, nombre = 'pieza.jpg' }) {
+  const form = new FormData();
+  form.append('messaging_product', 'whatsapp');
+  form.append('type', 'image/jpeg');
+  form.append('file', new Blob([jpg], { type: 'image/jpeg' }), nombre);
+  const r = await fetch(`${API}/${telefonoId}/media`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: form });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.id) throw new Error(`WhatsApp no aceptó la foto: ${r.status} ${JSON.stringify(j.error || j).slice(0, 200)}`);
+  return j.id;
+}
+
+/**
+ * Manda una plantilla con los componentes ya armados (carrusel de piezas
+ * nuevas). Si Meta la rechaza, el error lleva `status` y `codigoMeta` para
+ * saber si fue por límite de envío.
+ */
+async function enviarPlantillaComponentes({ token, telefonoId, para, plantilla, idioma = 'es_MX', componentes }) {
+  const r = await fetch(`${API}/${telefonoId}/messages`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ messaging_product: 'whatsapp', to: para, type: 'template', template: { name: plantilla, language: { code: idioma }, components: componentes } })
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    const e = new Error(`WhatsApp rechazó el mensaje: ${r.status} ${JSON.stringify(j.error || j).slice(0, 300)}`);
+    e.status = r.status;
+    e.codigoMeta = j.error && j.error.code;
+    throw e;
+  }
+  return (j.messages && j.messages[0] && j.messages[0].id) || '';
+}
+
+module.exports = { numeroWhatsapp, textoVariable, subirPdf, enviarPlantilla, subirImagen, enviarPlantillaComponentes };

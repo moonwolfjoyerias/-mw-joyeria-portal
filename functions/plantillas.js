@@ -83,6 +83,26 @@ const PLANTILLAS = {
   }
 };
 
+// Avisos de piezas nuevas (enviarPiezasNuevas en index.js): carrusel de
+// tarjetas (MARKETING). El cuerpo de arriba lleva {{1}} nombre y {{2}}
+// número de piezas; cada tarjeta, foto + {{1}} pieza, {{2}} precio
+// etiqueta y {{3}} precio para la e/l, y un botón al link único de la pieza
+// (sitio público: /apartar?p=<productoId>, ver apartar.html).
+const SITIO_BASE = 'https://mwjoyeriayaccesorios.com/';
+const CUERPO_PIEZAS_NUEVAS = '✨💜 ¡Llegaron piezas nuevas a MW Joyería! 💜✨\n\nHola {{1}} 👋 Te traemos {{2}} piezas recién llegadas. Desliza para verlas 👉\n\n💍 Apártalas tú misma desde el catálogo, en un minuto y sin esperar respuesta.\n⏰ Las piezas únicas vuelan, ¡que no te ganen la tuya!';
+// Meta no acepta que el texto termine en una variable: por eso el ✨ final.
+const TARJETA_PIEZA_NUEVA = '💍 {{1}}\n🏷️ Etiqueta ${{2}} · 💜 Para ti ${{3}} ✨';
+const piezasNuevas = (tarjetas) => ({
+  boton: 'Apartar 💜', pagina: null, carrusel: true, tarjetas,
+  cuerpo: CUERPO_PIEZAS_NUEVAS,
+  ejemplo: ['Valeria', String(tarjetas)],
+  tarjeta: TARJETA_PIEZA_NUEVA,
+  ejemploTarjeta: ['Arete flor cuatro pétalos', '520.00', '364.00'],
+  ejemploBoton: 'apartar?p=prod123'
+});
+PLANTILLAS.mw_piezas_nuevas_5 = piezasNuevas(5);
+PLANTILLAS.mw_piezas_nuevas_10 = piezasNuevas(10);
+
 /** Texto plano: sin etiquetas HTML (algunos avisos traen íconos) ni espacios de más. */
 function limpiar(texto) {
   return String(texto || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
@@ -195,6 +215,23 @@ function sufijoBoton(urlCompleta) {
  */
 function definicionMeta(nombre, { encabezadoHandle } = {}) {
   const p = PLANTILLAS[nombre];
+  if (p.carrusel) {
+    // Carrusel: mismo formato en todas las tarjetas (foto + texto + botón de URL).
+    const tarjeta = {
+      components: [
+        { type: 'HEADER', format: 'IMAGE', ...(encabezadoHandle ? { example: { header_handle: [encabezadoHandle] } } : {}) },
+        { type: 'BODY', text: p.tarjeta, example: { body_text: [p.ejemploTarjeta] } },
+        { type: 'BUTTONS', buttons: [{ type: 'URL', text: p.boton, url: `${SITIO_BASE}{{1}}`, example: [`${SITIO_BASE}${p.ejemploBoton}`] }] }
+      ]
+    };
+    return {
+      name: nombre, language: 'es_MX', category: 'MARKETING',
+      components: [
+        { type: 'BODY', text: p.cuerpo, example: { body_text: [p.ejemplo] } },
+        { type: 'CAROUSEL', cards: Array.from({ length: p.tarjetas }, () => JSON.parse(JSON.stringify(tarjeta))) }
+      ]
+    };
+  }
   const componentes = [];
   if (p.encabezado === 'documento') {
     componentes.push({ type: 'HEADER', format: 'DOCUMENT', ...(encabezadoHandle ? { example: { header_handle: [encabezadoHandle] } } : {}) });
@@ -207,4 +244,4 @@ function definicionMeta(nombre, { encabezadoHandle } = {}) {
   return { name: nombre, language: 'es_MX', category: 'UTILITY', components: componentes };
 }
 
-module.exports = { PLANTILLAS, PORTAL_BASE, plantillaDeAviso, ventanaDelAviso, faltaPorPagar, fechaLarga, fechaVence, sufijoBoton, definicionMeta, limpiar };
+module.exports = { PLANTILLAS, PORTAL_BASE, SITIO_BASE, plantillaDeAviso, ventanaDelAviso, faltaPorPagar, fechaLarga, fechaVence, sufijoBoton, definicionMeta, limpiar };

@@ -64,9 +64,9 @@ test('fecha del ticket y botón', () => {
   assert.equal(sufijoBoton('https://moonwolfjoyerias.github.io/-mw-joyeria-portal/portal/lider/lider-mis-compras.html'), 'lider/lider-mis-compras.html');
 });
 
-test('las 13 plantillas: variables en orden, ejemplos completos y botón de URL', () => {
-  assert.equal(Object.keys(PLANTILLAS).length, 13);
-  for (const [nombre, def] of Object.entries(PLANTILLAS)) {
+test('las 13 plantillas de avisos: variables en orden, ejemplos completos y botón de URL', () => {
+  assert.equal(Object.keys(PLANTILLAS).length, 15); // 13 avisos + 2 carruseles de piezas nuevas
+  for (const [nombre, def] of Object.entries(PLANTILLAS).filter(([, d]) => !d.carrusel)) {
     const vars = [...def.cuerpo.matchAll(/\{\{(\d+)\}\}/g)].map(m => Number(m[1]));
     assert.deepEqual(vars, vars.map((_, i) => i + 1), nombre);
     assert.equal(def.ejemplo.length, vars.length, nombre);
