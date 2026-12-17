@@ -53,16 +53,18 @@ function firestoreFalso(inicial = {}) {
   };
 }
 
-function cargar({ ruta = '/catalogo-publico', db, sesion = null }) {
+function cargar({ ruta = '/catalogo-publico', db, sesion = null, ejemplo, sinToast = false }) {
   const firebase = { firestore: { FieldValue: { delete: () => BORRAR }, FieldPath: function (...campos) { this.campos = campos; } } };
   const ctx = {
     window: { location: { pathname: ruta } }, localStorage: { getItem: () => null, setItem() {} },
     dbFirestore: db, firebase, console, obtenerSesionActiva: () => sesion,
     textoEstableFirestore: v => JSON.stringify(v), mostrarToast: m => { throw new Error('toast: ' + m); }, marcaAltaProducto: p => Date.parse(p.fechaAlta || '') || 0, catalogoSemillaLocal: () => []
   };
+  if (ejemplo) ctx.CATALOGO_EJEMPLO = ejemplo;
+  if (sinToast) delete ctx.mostrarToast;
   vm.createContext(ctx);
   const codigo = fs.readFileSync(new URL('../js/catalogo-firestore-sync.js', import.meta.url), 'utf8');
-  vm.runInContext(codigo + '\n;globalThis.__api = { productoPublico, regenerarCatalogoPublico, catalogoRepoListo, cache: () => CATALOGO_CACHE, _escribirEnCatalogoPublico, setMeta: m => { _metaCatalogoPublico = m; } };', ctx);
+  vm.runInContext(codigo + '\n;globalThis.__api = { productoPublico, regenerarCatalogoPublico, catalogoRepoListo, cache: () => CATALOGO_CACHE, falloCarga: () => catalogoFalloCarga(), _escribirEnCatalogoPublico, setMeta: m => { _metaCatalogoPublico = m; } };', ctx);
   return ctx.__api;
 }
 
@@ -152,4 +154,42 @@ test('escritura al guardar: cambia los campos, conserva orden; solo cuentas inte
   persona._escribirEnCatalogoPublico(lote, 'b', prod('b'));
   await lote.commit();
   assert.ok(!('b' in db.datos.get('catalogoPublico/p0').productos));
+});
+
+test('colección "productos" vacía: regresa [] y NO siembra el catálogo de ejemplo', async () => {
+  const db = firestoreFalso();
+  const api = cargar({ db, ruta: '/portal/admin/admin-catalogo', ejemplo: [prod('ejemplo')] });
+  await api.catalogoRepoListo;
+  assert.deepEqual(clonar(api.cache()), []);
+  assert.ok(![...db.datos.keys()].some(k => k.startsWith('productos/')), 'no se escribió nada en productos');
+  assert.equal(api.falloCarga(), false);
+});
+
+test('si la carga falla, queda marcado (la página muestra el aviso en vez de "0 piezas")', async () => {
+  const db = firestoreFalso();
+  db.collection = () => { throw new Error('sin red'); };
+  const api = cargar({ db, sinToast: true });
+  await api.catalogoRepoListo;
+  assert.deepEqual(clonar(api.cache()), []);
+  assert.equal(api.falloCarga(), true);
+});
+
+test('aviso de carga fallida: texto, botón y distinto de "no hay piezas"', () => {
+  const ctx = { window: { location: { reload() { ctx.recargo = true; } } }, catalogoFalloCarga: () => true };
+  vm.createContext(ctx);
+  vm.runInContext(fs.readFileSync(new URL('../js/paginas-catalogo.js', import.meta.url), 'utf8') + '\n;globalThis.__p = { mostrarFalloCargaCatalogo, textoSinPiezasCatalogo };', ctx);
+  let alClic;
+  const grid = { innerHTML: '', querySelector: () => ({ addEventListener: (_e, f) => { alClic = f; } }) };
+  const conteo = { textContent: '0 piezas' };
+  assert.equal(ctx.__p.mostrarFalloCargaCatalogo(grid, conteo), true);
+  assert.match(grid.innerHTML, /No se pudo cargar el catálogo\./);
+  assert.match(grid.innerHTML, /Revisa tu conexión y vuelve a cargar la página\./);
+  assert.match(grid.innerHTML, /Volver a cargar/);
+  assert.equal(conteo.textContent, '');
+  alClic();
+  assert.equal(ctx.recargo, true);
+  ctx.catalogoFalloCarga = () => false;
+  assert.equal(ctx.__p.mostrarFalloCargaCatalogo(grid, conteo), false);
+  assert.match(ctx.__p.textoSinPiezasCatalogo(0, 'x'), /Por ahora no hay piezas/);
+  assert.equal(ctx.__p.textoSinPiezasCatalogo(5, 'No hay piezas que coincidan con estos filtros.'), 'No hay piezas que coincidan con estos filtros.');
 });

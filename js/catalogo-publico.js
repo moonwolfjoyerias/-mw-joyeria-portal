@@ -164,7 +164,8 @@ function renderProductos(todos, firma) {
   paginasPublico.pintar(todos.length);
 
   if (productos.length === 0) {
-    grid.innerHTML = '<div class="catalog-empty">No hay piezas que coincidan con estos filtros.</div>';
+    if (mostrarFalloCargaCatalogo(grid, count)) return;
+    grid.innerHTML = `<div class="catalog-empty">${textoSinPiezasCatalogo(CATALOGO_PUBLICO.length, 'No hay piezas que coincidan con estos filtros.')}</div>`;
     return;
   }
 
