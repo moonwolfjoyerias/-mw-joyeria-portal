@@ -172,6 +172,7 @@ function crearTarjetaResultadoPersona(p, todas) {
           <span class="badge estado-badge ${p.estado}">${ESTADOS_CUENTA_PERSONA[p.estado] || p.estado}</span>
           <span class="badge">${CATEGORIAS_PERSONA[p.categoria] || p.categoria}</span>
           ${p.tipo === 'lider' ? `<span class="badge">${rangoLabel(p.rangoActualKey)}</span>` : ''}
+          ${badgeTerminosPersona(p)}
           ${p.ascensoPendiente ? `<span class="badge badge-ascenso"><span class="icon-inline"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 19V5"/><path d="M6 11l6-6 6 6"/></svg></span> Sube de rango</span>` : ''}
           ${p.recompensaPendiente ? `<span class="badge badge-ascenso"><span class="icon-inline"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="4" y="9" width="16" height="11" rx="1"/><path d="M4 9h16M12 9v11"/><path d="M8 9c0-2 1-4 4-4s4 2 4 4"/></svg></span> Recompensa lista</span>` : ''}
         </span>
@@ -342,6 +343,7 @@ function renderDetallePersona() {
           <span class="badge estado-badge ${persona.estado}">${ESTADOS_CUENTA_PERSONA[persona.estado] || persona.estado}</span>
           <span class="badge">${CATEGORIAS_PERSONA[persona.categoria] || persona.categoria}</span>
           ${esLider ? `<span class="badge">${rangoLabel(persona.rangoActualKey)}</span>` : ''}
+          ${badgeTerminosPersona(persona)}
           ${persona.ascensoPendiente ? `<span class="badge badge-ascenso"><span class="icon-inline"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 19V5"/><path d="M6 11l6-6 6 6"/></svg></span> Sube de rango</span>` : ''}
           ${persona.recompensaPendiente ? `<span class="badge badge-ascenso"><span class="icon-inline"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="4" y="9" width="16" height="11" rx="1"/><path d="M4 9h16M12 9v11"/><path d="M8 9c0-2 1-4 4-4s4 2 4 4"/></svg></span> Recompensa lista</span>` : ''}
           ${persona.solicitudCambioRamaPendiente ? `<span class="badge badge-ascenso" style="background:#fbe7e9;color:#a3272f;">Solicitud de cambio de rama</span>` : ''}
@@ -1719,3 +1721,25 @@ function mostrarToastPersonas(mensaje) {
   const ventanaAbierta = document.getElementById('modalOverlay')?.classList.contains('open');
   if (!modoEdicionPersona && !ventanaAbierta) renderDetallePersona();
 }));
+
+// Términos y Condiciones de Distribución (js/terminos-texto.js y
+// js/terminos-aceptar.js): si la persona ya aceptó la versión vigente.
+function fechaTerminosPersona(valor) {
+  if (!valor) return null;
+  if (typeof valor.toDate === 'function') return valor.toDate();
+  if (typeof valor.seconds === 'number') return new Date(valor.seconds * 1000);
+  const d = new Date(valor);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+function badgeTerminosPersona(persona) {
+  const vigente = typeof TERMINOS_VERSION !== 'undefined' ? TERMINOS_VERSION : null;
+  const t = persona && persona.terminosAceptados;
+  if (vigente && t && t.version === vigente) {
+    const f = fechaTerminosPersona(t.aceptadoEn);
+    const fecha = f ? f.toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
+    return `<span class="badge badge-terminos-ok" title="Términos y Condiciones de Distribución">Términos: aceptados el ${escapeHTMLPersonas(fecha)} (v${escapeHTMLPersonas(String(t.version))})</span>`;
+  }
+  const previa = t && t.version ? ` · aceptó v${escapeHTMLPersonas(String(t.version))}` : '';
+  return `<span class="badge badge-terminos-pendiente" title="Todavía no acepta la versión vigente de los Términos y Condiciones">Términos: pendientes${previa}</span>`;
+}
