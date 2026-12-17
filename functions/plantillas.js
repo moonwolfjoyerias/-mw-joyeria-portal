@@ -18,17 +18,17 @@ const ZONA = 'America/Mexico_City';
 const PLANTILLAS = {
   mw_ticket: {
     boton: 'Ver mis compras', pagina: 'compras', encabezado: 'documento',
-    cuerpo: '💜✨ ¡Gracias por tu compra, {{1}}! ✨💜\n\n🧾 Ticket: {{2}}\n💰 Total: {{3}}\n📅 Fecha: {{4}}\n\n📎 Aquí te dejamos tu ticket en PDF.\n💍 También lo encuentras en Mis compras de tu portal.\n\n📲 ¿Dudas? Escríbenos al 444 810 0805',
+    cuerpo: '💜✨ ¡Gracias por tu compra, {{1}}! ✨💜\n\n🧾 Ticket: {{2}}\n💰 Total: {{3}}\n📅 Fecha: {{4}}\n\n📎 Aquí te dejamos tu ticket en PDF.\n💍 También lo encuentras en Mis compras de tu portal.\n\n📲 ¿Dudas? Escríbenos al 668 515 1408',
     ejemplo: ['Valeria', '26-200-000187', '$920.40', '15 de diciembre de 2026']
   },
   mw_apartado_por_vencer: {
     boton: 'Ver mi apartado', pagina: 'apartados',
-    cuerpo: '⏰💜 ¡{{1}}, tu apartado está por vencer!\n\n💍 Piezas apartadas: {{2}}\n📅 Vence: {{3}}\n💰 Falta por pagar: {{4}}\n\n✨ Liquídalo a tiempo para no perder tus piezas.\n\n📲 ¿Necesitas ayuda? 444 810 0805',
+    cuerpo: '⏰💜 ¡{{1}}, tu apartado está por vencer!\n\n💍 Piezas apartadas: {{2}}\n📅 Vence: {{3}}\n💰 Falta por pagar: {{4}}\n\n✨ Liquídalo a tiempo para no perder tus piezas.\n\n📲 ¿Necesitas ayuda? 668 515 1408',
     ejemplo: ['Valeria', '3 piezas', 'mañana 16 de diciembre, 6:00 p.m.', '$540.00']
   },
   mw_apartado_vencido: {
     boton: 'Ver mi apartado', pagina: 'apartados',
-    cuerpo: '💜 Hola, {{1}}\n\n⌛ Tu apartado de {{2}} venció el {{3}}.\n\n💬 Escríbenos al 444 810 0805 y con gusto te decimos qué sigue con tus piezas.',
+    cuerpo: '💜 Hola, {{1}}\n\n⌛ Tu apartado de {{2}} venció el {{3}}.\n\n💬 Escríbenos al 668 515 1408 y con gusto te decimos qué sigue con tus piezas.',
     ejemplo: ['Valeria', '3 piezas', '15 de diciembre']
   },
   mw_pago_apartado: {
@@ -38,7 +38,7 @@ const PLANTILLAS = {
   },
   mw_pieza_quitada: {
     boton: 'Ver mi pedido', pagina: 'apartados',
-    cuerpo: '💜 Hola, {{1}}\n\n📦 Quitamos de tu pedido: {{2}}\n📝 Motivo: {{3}}\n\n💬 Si tienes dudas, escríbenos al 444 810 0805.',
+    cuerpo: '💜 Hola, {{1}}\n\n📦 Quitamos de tu pedido: {{2}}\n📝 Motivo: {{3}}\n\n💬 Si tienes dudas, escríbenos al 668 515 1408.',
     ejemplo: ['Valeria', 'Arete flor cuatro pétalos', 'La pieza tenía un defecto']
   },
   mw_pieza_regreso: {
@@ -63,12 +63,12 @@ const PLANTILLAS = {
   },
   mw_premio: {
     boton: 'Ver mi cuenta', pagina: 'cuenta',
-    cuerpo: '🎉💍 ¡Felicidades, {{1}}! 💍🎉\n\n🎁 Ganaste: {{2}}\n📍 {{3}}\n\n📲 ¿Dudas? 444 810 0805',
+    cuerpo: '🎉💍 ¡Felicidades, {{1}}! 💍🎉\n\n🎁 Ganaste: {{2}}\n📍 {{3}}\n\n📲 ¿Dudas? 668 515 1408',
     ejemplo: ['Valeria', 'Collar de regalo', 'Pasa a recogerlo a partir del 15 de enero.']
   },
   mw_compra_no_confirmada: {
     boton: 'Ver mis compras', pagina: 'compras',
-    cuerpo: '💜 Hola, {{1}}\n\n⚠️ Tu compra de {{2}} no se confirmó en la tienda, así que todavía no cuenta para tu Plan MW.\n📝 Motivo: {{3}}\n\n💬 Escríbenos al 444 810 0805 para resolverlo.',
+    cuerpo: '💜 Hola, {{1}}\n\n⚠️ Tu compra de {{2}} no se confirmó en la tienda, así que todavía no cuenta para tu Plan MW.\n📝 Motivo: {{3}}\n\n💬 Escríbenos al 668 515 1408 para resolverlo.',
     ejemplo: ['Valeria', 'Arete flor cuatro pétalos', 'No encontramos el ticket de la compra']
   },
   mw_deseo_disponible: {
