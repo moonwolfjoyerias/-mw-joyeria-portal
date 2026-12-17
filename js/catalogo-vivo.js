@@ -227,7 +227,8 @@ function renderProductosVivo(todos, firma) {
   if (paginasVivo) paginasVivo.pintar(todos.length);
 
   if (!productos.length) {
-    grid.innerHTML = '<div class="catalog-empty">No hay piezas que coincidan con tu búsqueda.</div>';
+    if (mostrarFalloCargaCatalogo(grid, document.getElementById('resultCount'))) return;
+    grid.innerHTML = `<div class="catalog-empty">${textoSinPiezasCatalogo(CATALOGO_VIVO.length, 'No hay piezas que coincidan con tu búsqueda.')}</div>`;
     return;
   }
 

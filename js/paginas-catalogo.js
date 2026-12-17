@@ -13,6 +13,27 @@
 
 const PIEZAS_POR_PAGINA_CATALOGO = 24;
 
+// Catálogo público y de clientas: si la carga falló, un aviso dentro de la
+// página (esas páginas no tienen toasts) con botón para volver a cargar.
+// Regresa true si mostró el aviso.
+function mostrarFalloCargaCatalogo(grid, conteo) {
+  if (!grid || typeof catalogoFalloCarga !== 'function' || !catalogoFalloCarga()) return false;
+  if (conteo) conteo.textContent = '';
+  grid.innerHTML = `
+    <div class="catalog-error" role="alert">
+      <p class="catalog-error-titulo">No se pudo cargar el catálogo.</p>
+      <p>Revisa tu conexión y vuelve a cargar la página.</p>
+      <button type="button" class="btn btn-primary catalog-error-btn">Volver a cargar</button>
+    </div>`;
+  grid.querySelector('.catalog-error-btn').addEventListener('click', () => window.location.reload());
+  return true;
+}
+
+// Texto cuando no hay piezas: el catálogo de verdad está vacío, o los filtros no encuentran nada.
+function textoSinPiezasCatalogo(totalCatalogo, textoFiltros) {
+  return totalCatalogo ? textoFiltros : 'Por ahora no hay piezas en el catálogo. Vuelve pronto.';
+}
+
 // ancla: después de qué elemento van los botones (por omisión el grid; en tablas, la tabla).
 function crearPaginasCatalogo({ grid, alCambiar, porPagina = PIEZAS_POR_PAGINA_CATALOGO, ancla = grid }) {
   let pagina = 1;

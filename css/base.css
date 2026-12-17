@@ -1266,6 +1266,13 @@ img.zoomable-photo { cursor: zoom-in; }
 
 .catalog-empty { grid-column: 1/-1; text-align: center; padding: 3rem 1rem; color: var(--mw-text-muted); }
 
+/* Catálogo público / de clientas: la carga falló (distinto de "no hay piezas"). */
+.catalog-error { grid-column: 1/-1; max-width: 460px; margin: 1.5rem auto; padding: 1.75rem 1.5rem; text-align: center; background: var(--mw-cream); border: 1px solid var(--mw-border); border-top: 3px solid #CB924F; border-radius: 14px; color: var(--mw-text); }
+.catalog-error p { margin: 0 0 0.4rem; }
+.catalog-error .catalog-error-titulo { font-family: var(--font-heading); font-weight: 700; font-size: 1.15rem; color: var(--mw-accent-text); }
+.catalog-error .catalog-error-btn { margin-top: 1rem; min-height: 44px; padding: 0.6em 1.6em; transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1); }
+.catalog-error .catalog-error-btn:active { transform: scale(0.97); }
+
 @media (max-width: 900px) {
   .catalog-layout { flex-direction: column; }
 }

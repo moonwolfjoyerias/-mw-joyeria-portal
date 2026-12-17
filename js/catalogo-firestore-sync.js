@@ -28,9 +28,9 @@
 // todavía cargaba la antigua, con su propio conteo leído directo de
 // localStorage en vez de esperar a `catalogoRepoListo`. Ahora las 11
 // páginas que usan catálogo cargan la MISMA semilla
-// (staff-catalogo-ejemplo.js) antes de este archivo, así que si
-// Firestore arranca vacío, cualquiera que sea la primera página
-// visitada siembra la colección "productos" con la misma forma.
+// (staff-catalogo-ejemplo.js) antes de este archivo. Esa semilla solo
+// se usa en MODO_DEMO (sin Firestore): con Firestore NUNCA se escribe el
+// catálogo de ejemplo en "productos"; una colección vacía se queda vacía.
 // catalogo-productos-ejemplo.js se eliminó del proyecto al quedar sin
 // ninguna página que lo cargara.
 
@@ -169,19 +169,18 @@ function _tocaRevisionCompletaCatalogo(resumen) {
 
 async function _leerCatalogoCompleto() {
   const snap = await dbFirestore.collection(CATALOGO_COLECCION_FIRESTORE).get();
-  if (!snap.empty) return snap.docs.map(d => ({ ...d.data(), id: d.id }));
-  // Colección vacía: puede ser la primera vez que este proyecto de
-  // Firestore recibe catálogo, O alguien borró todo a propósito.
-  // catalogoMeta/estado distingue los dos casos — solo se siembra
-  // si ese marcador nunca se ha creado.
-  const meta = await dbFirestore.collection(CATALOGO_META_COLECCION).doc(CATALOGO_META_DOC_ID).get();
-  if (meta.exists) return [];
-  const semilla = catalogoSemillaLocal();
-  await guardarCatalogoRepo(semilla);
-  return semilla;
+  // Colección vacía: se regresa vacía. El catálogo de ejemplo
+  // (CATALOGO_EJEMPLO) es solo para MODO_DEMO y nunca se siembra aquí.
+  return snap.docs.map(d => ({ ...d.data(), id: d.id }));
 }
 
+// true si la última carga desde Firestore falló (red, reglas): las páginas
+// públicas lo usan para mostrar "No se pudo cargar" en vez de "0 piezas".
+let CATALOGO_FALLO_CARGA = false;
+function catalogoFalloCarga() { return CATALOGO_FALLO_CARGA; }
+
 async function cargarCatalogoRepo() {
+  CATALOGO_FALLO_CARGA = false;
   if (dbFirestore) {
     try {
       const soloSusPiezas = await _productosDeMisApartados();
@@ -239,6 +238,7 @@ async function cargarCatalogoRepo() {
         mostrarToast('No se pudo cargar el catálogo desde el servidor. Revisa tu conexión y vuelve a cargar la página.');
       }
       CATALOGO_CACHE = [];
+      CATALOGO_FALLO_CARGA = true;
     }
   } else {
     CATALOGO_CACHE = catalogoDesdeLocalStorage();
