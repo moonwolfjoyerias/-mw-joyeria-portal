@@ -21,7 +21,7 @@ const T = cargar();
 
 test('el texto trae título, nivel, los 17 puntos, los 3 incisos y la declaración', () => {
   assert.equal(T.TERMINOS_TITULO, 'Términos y Condiciones de Distribución');
-  assert.match(T.TERMINOS_VERSION, /^\d{4}-\d{2}-\d{2}$/);
+  assert.match(T.TERMINOS_VERSION, /^\d{4}-\d{2}-\d{2}[a-z]?$/);
   assert.match(T.TERMINOS_HTML, /TÉRMINOS Y CONDICIONES DE DISTRIBUCIÓN/);
   assert.match(T.TERMINOS_HTML, /NIVEL BRONCE/);
   for (let n = 1; n <= 17; n++) assert.match(T.TERMINOS_HTML, new RegExp(`<strong>${n}\\. [^<]+</strong>`), `punto ${n}`);

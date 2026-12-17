@@ -7,7 +7,7 @@
 // El texto va como HTML fijo escrito aquí (no viene de ningún usuario): los
 // caracteres especiales ya están escapados. Lo muestra js/terminos-aceptar.js.
 
-const TERMINOS_VERSION = '2026-12-17';
+const TERMINOS_VERSION = '2026-12-17b';
 const TERMINOS_TITULO = 'Términos y Condiciones de Distribución';
 const TERMINOS_HTML = `
 <h3 class="terminos-doc-titulo">TÉRMINOS Y CONDICIONES DE DISTRIBUCIÓN</h3>
@@ -15,8 +15,8 @@ const TERMINOS_HTML = `
 <p>Los presentes Términos y Condiciones tienen por objeto informar de manera clara y simplificada las principales reglas que regirán la relación comercial entre MW JOYERÍA y las personas que deseen incorporarse como distribuidores Nivel Bronce. Su lectura y aceptación constituyen un paso previo a la formalización del contrato de distribución correspondiente, el cual contendrá las condiciones completas y será enviado al distribuidor por correo electrónico para su revisión y firma.</p>
 <h4 class="terminos-punto"><strong>1. Naturaleza de la relación comercial.</strong></h4>
 <p>La participación como distribuidor de MW JOYERÍA constituye una relación comercial independiente. El distribuidor adquirirá los productos por cuenta propia y en su propio nombre, para posteriormente comercializarlos al público, sin que exista relación laboral, subordinación, sociedad, asociación, representación legal o vínculo de dependencia con MW JOYERÍA.</p>
-<h4 class="terminos-punto"><strong>2. Vigencia del contrato.</strong></h4>
-<p>La relación correspondiente al Nivel Bronce tendrá una vigencia de un (1) mes contado a partir de la firma del contrato. La renovación o celebración de un nuevo contrato mensual no será automática y estará sujeta a autorización de MW JOYERÍA, considerando, entre otros aspectos, los resultados obtenidos y la revisión de las condiciones comerciales aplicables.</p>
+<h4 class="terminos-punto"><strong>2. Vigencia.</strong></h4>
+<p>La relación correspondiente al Nivel Bronce tendrá una vigencia por tiempo indefinido, contada a partir de la firma del contrato, y se mantendrá mientras el distribuidor permanezca activo con MW JOYERÍA conforme a los criterios de actividad que MW JOYERÍA establezca y comunique a través de sus medios oficiales. La falta de actividad del distribuidor conforme a dichos criterios dará lugar a la terminación de la relación comercial, en los términos previstos en el contrato.</p>
 <h4 class="terminos-punto"><strong>3. Compra inicial obligatoria.</strong></h4>
 <p>Para formalizar la incorporación como distribuidor Nivel Bronce, deberá realizarse una primera compra de productos por un monto mínimo de $2,000.00 (dos mil pesos 00/100 moneda nacional) precio al público, sirviendo este precio únicamente como referencia, ya que el distribuidor obtendrá la mercancía para su reventa a un precio de $800.00 (Ochocientos pesos 00/100 m.n.). Esta compra inicial constituye una condición para perfeccionar la relación comercial en los términos del contrato.</p>
 <h4 class="terminos-punto"><strong>4. Descuentos aplicables.</strong></h4>
@@ -35,7 +35,7 @@ const TERMINOS_HTML = `
 <h4 class="terminos-punto"><strong>7. Categorías de distribución y crecimiento.</strong></h4>
 <p>La categoría inicial será Nivel Bronce. El distribuidor podrá invitar a otras personas a incorporarse como distribuidores de MW JOYERÍA, siempre que dichas personas formalicen su propia relación comercial mediante el contrato correspondiente.</p>
 <p>Cuando, por gestión del distribuidor, se integren cinco (5) distribuidores adicionales que formalicen su contratación y adquisición de productos con MW JOYERÍA, podrá acceder al Nivel Plata y al bono de $2,500.00 (dos mil quinientos pesos 00/100 moneda nacional), sujeto a las condiciones establecidas en el contrato. Este bono se otorgará por una sola ocasión, la primera vez que se alcance el Nivel Plata.</p>
-<p>Para conservar el Nivel Plata, deberán mantenerse activos los cinco (5) distribuidores durante la vigencia mensual correspondiente, conforme a los criterios establecidos por MW JOYERÍA. En caso de no cumplirse dicho requisito, el distribuidor podrá perder la categoría y regresar al Nivel Bronce para la siguiente contratación mensual.</p>
+<p>Para conservar el Nivel Plata, deberán mantenerse activos los cinco (5) distribuidores cada mes, conforme a los criterios establecidos por MW JOYERÍA. En caso de no cumplirse dicho requisito, el distribuidor podrá perder la categoría y regresar al Nivel Bronce a partir del mes siguiente.</p>
 <h4 class="terminos-punto"><strong>8. Entrega y recolección de productos.</strong></h4>
 <p>MW JOYERÍA no contempla servicio de entrega de los productos bajo estas condiciones de distribución. El distribuidor deberá recoger los productos adquiridos en las instalaciones de MW JOYERÍA ubicadas en Centro Joyero San Luis, Ignacio Aldama 400, local 21, Centro Histórico, San Luis Potosí, firmando, en ese acto, para formalizar la relación comercial, de manera presencial su contrato nivel bronce. Si el o los productos se entregan en el interior de la República Mexicana, el distribuidor deberá cubrir a MW JOYERIA los gastos de envío, sin embargo, si adquiere producto por un monto mayor a $3,999.00 (Tres mil novecientos noventa y nueve pesos 00/100), no se le cobrarán los gastos de envío.</p>
 <h4 class="terminos-punto"><strong>9. Publicidad, redes sociales y uso de marca.</strong></h4>
@@ -50,7 +50,7 @@ const TERMINOS_HTML = `
 <h4 class="terminos-punto"><strong>13. Subdistribuidores y agentes.</strong></h4>
 <p>El distribuidor no podrá contratar subdistribuidores ni agentes comerciales para la venta de los productos, en los términos y alcances establecidos en el contrato. La invitación de personas para que se incorporen directamente como distribuidores de MW JOYERÍA no equivale a la contratación de subdistribuidores o agentes.</p>
 <h4 class="terminos-punto"><strong>14. Terminación o rescisión.</strong></h4>
-<p>La relación podrá concluir por vencimiento de su vigencia, mutuo consentimiento o por incumplimiento de las obligaciones contractuales. Entre las causas de rescisión se contemplan, de manera relevante, el incumplimiento de las obligaciones relativas a categorías y distribuidores vinculados, la divulgación de secretos comerciales y cualquier otro incumplimiento previsto en el contrato. El contrato también establece las obligaciones de MW JOYERÍA y los supuestos de rescisión que pueden corresponder al distribuidor.</p>
+<p>La relación podrá concluir por la inactividad del distribuidor conforme a los criterios establecidos por MW JOYERÍA, por mutuo consentimiento o por incumplimiento de las obligaciones contractuales. Entre las causas de rescisión se contemplan, de manera relevante, el incumplimiento de las obligaciones relativas a categorías y distribuidores vinculados, la divulgación de secretos comerciales y cualquier otro incumplimiento previsto en el contrato. El contrato también establece las obligaciones de MW JOYERÍA y los supuestos de rescisión que pueden corresponder al distribuidor.</p>
 <h4 class="terminos-punto"><strong>15. Obligaciones fiscales.</strong></h4>
 <p>Cada parte será responsable de las obligaciones fiscales que le correspondan con motivo de sus propias actividades. La celebración del contrato no fusiona ni traslada las obligaciones fiscales del distribuidor a MW JOYERÍA.</p>
 <h4 class="terminos-punto"><strong>16. Contrato completo y formalización.</strong></h4>
