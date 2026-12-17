@@ -33,7 +33,7 @@ test('cada aviso que crean el portal y BRILLO cae en su plantilla', () => {
     { nombre: 'mw_compra_no_confirmada', datos: ['Arete flor', 'No encontramos el ticket'] });
   assert.deepEqual(p('¡Buena noticia! Ya está disponible lo que pediste en tu lista de deseos: Arete flor (+2 más). Toca aquí para seleccionarlo.'),
     { nombre: 'mw_deseo_disponible', datos: ['Arete flor (+2 más)'] });
-  assert.deepEqual(p('Tu apartado de 3 piezas venció el 15 de diciembre. Escríbenos al 444 810 0805 y con gusto te decimos qué sigue con tus piezas.'),
+  assert.deepEqual(p('Tu apartado de 3 piezas venció el 15 de diciembre. Escríbenos al 668 515 1408 y con gusto te decimos qué sigue con tus piezas.'),
     { nombre: 'mw_apartado_vencido', datos: ['3 piezas', '15 de diciembre'] });
 });
 
