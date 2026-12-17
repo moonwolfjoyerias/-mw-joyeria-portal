@@ -322,6 +322,19 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // terminosAceptaciones/{personaId}_{version} — historial de quién aceptó
+    // los Términos y Condiciones de Distribución (js/terminos-aceptar.js).
+    // La e/l solo crea el suyo (una vez por versión); nadie lo edita ni lo
+    // borra desde la página. Lo leen los internos y la propia persona.
+    match /terminosAceptaciones/{id} {
+      allow create: if estaAutenticado()
+        && request.resource.data.personaId == miPerfil().personaId
+        && id == request.resource.data.personaId + '_' + request.resource.data.version;
+      allow read: if esInterno()
+        || (estaAutenticado() && resource.data.personaId == miPerfil().personaId);
+      allow update, delete: if false;
+    }
+
     // personasFinanciero/{id} — SEC-01 de la auditoría: datos bancarios
     // (CLABE, banco, titular) y cifras financieras individuales
     // (constancia.montoMesActual, rifa.montoAcumuladoMes) ya NO viven

@@ -3692,6 +3692,8 @@ h1 .icon-inline, h2 .icon-inline, h3 .icon-inline { width: 0.75em; height: 0.75e
 /* Aviso de ascenso de rango pendiente de confirmar (Admin →
    Emprendedoras/Líderes → pestaña Equipo y Rango). */
 .badge-ascenso { background: var(--mw-gold-soft); color: #8A6D14; }
+.badge-terminos-ok { background: #e3f3ea; color: #1f6b43; }
+.badge-terminos-pendiente { background: #fbe7e9; color: #a3272f; }
 
 .ascenso-banner {
   margin-top: 16px;
