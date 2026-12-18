@@ -20,6 +20,7 @@
   <link rel="stylesheet" href="css/base.css?v=1">
   <link rel="stylesheet" href="css/publico.css?v=1">
   <link rel="stylesheet" href="css/como-apartar.css?v=1">
+  <link rel="stylesheet" href="css/video-youtube.css?v=1">
   <link rel="icon" type="image/png" href="assets/images/favicon.png">
 </head>
 <body>
@@ -54,15 +55,13 @@
         <a class="btn btn-primary" href="login">Iniciar sesión y apartar</a>
       </div>
       <div class="tuto-video">
-        <!-- VIDEO: grabación de celular apartando una pieza, ~1 min, vertical. Súbelo como assets/tutorial/como-apartar.mp4 (y su portada como-apartar-poster.jpg); mientras no exista se ve "Video próximamente". -->
-        <video id="tutoVideo" controls playsinline preload="metadata" poster="assets/tutorial/paso-2.webp" aria-label="Video: cómo apartar una pieza desde el celular" hidden>
-          <source src="assets/tutorial/como-apartar.mp4" type="video/mp4">
-        </video>
-        <div class="tuto-video-pronto" id="tutoVideoPronto">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M10.5 9.5v5l4-2.5z"/></svg>
-          <strong>Video próximamente</strong>
-          <span>Mientras, sigue los pasos con fotos 👇</span>
+        <div class="yt-video yt-vertical" data-youtube="cpcV-KQde5Q" data-titulo="Catálogo y Mi pedido: cómo apartar tus piezas">
+          <a class="yt-portada" href="https://youtu.be/cpcV-KQde5Q" target="_blank" rel="noopener" aria-label="Ver el video: Catálogo y Mi pedido, cómo apartar tus piezas">
+            <img src="https://i.ytimg.com/vi/cpcV-KQde5Q/hqdefault.jpg" loading="lazy" decoding="async" width="480" height="360" alt="Video del portal MW: catálogo, carrito y cómo apartar tus piezas desde el celular">
+            <span class="yt-play" aria-hidden="true"></span>
+          </a>
         </div>
+        <p class="tuto-video-nota">Video: Catálogo y Mi pedido · <a href="aprende">Ver todos los tutoriales</a></p>
       </div>
     </section>
 
@@ -204,7 +203,7 @@
     <div class="footer-bottom">© 2026 MW Joyería y Accesorios. Todos los derechos reservados. · <a href="aviso-de-privacidad">Aviso de privacidad</a></div>
   </footer>
 
-  <!-- paquete: js/nav-toggle.js js/como-apartar.js -->
-  <script defer src="js/paquetes/p-d00fd3b64e.js?v=b699d8c8"></script>
+  <!-- paquete: js/nav-toggle.js js/video-youtube.js -->
+  <script defer src="js/paquetes/p-4d7dca0ba5.js?v=5aa23a64"></script>
 </body>
 </html>

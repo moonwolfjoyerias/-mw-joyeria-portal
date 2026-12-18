@@ -20,17 +20,8 @@
 .tuto-hero .btn { min-height: 48px; display: inline-flex; align-items: center; justify-content: center; width: 100%; max-width: 340px; }
 
 .tuto-video { justify-self: center; width: min(100%, 300px); }
-.tuto-video video,
-.tuto-video-pronto { width: 100%; aspect-ratio: 9 / 16; border-radius: 22px; }
-.tuto-video video { display: block; background: #000; box-shadow: 0 18px 40px rgba(94, 26, 138, .18); }
-.tuto-video video[hidden], .tuto-video-pronto[hidden] { display: none; }
-.tuto-video-pronto {
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .55rem; text-align: center; padding: 1.5rem;
-  background: #F8F4EF; border: 1px solid #E8DCCB; color: var(--mw-accent-text);
-}
-.tuto-video-pronto svg { width: 46px; height: 46px; color: #CB924F; }
-.tuto-video-pronto strong { font-family: 'Cinzel', Georgia, serif; font-size: 1.15rem; }
-.tuto-video-pronto span { font-size: .9rem; color: var(--mw-text-muted); }
+.tuto-video-nota { margin: .8rem 0 0; text-align: center; font-size: .88rem; color: var(--mw-text-muted); }
+.tuto-video-nota a { color: var(--mw-accent-text); font-weight: 600; text-underline-offset: 3px; display: inline-block; padding: .55rem .2rem; }
 
 /* ---------- Pasos ---------- */
 .tuto-pasos { max-width: 1080px; margin: 0 auto; padding: 1rem max(16px, env(safe-area-inset-left, 0px)) 3rem max(16px, env(safe-area-inset-right, 0px)); }
@@ -84,4 +75,33 @@
 @media (prefers-reduced-motion: reduce) {
   .tuto .btn { transition: none; }
   .tuto .btn:active { transform: none; }
+}
+
+/* ---------- /aprende: los 4 videos del tutorial ---------- */
+.aprende-hero { max-width: 1080px; margin: 0 auto; padding: 2.5rem max(16px, env(safe-area-inset-left, 0px)) 1.5rem max(16px, env(safe-area-inset-right, 0px)); }
+.aprende-hero h1 { font-size: clamp(1.7rem, 6.4vw, 2.7rem); line-height: 1.15; margin: 0 0 1rem; }
+.aprende-lista { max-width: 1180px; margin: 0 auto; padding: 0 max(16px, env(safe-area-inset-left, 0px)) 3rem max(16px, env(safe-area-inset-right, 0px)); }
+.aprende-videos { list-style: none; margin: 0; padding: 0; display: grid; gap: 2.4rem; }
+.aprende-video { display: grid; gap: 1rem; align-content: start; }
+.aprende-video .yt-video { width: min(100%, 320px); justify-self: center; }
+.aprende-video-texto { position: relative; }
+.aprende-num {
+  display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 50%;
+  border: 1px solid #CB924F; color: #9A6A2E; font-family: 'Cinzel', Georgia, serif; font-weight: 700; margin-bottom: .6rem;
+}
+.aprende-video h2 { font-size: clamp(1.2rem, 4.6vw, 1.4rem); line-height: 1.25; margin: 0 0 .45rem; }
+.aprende-video p { margin: 0; color: var(--mw-text-muted); line-height: 1.6; font-size: .97rem; }
+.aprende-etiqueta {
+  display: inline-block; margin: 0 0 .55rem; padding: .22rem .7rem; border-radius: 999px;
+  background: var(--mw-lilac-soft); color: var(--mw-accent-text); font-size: .78rem; font-weight: 600; letter-spacing: .04em;
+}
+.aprende-mas { margin: 2.6rem 0 0; text-align: center; color: var(--mw-text-muted); }
+.aprende-mas a { color: var(--mw-accent-text); font-weight: 600; display: inline-block; padding: .6rem .2rem; text-underline-offset: 3px; }
+@media (min-width: 700px) {
+  .aprende-videos { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 2rem; }
+}
+@media (min-width: 1100px) {
+  .aprende-videos { grid-template-columns: repeat(4, minmax(0, 1fr)); column-gap: 1.6rem; }
+  .aprende-video { grid-template-rows: auto 1fr; }
+  .aprende-video-texto { min-height: 11.5rem; }
 }
