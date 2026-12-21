@@ -36,6 +36,8 @@ function terminosDatosAceptacion({ personaId, nombre, uid, dispositivo, version 
   if (typeof document === 'undefined' || typeof window === 'undefined') return; // pruebas en node
   const carpeta = (window.location.pathname.match(/\/portal\/([a-z]+)\//) || [])[1];
   if (carpeta !== 'emprendedora' && carpeta !== 'lider') return;
+  // Cuenta del equipo: auth-guard ya cerró la sesión y muestra el aviso de BRILLO.
+  if (typeof _sesionEquipoSacada !== 'undefined' && _sesionEquipoSacada) return;
   if (typeof TERMINOS_VERSION === 'undefined' || typeof TERMINOS_HTML === 'undefined') {
     console.warn('Términos: falta js/terminos-texto.js en esta página.');
     return;
@@ -45,7 +47,7 @@ function terminosDatosAceptacion({ personaId, nombre, uid, dispositivo, version 
   const estilo = document.createElement('style');
   estilo.id = 'mwTerminosEstilo';
   estilo.textContent = `
-    html.mw-terminos-revisando body > *:not(#mwTerminos):not(#mwTerminosCargando) { visibility: hidden !important; }
+    html.mw-terminos-revisando body > *:not(#mwTerminos):not(#mwTerminosCargando):not(#mwAvisoEquipoBrillo) { visibility: hidden !important; }
     html.mw-terminos-bloqueado, html.mw-terminos-bloqueado body { overflow: hidden !important; overscroll-behavior: none; }
     #mwTerminosCargando { visibility: visible; position: fixed; inset: 0; z-index: 2147483000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: #F8F4EF; color: #5E1A8A; font: 600 15px Poppins, system-ui, sans-serif; }
     #mwTerminosCargando span:first-child { width: 34px; height: 34px; border-radius: 50%; border: 3px solid #e4d6f7; border-top-color: #5E1A8A; animation: mwTerGira .8s linear infinite; }

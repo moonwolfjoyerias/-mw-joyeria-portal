@@ -48,7 +48,7 @@ test('lo que se guarda: versión, uid, dispositivo recortado e historial por ver
 });
 
 test('todas las páginas de e/l lo cargan después de auth-guard; las internas no', () => {
-  const carpetas = ['emprendedora', 'lider', 'admin', 'encargado', 'staff'];
+  const carpetas = ['emprendedora', 'lider'];
   for (const c of carpetas) {
     for (const f of fs.readdirSync(path.join(RAIZ, 'portal', c)).filter(x => x.endsWith('.html'))) {
       const html = leer(`portal/${c}/${f}`);
@@ -60,12 +60,4 @@ test('todas las páginas de e/l lo cargan después de auth-guard; las internas n
       }
     }
   }
-});
-
-test('Admin ve la etiqueta de términos en la lista de Emprendedoras y Líderes', () => {
-  const js = leer('js/admin-emprendedoras.js');
-  assert.match(js, /function badgeTerminosPersona/);
-  assert.match(js, /Términos: aceptados el/);
-  assert.match(js, /Términos: pendientes/);
-  assert.match(leer('portal/admin/admin-emprendedoras-lideres.html'), /terminos-texto\.js/);
 });

@@ -60,6 +60,60 @@ function cerrarSesion() {
   }
 }
 
+// ============================================================
+// CUENTAS DEL EQUIPO → BRILLO
+// ============================================================
+// Staff, Encargado y Admin ya trabajan solo en BRILLO; la página ya no
+// tiene portales para ellas. Si una de esas cuentas inicia sesión (o ya
+// tenía una sesión abierta), se cierra de inmediato y se muestra el aviso
+// con el botón para ir a BRILLO. Las cuentas siguen siendo las mismas: solo
+// cambia por dónde entran.
+const ROLES_EQUIPO_MW = ['staff', 'encargado', 'admin'];
+const URL_BRILLO = 'https://moonwolfjoyerias.github.io/BRILLOMW/';
+let _sesionEquipoSacada = false;
+
+function esSesionEquipo(sesion) {
+  return !!sesion && (sesion.tipo === 'interna' || ROLES_EQUIPO_MW.includes(sesion.rol));
+}
+
+function mostrarAvisoEquipoBrillo() {
+  const poner = () => {
+    const cargando = document.getElementById('mwCargandoSesion');
+    if (cargando) cargando.remove();
+    if (document.getElementById('mwAvisoEquipoBrillo')) return;
+    const inicio = obtenerCarpetaPortalActual() ? '../../' : './';
+    const aviso = document.createElement('div');
+    aviso.id = 'mwAvisoEquipoBrillo';
+    aviso.setAttribute('role', 'alertdialog');
+    aviso.setAttribute('aria-modal', 'true');
+    aviso.setAttribute('aria-labelledby', 'mwAvisoEquipoBrilloTitulo');
+    aviso.style.cssText = 'visibility:visible;position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;padding:24px max(16px,env(safe-area-inset-right,0px)) 24px max(16px,env(safe-area-inset-left,0px));background:#fcfaf8;color:#3b2a54;font:400 15px/1.5 Poppins,system-ui,sans-serif;text-align:center';
+    aviso.innerHTML =
+      '<div style="max-width:420px;display:flex;flex-direction:column;align-items:center;gap:18px">' +
+        '<span aria-hidden="true" style="width:44px;height:1px;background:#cb924f"></span>' +
+        '<h1 id="mwAvisoEquipoBrilloTitulo" style="margin:0;font:600 22px/1.35 Cinzel,Georgia,serif;color:#5e1a8a;text-wrap:balance">Las cuentas del equipo MW ya trabajan en BRILLO.</h1>' +
+        '<a id="mwIrABrillo" href="' + URL_BRILLO + '" style="display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 32px;border-radius:999px;background:#5e1a8a;color:#fff;font-weight:600;text-decoration:none">Ir a BRILLO</a>' +
+        '<a href="' + inicio + '" style="color:#5e1a8a;font-size:14px;min-height:44px;display:inline-flex;align-items:center">Volver al inicio</a>' +
+      '</div>';
+    document.body.appendChild(aviso);
+    document.documentElement.style.visibility = '';
+    document.documentElement.classList.remove('mw-terminos-revisando', 'mw-terminos-bloqueado');
+    const boton = document.getElementById('mwIrABrillo');
+    if (boton) boton.focus();
+  };
+  if (document.body) poner(); else document.addEventListener('DOMContentLoaded', poner);
+}
+
+// Cierra la sesión del equipo (también la de Firebase) y muestra el aviso.
+function sacarSesionEquipo() {
+  _sesionEquipoSacada = true;
+  try { sessionStorage.removeItem(SESION_ACTIVA_STORAGE_KEY); } catch (error) { /* noop */ }
+  if (typeof authFirebase !== 'undefined' && authFirebase) {
+    try { authFirebase.signOut().catch(() => {}); } catch (error) { /* noop */ }
+  }
+  mostrarAvisoEquipoBrillo();
+}
+
 // A qué carpeta de portal (admin/encargado/staff/emprendedora/lider) pertenece
 // la página actual — así ninguna página necesita declarar "quién puede
 // entrar", ya lo dice su propia carpeta.
@@ -245,10 +299,15 @@ document.addEventListener('DOMContentLoaded', () => {
 // login.html, o cerraría la sesión de alguien que sí tiene una válida.
 // En modo demo (el caso de hoy) nada de esto corre: exigirSesionPortal()
 // se llama de inmediato, igual que siempre.
+// Sesión del equipo que ya estaba abierta en esta pestaña: fuera, a BRILLO.
+if (esSesionEquipo(obtenerSesionActiva())) sacarSesionEquipo();
+
 ocultarDocumentoMientrasSeDecideSesion();
 
 if (typeof authFirebase !== 'undefined' && authFirebase) {
   authFirebase.onAuthStateChanged(async (user) => {
+    // Ya se sacó una cuenta del equipo: el aviso se queda (no se manda al login).
+    if (_sesionEquipoSacada) return;
     try {
       if (user && user.isAnonymous) {
         // Sesión anónima del botón "Inscribirse" de login.html (ver
@@ -262,6 +321,10 @@ if (typeof authFirebase !== 'undefined' && authFirebase) {
         try { sessionStorage.removeItem(SESION_ACTIVA_STORAGE_KEY); } catch (error) { /* noop */ }
       } else if (user) {
         const sesion = await construirSesionDesdeUsuarioFirebase(user);
+        if (esSesionEquipo(sesion)) {
+          sacarSesionEquipo();
+          return;
+        }
         if (sesion) {
           guardarSesionActiva(sesion);
           if (sesion.tipo === 'interna') escucharNombrePropioSesion(user.uid);
@@ -283,7 +346,7 @@ if (typeof authFirebase !== 'undefined' && authFirebase) {
       aplicarIdentidadSesionEnHeader();
     }
   });
-} else {
+} else if (!_sesionEquipoSacada) {
   exigirSesionPortal();
 }
 
