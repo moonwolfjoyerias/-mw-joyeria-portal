@@ -15,10 +15,10 @@
 // real para esos módulos. Esto desaparece por completo en cuanto
 // MODO_DEMO es false — Firebase Auth nunca expone contraseñas.
 
+// Solo Emprendedora y Líder tienen portal aquí. Staff, Encargado y Admin
+// trabajan en BRILLO: al iniciar sesión se cierra y se muestra el aviso
+// (ver sacarSesionEquipo en auth-guard.js).
 const RUTA_PORTAL_POR_ROL = {
-  admin: 'portal/admin/admin-portal',
-  encargado: 'portal/encargado/encargado-portal',
-  staff: 'portal/staff/staff-portal',
   emprendedora: 'portal/emprendedora/emprendedora-portal',
   lider: 'portal/lider/lider-portal',
 };
@@ -122,6 +122,10 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     errorBox.style.display = 'none';
+    if (typeof esSesionEquipo === 'function' && esSesionEquipo(resultado.sesion)) {
+      sacarSesionEquipo();
+      return;
+    }
     window.location.href = rutaTrasLoginLink(resultado.sesion.rol) || RUTA_PORTAL_POR_ROL[resultado.sesion.rol] || './';
   });
 

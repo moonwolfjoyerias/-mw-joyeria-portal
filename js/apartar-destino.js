@@ -9,15 +9,12 @@
 const DESTINO_TRAS_LOGIN_KEY = 'mw_destinoTrasLogin';
 const DESTINO_TRAS_LOGIN_MS = 30 * 60 * 1000;
 
-// Catálogo de cada rol. Solo el de emprendedora/líder abre el modal de
-// Apartar con ?apartar=; los internos (staff, encargado, admin) caen en su
-// catálogo sin el parámetro (sus catálogos no lo usan).
+// Catálogo de cada rol (abre el modal de Apartar con ?apartar=). Las cuentas
+// del equipo (staff, encargado, admin) ya no entran a la página: trabajan en
+// BRILLO (ver auth-guard.js).
 const CATALOGO_POR_ROL = {
   emprendedora: { ruta: 'portal/emprendedora/emprendedora-catalogo', apartar: true },
   lider: { ruta: 'portal/lider/lider-catalogo', apartar: true },
-  staff: { ruta: 'portal/staff/staff-catalogo', apartar: false },
-  encargado: { ruta: 'portal/encargado/encargado-catalogo', apartar: false },
-  admin: { ruta: 'portal/admin/admin-catalogo', apartar: false },
 };
 
 function idPiezaValido(id) {

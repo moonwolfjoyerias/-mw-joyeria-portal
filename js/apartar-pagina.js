@@ -5,7 +5,9 @@
 (function () {
   const ESPERA_SESION_MS = 6000;
 
-  function ir(ruta) { window.location.replace(ruta); }
+  // Cuenta del equipo: auth-guard ya cerró la sesión y muestra el aviso de BRILLO; no se navega.
+  const equipoFuera = () => typeof _sesionEquipoSacada !== 'undefined' && _sesionEquipoSacada;
+  function ir(ruta) { if (!equipoFuera()) window.location.replace(ruta); }
 
   function decidir() {
     const p = new URLSearchParams(window.location.search).get('p') || '';

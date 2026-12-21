@@ -19,12 +19,10 @@ test('solo acepta ids con letras, números, - y _', () => {
   for (const malo of ['', 'a b', '../x', 'x?y=1', '<script>', 'ñ', 'a'.repeat(121), null, undefined, 5]) assert.equal(M.idPiezaValido(malo), false, String(malo));
 });
 
-test('ruta por rol: e/l con ?apartar=, internos a su catálogo sin él', () => {
+test('ruta por rol: e/l con ?apartar=; el equipo ya no tiene catálogo en la página', () => {
   assert.equal(M.rutaApartarPorRol('emprendedora', 'P1'), 'portal/emprendedora/emprendedora-catalogo?apartar=P1');
   assert.equal(M.rutaApartarPorRol('lider', 'P1'), 'portal/lider/lider-catalogo?apartar=P1');
-  assert.equal(M.rutaApartarPorRol('staff', 'P1'), 'portal/staff/staff-catalogo');
-  assert.equal(M.rutaApartarPorRol('encargado', 'P1'), 'portal/encargado/encargado-catalogo');
-  assert.equal(M.rutaApartarPorRol('admin', 'P1'), 'portal/admin/admin-catalogo');
+  for (const rol of ['staff', 'encargado', 'admin']) assert.equal(M.rutaApartarPorRol(rol, 'P1'), null);
   assert.equal(M.rutaApartarPorRol('otro', 'P1'), null);
 });
 
