@@ -917,3 +917,13 @@ body.mw2 .pagado-cancelar { display: block; width: 100%; margin-top: 10px; min-h
 body.mw2 .pagado-cancelado { margin: 8px 0 0; font-size: 0.9rem; color: var(--mw-text-muted); }
 body.mw2 .pagado-cancelar-acciones { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
 body.mw2 .pagado-cancelar-acciones .btn { flex: 1 1 180px; min-height: var(--mw2-toque); }
+
+/* Pago de un pedido: el comprobante se manda por WhatsApp (ya no se sube en el portal). */
+.pago-whatsapp-texto { margin: 14px 0 12px; font-size: .92rem; line-height: 1.55; color: var(--mw-text); }
+.pago-whatsapp-btn {
+  display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 48px; text-align: center;
+  text-decoration: none; transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.pago-whatsapp-btn:active { transform: scale(0.97); }
+.pago-whatsapp-btn svg { width: 20px; height: 20px; flex: none; }
+.pago-whatsapp-rechazo { margin: 6px 0 14px; }

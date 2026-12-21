@@ -265,43 +265,54 @@ function datosBancariosPedidoHTML(concepto) {
     </div>`;
 }
 
+// El comprobante ya no se sube en el portal: se manda por WhatsApp a la
+// tienda y el equipo registra el pago en BRILLO. Esta ventana sirve para un
+// pedido listo para pagar y para uno con el comprobante rechazado.
+const WHATSAPP_COMPROBANTES = '524448100805';
+const WHATSAPP_COMPROBANTES_TEXTO = '444 810 0805';
+
+function linkWhatsappComprobante(pedido) {
+  const nombre = String(pedido.personaNombre || '').trim();
+  const mensaje = `Hola, mando el comprobante de mi pedido ${pedido.id} · ${nombre} · Total ${_montoTexto(pedido.total)}`;
+  return `https://wa.me/${WHATSAPP_COMPROBANTES}?text=${encodeURIComponent(mensaje)}`;
+}
+
+function textoComprobanteWhatsapp(saldo) {
+  return `Cuando transfieras, manda tu comprobante por WhatsApp al ${WHATSAPP_COMPROBANTES_TEXTO}.`
+    + (Number(saldo) > 0 ? ` Si quieres usar tu saldo a favor (${_montoTexto(saldo)} disponible), dilo en el mensaje.` : '')
+    + ' Cuando lo revisemos, te llega tu ticket.';
+}
+
 function abrirModalPagoDisponiblePedido(pedido) {
   const overlay = document.getElementById('modalOverlay');
   const box = document.getElementById('modalBox');
   if (!overlay || !box) return;
   const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const rechazado = pedido.estado === 'rechazado';
   box.innerHTML = `
     <button class="modal-close" data-close-pedido aria-label="Cerrar">&times;</button>
+    ${rechazado ? `
+    <div class="pagado-rechazo pago-whatsapp-rechazo">
+      <strong>No se pudo validar tu comprobante:</strong> ${esc(pedido.rechazo?.motivo || '')}<br>
+      Manda otro hoy antes de las 11:59 p.m.; si no, tus piezas regresan al catálogo.
+    </div>` : `
     <div class="confirm-box">
       <div class="check-circle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg></div>
       <h3>¡Tus piezas ya están confirmadas!</h3>
       <p class="modal-sub">Todas las piezas de este pedido están guardadas en tu bolsita. Ya puedes realizar tu pago.</p>
-    </div>
+    </div>`}
     <div class="pago-resumen">
       <div><span>Piezas</span><span>${_montoTexto(pedido.subtotal)}</span></div>
       ${Number(pedido.envio) > 0 ? `<div><span>Envío</span><span>${_montoTexto(pedido.envio)}</span></div>` : ''}
       <div class="pago-total"><span>Total a pagar</span><strong>${_montoTexto(pedido.total)}</strong></div>
     </div>
     ${pedido.envioPorConfirmar ? '<p class="modal-sub">El equipo te confirmará el costo del envío.</p>' : ''}
-    <label class="saldo-favor-usar" id="pagoSaldoCaja" hidden>
-      <input type="checkbox" id="pagoUsarSaldo">
-      <span>Usar mi saldo a favor (<strong id="pagoSaldoDisponible"></strong>)<br><span class="modal-sub" id="pagoSaldoTexto"></span></span>
-    </label>
-    <div id="pagoTransferencia">
     ${datosBancariosPedidoHTML(pedido.personaNombre || 'Tu nombre completo')}
-    <label class="comprobante-foto" for="pagoDisponibleFoto">
-      <input type="file" id="pagoDisponibleFoto" accept="image/*">
-      <span class="comprobante-foto-vista" id="pagoDisponibleFotoVista">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 7h3l2-2h6l2 2h3v12H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
-        <span>Subir foto o captura de tu comprobante</span>
-      </span>
-    </label>
-    <label class="comprobante-ref">Número de referencia o rastreo (opcional)
-      <input type="text" id="pagoDisponibleRef" maxlength="60" autocomplete="off" placeholder="Ej. 0123456789">
-    </label>
-    </div>
-    <p class="error-comprobante" id="pagoDisponibleError" hidden></p>
-    <button type="button" class="btn btn-primary" style="width:100%;" id="pagoDisponibleEnviar" disabled>Enviar comprobante</button>`;
+    <p class="pago-whatsapp-texto" id="pagoWhatsappTexto">${esc(textoComprobanteWhatsapp(0))}</p>
+    <a class="btn btn-primary pago-whatsapp-btn" href="${esc(linkWhatsappComprobante(pedido))}" target="_blank" rel="noopener">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M21 12a8.5 8.5 0 01-12.4 7.5L3 21l1.6-5.4A8.5 8.5 0 1121 12z"/></svg>
+      Mandar comprobante por WhatsApp
+    </a>`;
   overlay.classList.add('open');
   box.querySelector('[data-close-pedido]').addEventListener('click', () => overlay.classList.remove('open'));
   box.querySelectorAll('[data-copy-pedido]').forEach(btn => btn.addEventListener('click', () => {
@@ -310,71 +321,9 @@ function abrirModalPagoDisponiblePedido(pedido) {
     btn.textContent = 'Copiado';
     setTimeout(() => { btn.textContent = texto; }, 1500);
   }));
-  let foto = '';
-  const input = box.querySelector('#pagoDisponibleFoto');
-  const vista = box.querySelector('#pagoDisponibleFotoVista');
-  const error = box.querySelector('#pagoDisponibleError');
-  const enviar = box.querySelector('#pagoDisponibleEnviar');
-  // Saldo a favor: si lo usa y alcanza para todo, ya no sube comprobante.
-  const cajaSaldo = box.querySelector('#pagoSaldoCaja');
-  const usarSaldo = box.querySelector('#pagoUsarSaldo');
-  const total = Number(pedido.total) || 0;
-  let saldo = 0;
-  const montoSaldo = () => (usarSaldo.checked ? Math.round(Math.min(saldo, total) * 100) / 100 : 0);
-  const pintarSaldo = () => {
-    cajaSaldo.hidden = !(saldo > 0);
-    if (!(saldo > 0)) usarSaldo.checked = false;
-    box.querySelector('#pagoSaldoDisponible').textContent = _montoTexto(saldo);
-    const usa = montoSaldo();
-    const resto = Math.round((total - usa) * 100) / 100;
-    box.querySelector('#pagoSaldoTexto').textContent = usa > 0
-      ? (resto > 0 ? `Se usan ${_montoTexto(usa)} de tu saldo. Transfiere solo ${_montoTexto(resto)}.` : `Tu saldo cubre todo el pedido: no necesitas transferir.`)
-      : 'Márcalo para pagar con tu saldo; el equipo lo confirma.';
-    box.querySelector('#pagoTransferencia').hidden = usa > 0 && resto <= 0;
-    enviar.textContent = usa > 0 && resto <= 0 ? 'Pagar con mi saldo a favor' : 'Enviar comprobante';
-    enviar.disabled = !(usa > 0 && resto <= 0) && !foto;
-  };
-  usarSaldo.addEventListener('change', pintarSaldo);
-  if (typeof alCambiarMiSaldoFavor === 'function') alCambiarMiSaldoFavor(n => { if (!box.contains(cajaSaldo)) return; saldo = Number(n) || 0; pintarSaldo(); });
-  input.addEventListener('change', async () => {
-    error.hidden = true;
-    try {
-      foto = await prepararFotoComprobante(input.files[0]);
-      vista.innerHTML = `<img src="${esc(foto)}" alt="Tu comprobante"><span>Cambiar foto</span>`;
-      enviar.disabled = false;
-      pintarSaldo();
-    } catch (e) {
-      foto = '';
-      error.textContent = e.message;
-      error.hidden = false;
-      enviar.disabled = true;
-    }
-  });
-  enviar.addEventListener('click', async () => {
-    const conSaldo = montoSaldo();
-    const soloSaldo = conSaldo > 0 && conSaldo >= total;
-    if (!foto && !soloSaldo) return;
-    enviar.disabled = true;
-    enviar.textContent = 'Enviando…';
-    const ahora = new Date().toISOString();
-    const ref = soloSaldo ? '' : String(box.querySelector('#pagoDisponibleRef').value || '').trim().slice(0, 60);
-    try {
-      const lote = dbFirestore.batch();
-      if (!soloSaldo) lote.set(dbFirestore.collection(COMPROBANTES_PEDIDOS_COLECCION).doc(pedido.id), { personaId: pedido.personaId, fotoUrl: foto, subidoEn: ahora });
-      lote.update(dbFirestore.collection(PEDIDOS_PAGADOS_COLECCION).doc(pedido.id), {
-        estado: 'por_confirmar',
-        comprobante: { referencia: ref, subidoEn: ahora, ...(conSaldo > 0 ? { saldoSolicitado: conSaldo } : {}) },
-        historial: [...(pedido.historial || []), { estado: 'por_confirmar', por: pedido.personaNombre, rol: 'emprendedora_lider', en: ahora, nota: soloSaldo ? `Pagó con su saldo a favor (${_montoTexto(conSaldo)})` : conSaldo > 0 ? `Envió el comprobante y usa ${_montoTexto(conSaldo)} de su saldo a favor` : 'Envío el comprobante después de confirmar su bolsita' }],
-        actualizadoEn: ahora
-      });
-      await lote.commit();
-      overlay.classList.remove('open');
-    } catch (e) {
-      error.textContent = 'No se pudo enviar. Revisa tu conexión e inténtalo otra vez.';
-      error.hidden = false;
-      pintarSaldo();
-    }
-  });
+  // Saldo a favor: solo se informa (si lo quiere usar, lo dice en el mensaje).
+  const texto = box.querySelector('#pagoWhatsappTexto');
+  if (typeof alCambiarMiSaldoFavor === 'function') alCambiarMiSaldoFavor(n => { if (box.contains(texto)) texto.textContent = textoComprobanteWhatsapp(n); });
 }
 
 function _historial(estado, nota) {

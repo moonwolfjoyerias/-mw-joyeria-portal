@@ -113,7 +113,7 @@
       </div>
       ${elegidas.length && elegidas.length < disponibles.length ? `<p class="carrito-nota">${disponibles.length - elegidas.length === 1 ? 'La pieza que no elegiste se queda' : `Las ${disponibles.length - elegidas.length} piezas que no elegiste se quedan`} en tu carrito.</p>` : ''}
       ${!elegidas.length && disponibles.length ? '<p class="carrito-nota">Elige las piezas que quieres apartar o pagar.</p>' : ''}
-      <p class="carrito-nota carrito-explica"><strong>Apartar:</strong> se guardan con tu depósito y tienes tu plazo de siempre para pagarlas. <strong>Pagar:</strong> transfieres hoy el total, subes tu comprobante y el equipo prepara tu pedido.</p>`;
+      <p class="carrito-nota carrito-explica"><strong>Apartar:</strong> se guardan con tu depósito y tienes tu plazo de siempre para pagarlas. <strong>Pagar:</strong> transfieres hoy el total, mandas tu comprobante por WhatsApp y el equipo prepara tu pedido.</p>`;
     panel.querySelectorAll('[data-quitar-carrito]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); quitarDelCarrito(b.dataset.quitarCarrito); }));
     // Tocar el renglón (foto, nombre o casilla) elige o quita la pieza.
     panel.querySelectorAll('[data-elegir-carrito]').forEach(li => li.addEventListener('click', e => {
@@ -291,8 +291,8 @@
     normal: ['esperando_bolsita', 'pago_disponible', 'por_confirmar', 'confirmado', 'en_bolsita', 'entregado'],
     foranea: ['esperando_bolsita', 'pago_disponible', 'por_confirmar', 'confirmado', 'empaquetado', 'enviado', 'entregado']
   };
-  const NOMBRE_PASO = { esperando_bolsita: 'Esperando confirmación en bolsita', pago_disponible: 'Listo para pagar', por_confirmar: 'Pago enviado', confirmado: 'Pago confirmado', en_bolsita: 'En tu bolsita (caja de pagados)', empaquetado: 'Empaquetado', enviado: 'Enviado', entregado: 'Entregado' };
-  const NOMBRE_PASO_CORTO = { esperando_bolsita: 'Esperando bolsita', pago_disponible: 'Listo para pagar', por_confirmar: 'Pago enviado', confirmado: 'Pago confirmado', en_bolsita: 'En bolsita', empaquetado: 'Empaquetado', enviado: 'Enviado', entregado: 'Entregado' };
+  const NOMBRE_PASO = { esperando_bolsita: 'Esperando confirmación en bolsita', pago_disponible: 'Manda tu comprobante por WhatsApp', por_confirmar: 'Pago enviado', confirmado: 'Pago confirmado', en_bolsita: 'En tu bolsita (caja de pagados)', empaquetado: 'Empaquetado', enviado: 'Enviado', entregado: 'Entregado' };
+  const NOMBRE_PASO_CORTO = { esperando_bolsita: 'Esperando bolsita', pago_disponible: 'Manda tu comprobante', por_confirmar: 'Pago enviado', confirmado: 'Pago confirmado', en_bolsita: 'En bolsita', empaquetado: 'Empaquetado', enviado: 'Enviado', entregado: 'Entregado' };
 
   function lineaTiempo(p) {
     const pasos = PASOS_VISIBLES[p.categoria === 'foranea' ? 'foranea' : 'normal'];
@@ -312,9 +312,9 @@
     const foranea = p.categoria === 'foranea';
     switch (p.estado) {
       case 'esperando_bolsita': return { texto: 'Aún no están confirmadas en tu bolsita. Espera a que el equipo confirme todas las piezas.', ok: false };
-      case 'pago_disponible': return { texto: '✓ Todas están confirmadas en tu bolsita. Ya puedes pagar.', ok: true };
+      case 'pago_disponible': return { texto: '✓ Todas están confirmadas en tu bolsita. Ya puedes pagar y mandar tu comprobante por WhatsApp.', ok: true };
       case 'por_confirmar': return { texto: 'Separada para ti. Se guarda en tu bolsita en cuanto se confirme tu pago.', ok: false };
-      case 'rechazado': return { texto: 'Separada para ti. Sube otro comprobante para que se guarde en tu bolsita.', ok: false };
+      case 'rechazado': return { texto: 'Separada para ti. Manda otro comprobante por WhatsApp para que se guarde en tu bolsita.', ok: false };
       case 'en_caja':
       case 'confirmado': return foranea ? { texto: 'Pago confirmado. El equipo está preparando tu paquete.', ok: false } : { texto: 'Pago confirmado. El equipo la está guardando en tu bolsita.', ok: false };
       case 'en_bolsita': return { texto: '✓ Ya está guardada en tu bolsita (caja de pagados).', ok: true };
@@ -347,7 +347,7 @@
           <span class="status ${info.clase}">${esc(info.texto)}</span>
         </div>
         ${['vencido', 'cancelado'].includes(p.estado) ? '' : lineaTiempo(p)}
-        ${rechazado ? `<div class="pagado-rechazo"><strong>No se pudo validar tu comprobante:</strong> ${esc(p.rechazo?.motivo || '')}<br>Sube otro hoy antes de las 11:59 p.m.; si no, tus piezas regresan al catálogo.<button type="button" class="btn btn-primary" data-reenviar="${esc(p.id)}">Subir otro comprobante</button></div>` : ''}
+        ${rechazado ? `<div class="pagado-rechazo"><strong>No se pudo validar tu comprobante:</strong> ${esc(p.rechazo?.motivo || '')}<br>Manda otro por WhatsApp hoy antes de las 11:59 p.m.; si no, tus piezas regresan al catálogo.<button type="button" class="btn btn-primary" data-pago-disponible="${esc(p.id)}">Ver datos y mandar comprobante</button></div>` : ''}
         ${p.estado === 'pago_disponible' ? `<button type="button" class="btn btn-primary" data-pago-disponible="${esc(p.id)}">Ver datos y pagar ${pesos(p.total)}</button>` : ''}
         ${p.estado === 'cancelado' && p.cancelacion ? `<p class="pagado-cancelado">Cancelado${p.cancelacion.rol === 'emprendedora_lider' ? '' : ' por la tienda'}: ${esc(p.cancelacion.motivo || '')}${Number(p.cancelacion.abono) > 0 ? ` · ${pesos(p.cancelacion.abono)} quedaron como tu saldo a favor` : ''}</p>` : ''}
         ${typeof puedeCancelarPedidoPropio === 'function' && puedeCancelarPedidoPropio(p) ? `<button type="button" class="btn btn-outline pagado-cancelar" data-cancelar-pedido="${esc(p.id)}">Cancelar pedido</button>` : ''}
@@ -357,15 +357,11 @@
     }).join('')}</ul>`;
     panel.querySelectorAll('[data-pago-disponible]').forEach(b => b.addEventListener('click', () => {
       const p = pedidos.find(x => x.id === b.dataset.pagoDisponible);
-      if (p && p.estado === 'pago_disponible') abrirModalPagoDisponiblePedido(p);
+      if (p && (p.estado === 'pago_disponible' || p.estado === 'rechazado')) abrirModalPagoDisponiblePedido(p);
     }));
     panel.querySelectorAll('[data-cancelar-pedido]').forEach(b => b.addEventListener('click', () => {
       const p = pedidos.find(x => x.id === b.dataset.cancelarPedido);
       if (p) abrirCancelar(p);
-    }));
-    panel.querySelectorAll('[data-reenviar]').forEach(b => b.addEventListener('click', () => {
-      const p = pedidos.find(x => x.id === b.dataset.reenviar);
-      if (p) abrirReenvio(p);
     }));
   }
 
@@ -392,32 +388,6 @@
         return;
       }
       exito('Pedido cancelado', 'Tus piezas regresaron al catálogo. Le avisamos a la tienda.');
-    });
-  }
-
-  function abrirReenvio(pedido) {
-    let foto = '';
-    const montos = montosPagoPedido(pedido);
-    const box = abrirModal(`
-      <h3>Subir otro comprobante</h3>
-      <p class="modal-sub">${montos.saldo > 0
-        ? `Total: ${pesos(montos.total)} · Usas <strong>${pesos(montos.saldo)}</strong> de tu saldo a favor · Transfiere <strong>${pesos(montos.transfiere)}</strong>`
-        : `Transfiere <strong>${pesos(montos.transfiere)}</strong>`}. Motivo del rechazo: ${esc(pedido.rechazo?.motivo || '')}</p>
-      ${datosBancariosHTML(pedido.personaNombre || 'Tu nombre completo')}
-      ${formularioComprobante('re')}
-      <button class="btn btn-primary" style="width:100%;" id="reenviarBtn" disabled>Enviar comprobante</button>`);
-    const enviar = box.querySelector('#reenviarBtn');
-    conectarFoto(box, 're', (url) => { foto = url; enviar.disabled = !url; });
-    enviar.addEventListener('click', async () => {
-      if (!foto) return;
-      enviar.disabled = true; enviar.textContent = 'Enviando…';
-      const r = await reenviarComprobantePedido(pedido, { fotoUrl: foto, referencia: box.querySelector('#reRef').value });
-      if (!r.ok) {
-        const err = box.querySelector('#reError'); err.textContent = r.error; err.hidden = false;
-        enviar.disabled = false; enviar.textContent = 'Enviar comprobante';
-        return;
-      }
-      exito('¡Comprobante enviado!', 'El equipo lo revisa y te avisa en cuanto confirme tu pago.');
     });
   }
 
