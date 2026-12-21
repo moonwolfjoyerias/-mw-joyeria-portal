@@ -397,9 +397,12 @@
 
   function abrirReenvio(pedido) {
     let foto = '';
+    const montos = montosPagoPedido(pedido);
     const box = abrirModal(`
       <h3>Subir otro comprobante</h3>
-      <p class="modal-sub">Total: <strong>${pesos(pedido.total)}</strong>. Motivo del rechazo: ${esc(pedido.rechazo?.motivo || '')}</p>
+      <p class="modal-sub">${montos.saldo > 0
+        ? `Total: ${pesos(montos.total)} · Usas <strong>${pesos(montos.saldo)}</strong> de tu saldo a favor · Transfiere <strong>${pesos(montos.transfiere)}</strong>`
+        : `Transfiere <strong>${pesos(montos.transfiere)}</strong>`}. Motivo del rechazo: ${esc(pedido.rechazo?.motivo || '')}</p>
       ${datosBancariosHTML(pedido.personaNombre || 'Tu nombre completo')}
       ${formularioComprobante('re')}
       <button class="btn btn-primary" style="width:100%;" id="reenviarBtn" disabled>Enviar comprobante</button>`);

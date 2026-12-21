@@ -497,27 +497,47 @@ async function crearPedidoPagado({ piezas }) {
   return { ok: true, pedido };
 }
 
+// Lo que paga con saldo a favor y lo que transfiere en un pedido (el saldo
+// que ya pidió usar se conserva al mandar otro comprobante).
+function montosPagoPedido(pedido) {
+  const total = r2Pedidos(Number(pedido?.total) || 0);
+  const saldo = r2Pedidos(Math.min(total, Math.max(0, Number(pedido?.comprobante?.saldoSolicitado) || 0)));
+  return { total, saldo, transfiere: r2Pedidos(total - saldo) };
+}
+
 // Comprobante rechazado: la e/l sube otro (hasta el fin del día del rechazo).
+// Conserva el saldo a favor que ya había pedido usar (BRILLO cobra
+// total − saldoSolicitado) y revisa en una transacción que el pedido siga
+// rechazado (si el equipo ya lo cambió, no se sobrescribe).
+const TEXTO_PEDIDO_CAMBIO = 'Este pedido ya cambió, recarga la página.';
 async function reenviarComprobantePedido(pedido, { fotoUrl, referencia }) {
   if (pedido.estado !== 'rechazado') return { ok: false, error: 'Este pedido ya no espera comprobante.' };
   if (pedidoRechazoVencido(pedido)) return { ok: false, error: 'Se terminó el plazo para mandar otro comprobante.' };
   if (!esComprobanteValido(fotoUrl)) return { ok: false, error: 'Sube la foto de tu comprobante.' };
   const ahora = new Date().toISOString();
   const nombre = pedido.personaNombre;
+  let cambio = false;
   try {
-    const lote = dbFirestore.batch();
-    lote.set(dbFirestore.collection(COMPROBANTES_PEDIDOS_COLECCION).doc(pedido.id), { personaId: pedido.personaId, fotoUrl, subidoEn: ahora });
-    lote.update(dbFirestore.collection(PEDIDOS_PAGADOS_COLECCION).doc(pedido.id), {
-      estado: 'por_confirmar',
-      comprobante: { referencia: String(referencia || '').trim().slice(0, 60), subidoEn: ahora },
-      historial: [...(pedido.historial || []), { estado: 'por_confirmar', por: nombre, rol: 'emprendedora_lider', en: ahora, nota: 'Mandó otro comprobante' }],
-      actualizadoEn: ahora
+    const ref = dbFirestore.collection(PEDIDOS_PAGADOS_COLECCION).doc(pedido.id);
+    await dbFirestore.runTransaction(async (tx) => {
+      const d = await tx.get(ref);
+      if (!d.exists || d.data().estado !== 'rechazado') { cambio = true; return; }
+      const actual = d.data();
+      const saldoSolicitado = Number(actual.comprobante?.saldoSolicitado) || 0;
+      tx.set(dbFirestore.collection(COMPROBANTES_PEDIDOS_COLECCION).doc(pedido.id), { personaId: pedido.personaId, fotoUrl, subidoEn: ahora });
+      tx.update(ref, {
+        estado: 'por_confirmar',
+        comprobante: { referencia: String(referencia || '').trim().slice(0, 60), subidoEn: ahora, ...(saldoSolicitado > 0 ? { saldoSolicitado } : {}) },
+        historial: [...(actual.historial || []), { estado: 'por_confirmar', por: nombre, rol: 'emprendedora_lider', en: ahora, nota: saldoSolicitado > 0 ? `Mandó otro comprobante (sigue usando ${_montoTexto(saldoSolicitado)} de su saldo a favor)` : 'Mandó otro comprobante' }],
+        actualizadoEn: ahora
+      });
     });
-    await lote.commit();
   } catch (error) {
     return { ok: false, error: 'No se pudo enviar. Revisa tu conexión e inténtalo de nuevo.' };
   }
-  _notificarEquipoPedidos(`${nombre} mandó otro comprobante de pago (${_montoTexto(pedido.total)}) — revisa y confirma.`, nombre);
+  if (cambio) return { ok: false, error: TEXTO_PEDIDO_CAMBIO };
+  const { saldo, transfiere } = montosPagoPedido(pedido);
+  _notificarEquipoPedidos(`${nombre} mandó otro comprobante de pago (${_montoTexto(transfiere)}${saldo > 0 ? ` + ${_montoTexto(saldo)} de su saldo a favor` : ''}) — revisa y confirma.`, nombre);
   return { ok: true };
 }
 
