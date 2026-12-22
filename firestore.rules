@@ -940,7 +940,7 @@ service cloud.firestore {
     // El resto de las colecciones de BRILLO: personal interno.
     match /{coleccion}/{id} {
       allow read, write: if coleccion.matches('brillo[A-Z].*')
-        && !(coleccion in ['brilloVentas', 'brilloTicketsPersona', 'brilloSaldos', 'brilloSaldoMovimientos', 'brilloCambiosFisicos', 'brilloGarantias', 'brilloMovimientosStock', 'brilloConfig', 'brilloArbol'])
+        && !(coleccion in ['brilloVentas', 'brilloTicketsPersona', 'brilloSaldos', 'brilloSaldoMovimientos', 'brilloCambiosFisicos', 'brilloGarantias', 'brilloMovimientosStock', 'brilloConfig', 'brilloArbol', 'brilloRevisionesInventario'])
         && esInterno();
     }
 
@@ -1068,6 +1068,30 @@ service cloud.firestore {
     // principal de cada pieza para "Buscar por foto" en BRILLO.
     match /huellasCatalogo/{parte} {
       allow read, write: if esInterno();
+    }
+
+    // brilloRevisionesInventario/{id} — Revisión de inventario de BRILLO
+    // (src/revision/ en BRILLO). Está fuera de la regla general de "brillo…".
+    match /brilloRevisionesInventario/{id} {
+      allow read: if esInterno();
+      allow create: if esInterno()
+        && (id == '_actual' || request.resource.data.estado == 'abierta');
+      allow update: if esAdmin()
+        || (esInterno() && (
+             (id == '_actual' && request.resource.data.abierta is string)
+          || (id != '_actual' && resource.data.estado == 'abierta'
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['muebles']))));
+      allow delete: if false;
+      match /conteos/{conteo} {
+        allow read: if esInterno();
+        allow write: if esInterno()
+          && get(/databases/$(database)/documents/brilloRevisionesInventario/$(id)).data.estado == 'abierta';
+      }
+      match /ajustes/{ajuste} {
+        allow read: if esInterno();
+        allow create: if esAdmin();
+        allow update, delete: if false;
+      }
     }
 
     // Todo lo que no esté arriba sigue en localStorage — se deniega por
