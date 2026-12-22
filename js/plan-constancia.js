@@ -11,6 +11,10 @@
 // compras hace perder el reto. Los meses libres no se exigen. Quien
 // completó el reto sigue acumulando. Misma cuenta que BRILLO
 // src/constancia/plan.ts: si cambia una, cambia la otra.
+//
+// `previo` = { monto, hasta: 'AAAA-MM' } (lo pone BRILLO al agregar a alguien
+// a mano): los meses desde el inicio hasta `hasta` cuentan como cumplidos y
+// al cerrar `hasta` lleva `monto` acumulado; después, la regla normal.
 (function () {
   const META = 8000;
   const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
@@ -20,18 +24,39 @@
   const dinero = n => '$' + Math.round(n).toLocaleString('es-MX');
   const montoDe = m => (m && Number.isFinite(Number(m.monto)) ? Math.max(0, Number(m.monto)) : 0);
 
+  // El previo válido (con monto y un `hasta` entre el inicio y el mes pasado), o null.
+  function previoValido(plan, hoy) {
+    const p = plan && plan.previo;
+    if (!p || typeof p.hasta !== 'string' || !/^\d{4}-\d{2}$/.test(p.hasta) || !Number.isFinite(Number(p.monto))) return null;
+    if (p.hasta < plan.inicio || p.hasta >= hoy) return null;
+    return { monto: Math.max(0, Number(p.monto)), hasta: p.hasta };
+  }
+
   function calcular(plan, hitos, hoy) {
     hoy = hoy || mesKey(new Date());
     const ultimo = hitos.length ? hitos[hitos.length - 1].meses : 0;
     let acumulado = 0, exigidos = 0, caidaEn = null, motivoCaida = null, montoMesActual = 0, requeridoActual = 0;
-    for (let mk = plan.inicio, v = 0; mk <= hoy && v < 600; mk = sumarMeses(mk, 1), v++) {
+    const meses = [];
+    let desde = plan.inicio;
+    const previo = previoValido(plan, hoy);
+    if (previo) {
+      for (let mk = plan.inicio, v = 0; mk <= previo.hasta && v < 600; mk = sumarMeses(mk, 1), v++) {
+        const libre = !!((plan.meses || {})[mk] && plan.meses[mk].libre);
+        if (!libre) exigidos++;
+        meses.push({ mesKey: mk, numero: libre ? null : exigidos, monto: 0, libre, enCurso: false, previo: true });
+      }
+      acumulado = previo.monto;
+      desde = sumarMeses(previo.hasta, 1);
+    }
+    for (let mk = desde, v = 0; mk <= hoy && v < 600; mk = sumarMeses(mk, 1), v++) {
       const m = (plan.meses || {})[mk];
       const monto = montoDe(m);
       const enCurso = mk === hoy;
       if (enCurso) montoMesActual = monto;
-      if (m && m.libre) { acumulado += monto; if (enCurso) requeridoActual = exigidos * META; continue; }
+      if (m && m.libre) { acumulado += monto; meses.push({ mesKey: mk, numero: null, monto, libre: true, enCurso, previo: false }); if (enCurso) requeridoActual = exigidos * META; continue; }
       exigidos++;
       acumulado += monto;
+      meses.push({ mesKey: mk, numero: exigidos, monto, libre: false, enCurso, previo: false });
       const requerido = exigidos * META;
       if (enCurso) { requeridoActual = requerido; break; }
       if (ultimo && acumulado - monto >= ultimo * META) continue;
@@ -42,10 +67,35 @@
     const siguiente = hitos.find(h => compras < h.meses) || null;
     const completado = !!ultimo && compras >= ultimo;
     return {
-      estado: caidaEn ? 'caida' : 'activa', caidaEn, motivoCaida, acumulado, compras, mesDelReto: exigidos, montoMesActual,
+      estado: caidaEn ? 'caida' : 'activa', caidaEn, motivoCaida, acumulado, compras, mesDelReto: exigidos, montoMesActual, meses, previo,
       faltaMes: caidaEn || (ultimo && acumulado - montoMesActual >= ultimo * META) ? 0 : Math.max(0, requeridoActual - acumulado),
       requeridoActual, completado, siguiente, faltaSiguiente: siguiente ? Math.max(0, siguiente.meses * META - acumulado) : 0
     };
+  }
+
+  // Meses del reto: los de antes del sistema van juntos ("Antes del sistema"); los demás, con su monto.
+  function textoMeses(r) {
+    const lineas = [];
+    const previos = r.meses.filter(m => m.previo);
+    if (previos.length) {
+      const a = etiquetaMes(previos[0].mesKey), b = etiquetaMes(previos[previos.length - 1].mesKey);
+      lineas.push({ mes: a === b ? a : `${a} – ${b}`, texto: `Antes del sistema · ${dinero(r.previo.monto)} acumulados` });
+    }
+    r.meses.filter(m => !m.previo).forEach(m => lineas.push({ mes: etiquetaMes(m.mesKey), texto: m.libre ? 'Mes libre' : `${dinero(m.monto)}${m.enCurso ? ' (en curso)' : ''}` }));
+    return lineas;
+  }
+
+  function pintarMeses(r) {
+    const nota = document.getElementById('constanciaNota');
+    if (!nota || !nota.parentNode) return;
+    let lista = document.getElementById('constanciaMeses');
+    if (!lista) {
+      lista = document.createElement('ul');
+      lista.id = 'constanciaMeses';
+      lista.className = 'constancia-meses';
+      nota.parentNode.insertBefore(lista, nota.nextSibling);
+    }
+    lista.innerHTML = textoMeses(r).map(l => `<li><span>${l.mes}</span><strong>${l.texto}</strong></li>`).join('');
   }
 
   let miPlan = null;
@@ -118,6 +168,8 @@
       else nota.textContent = `Te faltan ${dinero(r.faltaSiguiente)} para tu siguiente recompensa: ${r.siguiente.premio} (${r.siguiente.meses} compras).`;
     }
 
+    pintarMeses(r);
+
     // Este mes: lo que lleva contra lo que el reto pide para no perderse.
     const meta = r.estado === 'caida' ? META : Math.max(r.montoMesActual + r.faltaMes, r.faltaMes ? 0 : r.montoMesActual, 1);
     const pct = r.faltaMes ? Math.min(100, (r.montoMesActual / meta) * 100) : 100;
@@ -136,5 +188,5 @@
     return true;
   }
 
-  window.PlanConstanciaMW = { listo, calcular, render, get plan() { return miPlan; } };
+  window.PlanConstanciaMW = { listo, calcular, textoMeses, render, get plan() { return miPlan; } };
 })();
