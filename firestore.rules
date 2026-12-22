@@ -1092,6 +1092,13 @@ service cloud.firestore {
       allow read, write: if esInterno();
     }
 
+    // publicacionesGrupo/{id} — "Publicación del día" de BRILLO: qué piezas se
+    // mandaron al grupo de WhatsApp de emprendedoras { fecha, por, piezas },
+    // para no repetirlas. Solo el equipo interno.
+    match /publicacionesGrupo/{id} {
+      allow read, write: if esInterno();
+    }
+
     // brilloRevisionesInventario/{id} — Revisión de inventario de BRILLO
     // (src/revision/ en BRILLO). Está fuera de la regla general de "brillo…".
     match /brilloRevisionesInventario/{id} {
