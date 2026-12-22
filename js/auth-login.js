@@ -74,8 +74,9 @@ async function iniciarSesion(usuario, password) {
 
 }
 
-// Si llegó desde el link de una pieza (/apartar?p=…, ver js/apartar-destino.js),
-// va directo a apartarla; si no había destino o ya venció, sigue como siempre.
+// Si llegó desde el link de una pieza (/apartar?p=…) o de una búsqueda
+// (/buscar?q=…, ver js/apartar-destino.js), va directo ahí; si no había
+// destino o ya venció, sigue como siempre.
 function rutaTrasLoginLink(rol) {
   return typeof rutaTrasLoginConDestino === 'function' ? rutaTrasLoginConDestino(rol) : null;
 }

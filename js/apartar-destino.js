@@ -1,4 +1,6 @@
 // MW JOYERÍA — Link único para apartar una pieza: /apartar?p=<productoId>
+// y link de búsqueda: /buscar?q=<texto> (el catálogo ya filtrado; lo manda
+// Staff desde BRILLO para contestar en el grupo de WhatsApp).
 //
 // Lo usan apartar.html (decide a dónde mandar) y js/auth-login.js (después
 // de iniciar sesión, si alguien llegó desde ese link). Sin sesión, el
@@ -29,6 +31,32 @@ function rutaApartarPorRol(rol, productoId) {
   return `${c.ruta}?apartar=${encodeURIComponent(productoId)}`;
 }
 
+// Texto de búsqueda válido: de 1 a 80 caracteres, sin caracteres de control.
+const BUSQUEDA_MAX = 80;
+function textoBusquedaValido(q) {
+  if (typeof q !== 'string') return false;
+  const t = q.trim();
+  return t.length > 0 && t.length <= BUSQUEDA_MAX && !/[\u0000-\u001f\u007f<>]/.test(t);
+}
+
+// Catálogo de ese rol con el buscador lleno (?q=); null si el rol no existe.
+function rutaBuscarPorRol(rol, q) {
+  const c = CATALOGO_POR_ROL[rol];
+  if (!c) return null;
+  if (!textoBusquedaValido(q)) return c.ruta;
+  return `${c.ruta}?q=${encodeURIComponent(q.trim())}`;
+}
+
+function guardarDestinoBusqueda(q, ahora = Date.now(), almacen = globalThis.localStorage) {
+  if (!textoBusquedaValido(q)) return false;
+  try {
+    almacen.setItem(DESTINO_TRAS_LOGIN_KEY, JSON.stringify({ ruta: 'buscar', q: q.trim(), hasta: ahora + DESTINO_TRAS_LOGIN_MS }));
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
 function guardarDestinoTrasLogin(productoId, ahora = Date.now(), almacen = globalThis.localStorage) {
   if (!idPiezaValido(productoId)) return false;
   try {
@@ -39,8 +67,8 @@ function guardarDestinoTrasLogin(productoId, ahora = Date.now(), almacen = globa
   }
 }
 
-// Lee y BORRA el destino guardado. Regresa el id de la pieza si sigue vigente y es válido; si no, null.
-function tomarDestinoTrasLogin(ahora = Date.now(), almacen = globalThis.localStorage) {
+// Lee y BORRA el destino guardado: { ruta: 'apartar', p } o { ruta: 'buscar', q } si sigue vigente y es válido; si no, null.
+function tomarDestinoGuardado(ahora = Date.now(), almacen = globalThis.localStorage) {
   let crudo = null;
   try {
     crudo = almacen.getItem(DESTINO_TRAS_LOGIN_KEY);
@@ -51,16 +79,24 @@ function tomarDestinoTrasLogin(ahora = Date.now(), almacen = globalThis.localSto
   if (!crudo) return null;
   try {
     const d = JSON.parse(crudo);
-    if (!d || d.ruta !== 'apartar' || !idPiezaValido(d.p)) return null;
-    if (typeof d.hasta !== 'number' || d.hasta < ahora || d.hasta > ahora + DESTINO_TRAS_LOGIN_MS) return null;
-    return d.p;
+    if (!d || typeof d.hasta !== 'number' || d.hasta < ahora || d.hasta > ahora + DESTINO_TRAS_LOGIN_MS) return null;
+    if (d.ruta === 'apartar' && idPiezaValido(d.p)) return { ruta: 'apartar', p: d.p };
+    if (d.ruta === 'buscar' && textoBusquedaValido(d.q)) return { ruta: 'buscar', q: d.q.trim() };
+    return null;
   } catch (e) {
     return null;
   }
 }
 
+// Solo el de apartar (compatibilidad): el id de la pieza o null. También lo borra.
+function tomarDestinoTrasLogin(ahora = Date.now(), almacen = globalThis.localStorage) {
+  const d = tomarDestinoGuardado(ahora, almacen);
+  return d && d.ruta === 'apartar' ? d.p : null;
+}
+
 // Después de iniciar sesión: a dónde ir si había un destino guardado (o null para seguir como siempre).
 function rutaTrasLoginConDestino(rol, ahora = Date.now(), almacen = globalThis.localStorage) {
-  const p = tomarDestinoTrasLogin(ahora, almacen);
-  return p ? rutaApartarPorRol(rol, p) : null;
+  const d = tomarDestinoGuardado(ahora, almacen);
+  if (!d) return null;
+  return d.ruta === 'buscar' ? rutaBuscarPorRol(rol, d.q) : rutaApartarPorRol(rol, d.p);
 }
