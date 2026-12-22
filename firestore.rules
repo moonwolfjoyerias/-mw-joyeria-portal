@@ -1064,6 +1064,12 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // huellasCatalogo/{p0…p7} — huellas (solo números, nunca fotos) de la foto
+    // principal de cada pieza para "Buscar por foto" en BRILLO.
+    match /huellasCatalogo/{parte} {
+      allow read, write: if esInterno();
+    }
+
     // Todo lo que no esté arriba sigue en localStorage — se deniega por
     // defecto hasta que tenga su propia migración y sus propias reglas.
     match /{document=**} {
