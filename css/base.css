@@ -5145,3 +5145,9 @@ img[src*="#mwfoto="] { background: var(--mw-lilac-soft); }
 @media (prefers-reduced-motion: reduce) {
   .equipo-lista-toggle svg { transition: none; }
 }
+
+/* Mi cuenta → Reto de Constancia: meses del reto (js/plan-constancia.js) */
+.constancia-meses { list-style: none; margin: 14px 0 0; padding: 0; border-top: 1px solid rgba(94, 26, 138, 0.12); }
+.constancia-meses li { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 8px 0; border-bottom: 1px solid rgba(94, 26, 138, 0.08); font-size: 0.88rem; }
+.constancia-meses li span { color: #6b6270; }
+.constancia-meses li strong { color: #3b2a54; font-weight: 600; }
