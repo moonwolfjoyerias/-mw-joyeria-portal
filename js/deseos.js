@@ -139,6 +139,15 @@ function initFormulario() {
   }
   if (quitar) quitar.addEventListener('click', () => ponerFoto(null));
 
+  // Desde el catálogo sin resultados ("Agrégalo a tu lista de deseos"): ?deseo=<texto> ya escrito.
+  const deseoDesdeUrl = (new URLSearchParams(window.location.search).get('deseo') || '').trim().slice(0, 500);
+  if (deseoDesdeUrl && textarea) {
+    textarea.value = deseoDesdeUrl;
+    if (counter) counter.textContent = `${textarea.value.length}/500`;
+    mostrarSugerencias(textarea.value);
+    textarea.focus();
+  }
+
   if (form) {
     form.addEventListener('submit', async (e) => {
       e.preventDefault();

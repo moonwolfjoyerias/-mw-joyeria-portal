@@ -5151,3 +5151,8 @@ img[src*="#mwfoto="] { background: var(--mw-lilac-soft); }
 .constancia-meses li { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 8px 0; border-bottom: 1px solid rgba(94, 26, 138, 0.08); font-size: 0.88rem; }
 .constancia-meses li span { color: #6b6270; }
 .constancia-meses li strong { color: #3b2a54; font-weight: 600; }
+
+/* Catálogo e/l: sin resultados al buscar ("Agrégalo a tu lista de deseos"). */
+.catalog-empty.sin-resultados-busqueda { gap: 0.6rem; }
+.catalog-empty.sin-resultados-busqueda strong { color: var(--mw-accent-text, #5E1A8A); font-size: 1.02rem; text-wrap: balance; }
+.catalog-empty.sin-resultados-busqueda .btn { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; margin-top: 0.4rem; }

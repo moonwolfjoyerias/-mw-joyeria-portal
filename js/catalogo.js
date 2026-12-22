@@ -80,9 +80,30 @@ document.addEventListener('DOMContentLoaded', async () => {
   // FEAT-03 pedida tras lanzar a producción: enlace directo desde la
   // notificación de "ya está disponible lo que pediste" (lista de
   // deseos) — abre de una vez el modal de Apartar para ese producto.
+  // Link de búsqueda (/buscar?q=…, js/apartar-destino.js): el buscador ya lleno y filtrado.
+  const qDesdeUrl = new URLSearchParams(window.location.search).get('q');
+  if (qDesdeUrl && (typeof textoBusquedaValido !== 'function' || textoBusquedaValido(qDesdeUrl))) {
+    filtro.texto = qDesdeUrl.trim();
+    const buscador = document.getElementById('catalogoBuscar');
+    if (buscador) buscador.value = filtro.texto;
+    aplicarFiltros();
+  }
   const productoIdDesdeUrl = new URLSearchParams(window.location.search).get('apartar');
   if (productoIdDesdeUrl) abrirModalApartar(productoIdDesdeUrl);
 });
+
+// Sin resultados al buscar: "No encontramos «texto» por ahora" y el botón
+// para pedirlo en su lista de deseos con el texto ya escrito.
+function sinResultadosBusqueda(texto) {
+  const deseos = typeof PORTAL_LINKS !== 'undefined' && PORTAL_LINKS.deseos ? PORTAL_LINKS.deseos : '';
+  const textoDeseo = texto.slice(0, 200);
+  return `
+    <div class="catalog-empty sin-resultados-busqueda">
+      <strong>No encontramos «${escapeHTML(texto)}» por ahora</strong>
+      <span>Pídelo y te avisamos cuando llegue.</span>
+      ${deseos ? `<a class="btn btn-primary" href="${deseos}?deseo=${encodeURIComponent(textoDeseo)}">Agrégalo a tu lista de deseos</a>` : ''}
+    </div>`;
+}
 
 // Link directo a una pieza (?apartar=<productoId>: lista de deseos y el
 // link único /apartar?p=… que manda BRILLO por WhatsApp). Antes esta
@@ -357,21 +378,34 @@ function limpiarFiltros() {
   aplicarFiltros();
 }
 
-// Buscador: cada palabra escrita debe aparecer (sin importar acentos ni
-// mayúsculas) en el nombre, descripción, categoría, color de oro,
-// material o color/talla de alguna variante.
-function _normalizarBusquedaCatalogo(texto) {
-  return String(texto || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+// Buscador: sin acentos ni mayúsculas; con varias palabras la pieza debe
+// cumplir todas (en nombre, código, categoría, subcategoría, color,
+// material, calidad, descripción o color/talla de una variante), con los
+// sinónimos y las palabras que se ignoran de js/busqueda-sinonimos.js
+// ("¿tienen pulseras premium para niño?" = pulsera + premium + niño).
+// "y", "o" y las comas separan piezas distintas.
+let _busquedaCatalogo = { clave: null, valor: null };
+function busquedaActualCatalogo() {
+  if (_busquedaCatalogo.clave !== filtro.texto) {
+    _busquedaCatalogo = { clave: filtro.texto, valor: typeof interpretarBusqueda === 'function' ? interpretarBusqueda(filtro.texto) : null };
+  }
+  return _busquedaCatalogo.valor;
+}
+
+function textoBuscableProducto(p) {
+  const material = MATERIALES.find(m => m.key === p.material)?.label || p.material || '';
+  return [
+    p.nombre, p.codigo, p.codigoAronium, ...(typeof codigosProducto === 'function' ? codigosProducto(p) : []), p.descripcion, p.categoria, p.subcategoria, etiquetaCategoriaProducto(p), p.colorOro, material, p.calidad,
+    ...(p.variantes || []).map(v => [v.color, v.talla].filter(Boolean).join(' '))
+  ].filter(Boolean).join(' ');
 }
 
 function productoCoincideBusqueda(p) {
-  const palabras = _normalizarBusquedaCatalogo(filtro.texto).trim().split(/\s+/).filter(Boolean);
-  if (!palabras.length) return true;
-  const material = MATERIALES.find(m => m.key === p.material)?.label || p.material || '';
-  const donde = _normalizarBusquedaCatalogo([
-    p.nombre, p.codigo, p.codigoAronium, ...(typeof codigosProducto === 'function' ? codigosProducto(p) : []), p.descripcion, p.categoria, etiquetaCategoriaProducto(p), p.colorOro, material,
-    ...(p.variantes || []).map(v => [v.color, v.talla].filter(Boolean).join(' '))
-  ].join(' '));
+  if (!String(filtro.texto || '').trim()) return true;
+  const busqueda = busquedaActualCatalogo();
+  if (busqueda) return coincideBusqueda(textoBuscableProducto(p), busqueda);
+  const palabras = String(filtro.texto).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().split(/\s+/);
+  const donde = textoBuscableProducto(p).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   return palabras.every(palabra => donde.includes(palabra));
 }
 
@@ -415,7 +449,8 @@ function renderProductos(todos, firma) {
   if (paginasCatalogo) paginasCatalogo.pintar(todos.length);
 
   if (productos.length === 0) {
-    grid.innerHTML = '<div class="catalog-empty">No hay piezas que coincidan con tu búsqueda o filtros.</div>';
+    const texto = String(filtro.texto || '').trim();
+    grid.innerHTML = texto ? sinResultadosBusqueda(texto) : '<div class="catalog-empty">No hay piezas que coincidan con tu búsqueda o filtros.</div>';
     return;
   }
 
