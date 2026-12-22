@@ -199,6 +199,40 @@
 
 .wishlist-form-grid .submit-row { grid-column: 1/-1; margin-top: 0.3rem; }
 
+/* Foto de lo que busca (js/deseos-fotos.js) y "¿Es alguna de estas?". */
+.deseo-foto-titulo { display: block; font-family: var(--font-heading); color: var(--mw-accent-text); font-size: 0.88rem; margin-bottom: 0.5rem; }
+.dropzone.deseo-foto { height: auto; min-height: 130px; gap: 0.15rem; transition: background-color 160ms ease, border-color 160ms ease; }
+.dropzone.deseo-foto:focus-within { outline: 2px solid var(--mw-purple); outline-offset: 2px; }
+.dropzone.deseo-foto.con-foto { border-style: solid; background: var(--surface, #fff); }
+.dropzone.deseo-foto img { width: 112px; height: 112px; object-fit: cover; border-radius: var(--radius-sm); margin-bottom: 0.5rem; }
+.dropzone.deseo-foto.con-foto svg { display: none; }
+.deseo-foto-quitar {
+  min-height: 44px; padding: 0 1rem; margin-top: 0.5rem; border: 1.5px solid var(--mw-border); border-radius: 999px;
+  background: transparent; color: var(--mw-accent-text); font-family: var(--font-body); font-size: 0.85rem; font-weight: 500; cursor: pointer;
+  transition: background-color 160ms ease, transform 160ms ease;
+}
+.deseo-foto-quitar:hover { background: var(--mw-lilac-soft); }
+.deseo-foto-quitar:active { transform: scale(0.97); }
+
+.deseo-sugerencias { margin-top: 0.8rem; border: 1px solid var(--mw-border); border-radius: var(--radius); background: var(--surface, #fff); padding: 0.8rem; }
+.deseo-sugerencias .ds-titulo { margin: 0 0 0.6rem; font-weight: 600; color: var(--mw-accent-text); font-size: 0.88rem; }
+.deseo-sugerencias .ds-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 0.6rem; }
+.deseo-sugerencias .ds-pieza {
+  display: flex; flex-direction: column; gap: 0.2rem; min-height: 44px; padding: 0.45rem; border-radius: var(--radius-sm);
+  border: 1px solid var(--mw-border); color: inherit; text-decoration: none; transition: transform 160ms ease, border-color 160ms ease;
+}
+.deseo-sugerencias .ds-pieza:active { transform: scale(0.97); }
+@media (hover: hover) and (pointer: fine) { .deseo-sugerencias .ds-pieza:hover { border-color: var(--mw-purple); transform: translateY(-2px); } }
+.deseo-sugerencias .ds-foto { display: block; aspect-ratio: 1; border-radius: var(--radius-sm); overflow: hidden; background: var(--mw-lilac-soft); }
+.deseo-sugerencias .ds-foto img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.deseo-sugerencias .ds-nombre { font-size: 0.8rem; font-weight: 500; color: var(--mw-text, #2a2230); line-height: 1.25; }
+.deseo-sugerencias .ds-cat { font-size: 0.72rem; color: var(--mw-text-muted); }
+@media (max-width: 480px) { .deseo-sugerencias .ds-lista { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+.ld-solicitud-card .sc-foto-deseo { margin: 0.7rem 0.9rem 0; display: flex; flex-direction: column; align-items: flex-start; }
+.ld-solicitud-card .sc-foto-deseo img { width: 100%; max-height: 220px; object-fit: cover; border-radius: var(--radius-sm); }
+@media (prefers-reduced-motion: reduce) { .deseo-sugerencias .ds-pieza, .deseo-foto-quitar, .dropzone.deseo-foto { transition: none; } }
+
 .solicitudes-heading { font-size: 1.3rem; margin-bottom: 1rem; }
 
 .solicitudes-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 1.1rem; }
