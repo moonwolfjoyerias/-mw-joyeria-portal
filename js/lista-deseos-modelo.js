@@ -90,14 +90,21 @@ function crearSolicitudListaDeseos({ destinatario, personaId, piezas, creadoPorI
     if (!persona) return { ok: false, error: 'No se encontró a esa Emprendedora.' };
   }
 
+  const idDeseo = `ld-${Date.now()}`;
   const piezasLimpias = (piezas || [])
-    .map(p => ({
-      id: `pz-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      producto: String(p.producto || '').trim(),
-      variante: String(p.variante || '').trim(),
-      cantidad: Math.max(1, parseInt(p.cantidad, 10) || 1),
-      observaciones: String(p.observaciones || '').trim()
-    }))
+    .map(p => {
+      const pieza = {
+        id: `pz-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        producto: String(p.producto || '').trim(),
+        variante: String(p.variante || '').trim(),
+        cantidad: Math.max(1, parseInt(p.cantidad, 10) || 1),
+        observaciones: String(p.observaciones || '').trim()
+      };
+      // Foto de lo que busca: va APARTE en listaDeseosFotos/{deseoId}__{piezaId}
+      // (js/deseos-fotos.js); aquí solo su id.
+      if (p.conFoto) pieza.fotoId = `${idDeseo}__${pieza.id}`;
+      return pieza;
+    })
     .filter(p => p.producto);
 
   if (!piezasLimpias.length) {
@@ -106,7 +113,7 @@ function crearSolicitudListaDeseos({ destinatario, personaId, piezas, creadoPorI
 
   const lista = obtenerListaDeseos();
   const nueva = {
-    id: `ld-${Date.now()}`,
+    id: idDeseo,
     destinatario,
     personaId: persona ? persona.id : null,
     personaNombre: persona ? (typeof nombreCompletoPersona === 'function' ? nombreCompletoPersona(persona) : persona.nombre) : null,
@@ -139,6 +146,21 @@ function crearSolicitudListaDeseos({ destinatario, personaId, piezas, creadoPorI
 
   return { ok: true, solicitud: nueva };
 
+}
+
+// Quita la foto de una pieza (solo el `fotoId`; la foto se borra aparte en
+// listaDeseosFotos). Solo mientras la solicitud está Pendiente.
+function quitarFotoPiezaListaDeseos(id, piezaId) {
+  const lista = obtenerListaDeseos();
+  const solicitud = lista.find(s => s.id === id);
+  if (!solicitud) return { ok: false, error: 'No se encontró la solicitud.' };
+  if (solicitud.estado !== 'pendiente') return { ok: false, error: 'Solo se puede quitar la foto mientras la solicitud está pendiente.' };
+  const pieza = (solicitud.piezas || []).find(p => p.id === piezaId);
+  if (!pieza || !pieza.fotoId) return { ok: false, error: 'Esa pieza no tiene foto.' };
+  const fotoId = pieza.fotoId;
+  delete pieza.fotoId;
+  guardarListaDeseos(lista);
+  return { ok: true, fotoId };
 }
 
 // "los roles autorizados" (sección 3) son: quien la creó (Staff/Encargado

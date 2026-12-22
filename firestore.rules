@@ -437,6 +437,28 @@ service cloud.firestore {
     match /listaDeseosMeta/{id} {
       allow read, write: if estaAutenticado();
     }
+    // listaDeseosFotos/{deseoId}__{piezaId} — foto de lo que busca la e/l
+    // (js/deseos-fotos.js): reducida en el celular (400 px, JPEG, < 40 KB),
+    // fuera de listaDeseos. La crea solo ella para su propia persona; el
+    // límite de 80,000 caracteres del data URL equivale a unos 60 KB. La
+    // leen ella y el equipo interno (BRILLO); la borra ella o el equipo.
+    // Nadie la edita: para cambiarla se borra y se sube otra.
+    match /listaDeseosFotos/{id} {
+      allow read: if estaAutenticado() && (esInterno() || resource.data.personaId == miPerfil().personaId);
+      allow create: if estaAutenticado()
+        && request.resource.data.personaId == miPerfil().personaId
+        && request.resource.data.src is string
+        && request.resource.data.src.matches('^data:image/jpeg;base64,.*')
+        && request.resource.data.src.size() < 80000;
+      allow update: if false;
+      allow delete: if estaAutenticado() && (esInterno() || resource.data.personaId == miPerfil().personaId);
+    }
+    // huellasDeseos/{deseoId}__{piezaId} — huella de cada deseo pendiente
+    // para "¿Alguien pedía algo como esto?" y "Buscar parecidas" de BRILLO
+    // (src/deseos/huellas.ts). Solo el equipo interno.
+    match /huellasDeseos/{id} {
+      allow read, write: if esInterno();
+    }
 
     // actividadesCatalogoStaff/{id}, actividadesStaff/{id},
     // historialActividadesStaff/{id} — ver
