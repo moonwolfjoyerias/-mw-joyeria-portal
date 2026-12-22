@@ -10,15 +10,17 @@
 // pantalla de Lista de deseos de Staff/Encargado/Admin, en cualquier
 // dispositivo.
 //
-// La foto de referencia se guarda reducida (máx. 800 px, JPEG) en la
-// solicitud, para que Staff/Encargado/Admin y BRILLO la vean (revisión de
-// oct-2026: antes se pedía pero se descartaba).
+// Foto de lo que busca (opcional, por pieza): se reduce en el celular a
+// 400 px y menos de 40 KB y va APARTE en listaDeseosFotos (js/deseos-fotos.js);
+// la pieza solo guarda fotoId. Mientras escribe, "¿Es alguna de estas? Ya la
+// tenemos" sugiere hasta 6 piezas del catálogo público (por palabras).
 
 document.addEventListener('DOMContentLoaded', async () => {
   if (typeof listaDeseosRepoListo !== 'undefined') await listaDeseosRepoListo;
 
   renderSolicitudes();
   initFormulario();
+  cargarMisFotos();
 
   document.addEventListener('click', (e) => {
     document.querySelectorAll('.sc-menu.open').forEach(menu => {
@@ -48,32 +50,101 @@ function obtenerSolicitudesPropias() {
     .sort((a, b) => (b.fechaCreacion || '').localeCompare(a.fechaCreacion || ''));
 }
 
+// Fotos de sus deseos (id → src) y la foto que está por enviar.
+let misFotosDeseos = new Map();
+let fotoPorEnviar = null;
+
+async function cargarMisFotos() {
+  const { id } = miIdentidadDeseos();
+  try {
+    misFotosDeseos = typeof leerMisFotosDeseos === 'function' ? await leerMisFotosDeseos(id) : new Map();
+  } catch (e) {
+    misFotosDeseos = new Map();
+  }
+  renderSolicitudes();
+}
+
+function rutaApartarDeseo(productoId) {
+  const base = typeof PORTAL_LINKS !== 'undefined' ? PORTAL_LINKS.catalogo : '../catalogo.html';
+  return `${base}?apartar=${encodeURIComponent(productoId)}`;
+}
+
+// "¿Es alguna de estas? Ya la tenemos": piezas del catálogo público que coinciden por palabras.
+let turnoSugerencias = 0;
+async function mostrarSugerencias(texto) {
+  const caja = document.getElementById('deseoSugerencias');
+  if (!caja || typeof coincidenciasCatalogoDeseo !== 'function') return;
+  const turno = ++turnoSugerencias;
+  if (palabrasDeseo(texto).length === 0) { caja.hidden = true; caja.innerHTML = ''; return; }
+  const catalogo = await catalogoPublicoParaDeseos();
+  if (turno !== turnoSugerencias) return;
+  const piezas = coincidenciasCatalogoDeseo(texto, catalogo);
+  if (!piezas.length) { caja.hidden = true; caja.innerHTML = ''; return; }
+  caja.hidden = false;
+  caja.innerHTML = `
+    <p class="ds-titulo">¿Es alguna de estas? Ya la tenemos</p>
+    <div class="ds-lista">
+      ${piezas.map(p => `
+        <a class="ds-pieza" href="${rutaApartarDeseo(p.id)}">
+          <span class="ds-foto" data-mini="${escapeHTMLDeseos(p.id)}"></span>
+          <span class="ds-nombre">${escapeHTMLDeseos(p.nombre || 'Pieza')}</span>
+          <span class="ds-cat">${escapeHTMLDeseos([p.categoria, p.colorOro].filter(Boolean).join(' · '))}</span>
+        </a>`).join('')}
+    </div>`;
+  caja.querySelectorAll('[data-mini]').forEach(async el => {
+    const src = typeof miniaturaPiezaDeseo === 'function' ? await miniaturaPiezaDeseo(el.getAttribute('data-mini')) : '';
+    if (src && /^(data:image\/|https:\/\/)/.test(src)) el.innerHTML = `<img src="${src}" alt="" loading="lazy">`;
+  });
+}
+
 function initFormulario() {
   const textarea = document.getElementById('deseoDescripcion');
   const counter = document.getElementById('charCounter');
   const form = document.getElementById('deseoForm');
   const fileInput = document.getElementById('deseoFoto');
   const dzText = document.getElementById('dzText');
+  const dzSub = document.getElementById('dzSub');
+  const vista = document.getElementById('deseoFotoVista');
+  const zona = document.getElementById('deseoFotoZona');
+  const quitar = document.getElementById('deseoFotoQuitar');
 
+  const ponerFoto = (src) => {
+    fotoPorEnviar = src;
+    if (vista) { vista.hidden = !src; if (src) vista.src = src; else vista.removeAttribute('src'); }
+    if (zona) zona.classList.toggle('con-foto', !!src);
+    if (dzText) dzText.textContent = src ? 'Cambiar foto' : 'Agregar foto de lo que buscas';
+    if (dzSub) dzSub.textContent = src ? 'Lista para enviar' : 'Con la cámara o de tu galería';
+    if (quitar) quitar.hidden = !src;
+  };
+
+  let espera = null;
   if (textarea && counter) {
     textarea.addEventListener('input', () => {
       counter.textContent = `${textarea.value.length}/500`;
+      clearTimeout(espera);
+      espera = setTimeout(() => mostrarSugerencias(textarea.value), 300);
     });
   }
 
-  if (fileInput && dzText) {
-    fileInput.addEventListener('change', () => {
-      if (fileInput.files && fileInput.files[0]) {
-        dzText.textContent = fileInput.files[0].name;
-      }
+  if (fileInput) {
+    fileInput.addEventListener('change', async () => {
+      const archivo = fileInput.files && fileInput.files[0];
+      if (!archivo) return;
+      if (dzText) dzText.textContent = 'Preparando foto…';
+      const src = typeof reducirFotoDeseo === 'function' ? await reducirFotoDeseo(archivo) : null;
+      fileInput.value = '';
+      if (!src) { ponerFoto(fotoPorEnviar); mostrarToast('No se pudo leer esa foto. Prueba con otra.'); return; }
+      ponerFoto(src);
     });
   }
+  if (quitar) quitar.addEventListener('click', () => ponerFoto(null));
 
   // Desde el catálogo sin resultados ("Agrégalo a tu lista de deseos"): ?deseo=<texto> ya escrito.
   const deseoDesdeUrl = (new URLSearchParams(window.location.search).get('deseo') || '').trim().slice(0, 500);
   if (deseoDesdeUrl && textarea) {
     textarea.value = deseoDesdeUrl;
     if (counter) counter.textContent = `${textarea.value.length}/500`;
+    mostrarSugerencias(textarea.value);
     textarea.focus();
   }
 
@@ -89,18 +160,12 @@ function initFormulario() {
       textarea.style.borderColor = '';
 
       const { id, nombre, rol } = miIdentidadDeseos();
-      const archivo = fileInput && fileInput.files && fileInput.files[0];
-      let fotoReferencia = null;
-      if (archivo) {
-        fotoReferencia = await reducirFotoReferenciaDeseo(archivo);
-        if (!fotoReferencia) mostrarToast('No se pudo leer la foto; la solicitud se envía sin foto.');
-      }
+      const foto = fotoPorEnviar;
       const resultado = typeof crearSolicitudListaDeseos === 'function'
         ? crearSolicitudListaDeseos({
-          fotoReferencia,
           destinatario: 'emprendedora',
           personaId: id,
-          piezas: [{ producto: desc, cantidad: 1 }],
+          piezas: [{ producto: desc, cantidad: 1, conFoto: !!foto }],
           creadoPorId: id,
           creadoPorNombre: nombre,
           creadoPorRol: rol
@@ -112,14 +177,41 @@ function initFormulario() {
         return;
       }
 
-      renderSolicitudes();
-      form.reset();
-      if (counter) counter.textContent = '0/500';
-      if (dzText) dzText.textContent = 'Arrastra tu imagen aquí o da clic para seleccionar';
+      let aviso = 'Tu solicitud fue enviada — nuestro equipo la revisará pronto';
+      const pieza = resultado.solicitud.piezas[0];
+      if (foto && pieza && pieza.fotoId) {
+        try {
+          await guardarFotoDeseo({ personaId: id, deseoId: resultado.solicitud.id, piezaId: pieza.id, src: foto });
+          misFotosDeseos.set(pieza.fotoId, foto);
+        } catch (err) {
+          // Sin foto guardada, la pieza no debe apuntar a una foto que no existe.
+          if (typeof quitarFotoPiezaListaDeseos === 'function') quitarFotoPiezaListaDeseos(resultado.solicitud.id, pieza.id);
+          aviso = 'Tu solicitud fue enviada, pero la foto no se pudo guardar.';
+        }
+      }
 
-      mostrarToast('Tu solicitud fue enviada — nuestro equipo la revisará pronto');
+      form.reset();
+      ponerFoto(null);
+      if (counter) counter.textContent = '0/500';
+      mostrarSugerencias('');
+      renderSolicitudes();
+      mostrarToast(aviso);
     });
   }
+}
+
+async function quitarFotoDeMiDeseo(deseoId, piezaId) {
+  if (typeof quitarFotoPiezaListaDeseos !== 'function') return;
+  const r = quitarFotoPiezaListaDeseos(deseoId, piezaId);
+  if (!r.ok) { mostrarToast(r.error); return; }
+  try {
+    await borrarFotoDeseo(r.fotoId);
+  } catch (e) {
+    // La pieza ya no apunta a la foto; si no se pudo borrar, el equipo la puede quitar.
+  }
+  misFotosDeseos.delete(r.fotoId);
+  renderSolicitudes();
+  mostrarToast('Foto quitada');
 }
 
 function renderSolicitudes() {
@@ -139,6 +231,8 @@ function renderSolicitudes() {
     const pieza = s.piezas && s.piezas[0];
     const descripcion = pieza ? pieza.producto : '';
     const titulo = descripcion.length > 40 ? descripcion.slice(0, 40) + '…' : descripcion;
+    const fotoSrc = pieza && pieza.fotoId ? misFotosDeseos.get(pieza.fotoId) : (s.fotoReferencia || null);
+    const fotoSegura = fotoSrc && /^data:image\/(jpeg|png|webp)/.test(fotoSrc) ? fotoSrc : null;
     return `
       <div class="ld-solicitud-card" data-id="${s.id}">
         <div class="sc-top">
@@ -152,6 +246,11 @@ function renderSolicitudes() {
           </div>
           ` : ''}
         </div>
+        ${fotoSegura ? `
+        <div class="sc-foto-deseo">
+          <img src="${fotoSegura}" alt="Tu foto de lo que buscas" loading="lazy">
+          ${s.estado === 'pendiente' && pieza && pieza.fotoId ? `<button type="button" class="deseo-foto-quitar" data-quitar-foto="${s.id}" data-pieza="${pieza.id}">Quitar foto</button>` : ''}
+        </div>` : ''}
         <div class="sc-body">
           <h4>${escapeHTMLDeseos(titulo)}</h4>
           <p class="sc-desc">${escapeHTMLDeseos(descripcion)}</p>
@@ -175,6 +274,9 @@ function renderSolicitudes() {
       document.querySelectorAll('.sc-menu.open').forEach(m => { if (m.id !== `menu-${id}`) m.classList.remove('open'); });
       document.getElementById(`menu-${id}`).classList.toggle('open');
     });
+  });
+  grid.querySelectorAll('[data-quitar-foto]').forEach(btn => {
+    btn.addEventListener('click', () => quitarFotoDeMiDeseo(btn.getAttribute('data-quitar-foto'), btn.getAttribute('data-pieza')));
   });
   grid.querySelectorAll('[data-cancelar]').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -205,36 +307,3 @@ function escapeHTMLDeseos(texto) {
 window.addEventListener('mw:lista-deseos-actualizada', () => {
   if (typeof renderSolicitudes === 'function') renderSolicitudes();
 });
-
-// Reduce la foto a máx. 800 px y JPEG para que quepa en la solicitud
-// (un documento de Firestore admite hasta 1 MB). null si no se pudo.
-function reducirFotoReferenciaDeseo(archivo) {
-  return new Promise(resolve => {
-    if (!archivo || !/^image\//.test(archivo.type)) return resolve(null);
-    const lector = new FileReader();
-    lector.onerror = () => resolve(null);
-    lector.onload = () => {
-      const img = new Image();
-      img.onerror = () => resolve(null);
-      img.onload = () => {
-        const escala = Math.min(1, 800 / Math.max(img.width, img.height));
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.round(img.width * escala);
-        canvas.height = Math.round(img.height * escala);
-        const ctx = canvas.getContext('2d');
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        let calidad = 0.75;
-        let datos = canvas.toDataURL('image/jpeg', calidad);
-        while (datos.length > 400000 && calidad > 0.35) {
-          calidad -= 0.1;
-          datos = canvas.toDataURL('image/jpeg', calidad);
-        }
-        resolve(datos.length <= 450000 ? datos : null);
-      };
-      img.src = lector.result;
-    };
-    lector.readAsDataURL(archivo);
-  });
-}
