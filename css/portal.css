@@ -1953,6 +1953,45 @@ a.mis-ticket { text-decoration: none; }
 
 .mis-compras-anteriores { margin-top: 16px; }
 
+/* ---------- Mis concesiones (js/mis-concesiones.js) ---------- */
+.mis-concesiones { margin: 18px 0 20px; }
+.conc-encabezado { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 14px; margin-bottom: 12px; }
+.conc-titulo { font-family: var(--font-heading); font-size: 1.35rem; color: var(--mw-purple); margin: 0 0 2px; }
+.conc-sub { margin: 0; font-size: .86rem; color: var(--mw-text-muted); max-width: 46ch; }
+.conc-debe { background: #5E1A8A; color: #FFFFFF; border-radius: var(--radius); padding: 12px 18px; display: flex; flex-direction: column; min-width: 190px; }
+.conc-debe span { font-size: .8rem; opacity: .85; }
+.conc-debe strong { font-family: var(--font-body); font-size: 1.55rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.conc-debe.al-corriente { background: #F8F4EF; color: var(--mw-purple); border: 1px solid #CB924F; }
+.conc-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 12px; }
+.conc-tarjeta { background: #FCFAF8; border: 1px solid var(--mw-border); border-radius: var(--radius); padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.conc-tarjeta-cab { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.conc-fecha { display: block; font-weight: 600; color: var(--mw-text); }
+.conc-folio { display: block; font-size: .78rem; color: var(--mw-text-muted); }
+.conc-estado { font-size: .75rem; font-weight: 600; padding: .25em .75em; border-radius: 999px; background: #EFE6F5; color: #5E1A8A; white-space: nowrap; }
+.conc-tarjeta.pagada .conc-estado { background: #F6ECDF; color: #8A5A0A; }
+.conc-piezas { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: .88rem; }
+.conc-piezas li { display: flex; justify-content: space-between; gap: 10px; }
+.conc-piezas li span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.conc-piezas li span:last-child { font-variant-numeric: tabular-nums; color: var(--mw-text-muted); }
+.conc-cifras { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0; padding-top: 10px; border-top: 1px solid var(--mw-border); }
+.conc-cifras dt { font-size: .75rem; color: var(--mw-text-muted); }
+.conc-cifras dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--mw-text); }
+.conc-falta dd { color: #5E1A8A; }
+.conc-tarjeta.pagada .conc-falta dd { color: #8A5A0A; }
+.conc-barra { height: 6px; border-radius: 999px; background: #EFE6F5; overflow: hidden; }
+.conc-barra span { display: block; height: 100%; background: #5E1A8A; border-radius: inherit; }
+.conc-tarjeta.pagada .conc-barra span { background: #CB924F; }
+.conc-abonos summary { cursor: pointer; font-size: .86rem; font-weight: 600; color: var(--mw-purple); min-height: 44px; display: flex; align-items: center; }
+.conc-abonos ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: .84rem; }
+.conc-abonos li { display: flex; justify-content: space-between; gap: 10px; }
+.conc-abonos li strong { font-variant-numeric: tabular-nums; }
+.conc-sin-abonos { margin: 0; font-size: .84rem; color: var(--mw-text-muted); }
+:root[data-theme="dark"] .conc-tarjeta { background: var(--surface); }
+:root[data-theme="dark"] .conc-debe.al-corriente { background: var(--surface); color: #C5ABF6; }
+:root[data-theme="dark"] .conc-falta dd, :root[data-theme="dark"] .conc-abonos summary, :root[data-theme="dark"] .conc-titulo { color: #C5ABF6; }
+:root[data-theme="dark"] .conc-barra, :root[data-theme="dark"] .conc-estado { background: rgba(255,255,255,.1); color: #E7DAFB; }
+
+
 .mis-compras-anteriores summary { cursor: pointer; font-weight: 600; color: var(--mw-heading-e); min-height: 44px; display: flex; align-items: center; }
 
 .mis-compras-anteriores .compras-quincenas { margin-top: 10px; }

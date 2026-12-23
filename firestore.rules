@@ -837,6 +837,63 @@ service cloud.firestore {
       allow update, delete: if miRol() in ['encargado', 'admin'];
     }
 
+    // Concesiones (crédito de una e/l): BRILLO las crea al vender con el
+    // método "Concesión" y cobra los abonos en Caja. Ver BRILLO
+    // src/concesiones/. Forma del documento:
+    //   { personaId, personaNombre, folioVenta, fecha, piezas: [{id, nombre, precio}],
+    //     total, abonos: [{monto, metodo, folioAbono, caja, por, fecha}],
+    //     pagado, saldo, estado: 'abierta'|'pagada'|'cancelada', creadaPor, notas }
+    // - Crear o cancelar: solo Administración.
+    // - Abonar: Staff, Encargado o Administración, y solo agregando UN abono
+    //   al final; pagado sube exactamente ese monto, saldo = total - pagado
+    //   (nunca menos de 0; diferencias de menos de medio centavo cuentan
+    //   como 0) y pasa a 'pagada' solo cuando el saldo llega a 0.
+    // - Leer: el personal interno todas; cada e/l solo las suyas.
+    // - Nunca se borran.
+    // NO son compras: no cuentan para Plan MW, comisiones, rangos,
+    // constancia ni "Total invertido" (nada de eso lee esta colección).
+    function concesionNuevaValida() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['personaId', 'personaNombre', 'folioVenta', 'fecha', 'piezas', 'total', 'abonos', 'pagado', 'saldo', 'estado', 'creadaPor', 'notas'])
+        && d.personaId is string && d.personaId.size() > 0
+        && d.piezas is list && d.abonos is list && d.abonos.size() == 0
+        && d.total is number && d.total > 0
+        && d.pagado == 0 && d.saldo == d.total
+        && d.estado == 'abierta';
+    }
+    function abonoValido() {
+      let antes = resource.data;
+      let d = request.resource.data;
+      let n = antes.abonos.size();
+      let abono = d.abonos[n];
+      let pagadoNuevo = antes.pagado + abono.monto;
+      let resta = antes.total - pagadoNuevo;
+      return antes.estado == 'abierta'
+        && d.diff(antes).affectedKeys().hasOnly(['abonos', 'pagado', 'saldo', 'estado'])
+        && d.abonos is list && d.abonos.size() == n + 1
+        && (n == 0 || d.abonos[0:n] == antes.abonos)
+        && abono.keys().hasOnly(['monto', 'metodo', 'folioAbono', 'caja', 'por', 'fecha'])
+        && abono.keys().hasAll(['monto', 'metodo', 'folioAbono', 'caja', 'por', 'fecha'])
+        && abono.monto is number && abono.monto > 0
+        && abono.monto <= antes.saldo + 0.005
+        && abono.metodo is string && abono.folioAbono is string && abono.caja is string && abono.por is string
+        && d.pagado == pagadoNuevo
+        && ((resta >= 0.005 && d.saldo == resta && d.estado == 'abierta')
+          || (resta < 0.005 && d.saldo == 0 && d.estado == 'pagada'));
+    }
+    function cancelacionValida() {
+      return resource.data.estado == 'abierta'
+        && request.resource.data.estado == 'cancelada'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado', 'notas', 'motivoCancelacion', 'canceladaPor', 'canceladaEn'])
+        && request.resource.data.motivoCancelacion is string && request.resource.data.motivoCancelacion.size() > 0;
+    }
+    match /concesiones/{id} {
+      allow read: if esInterno() || (estaAutenticado() && !esInterno() && resource.data.personaId == miPerfil().get('personaId', ''));
+      allow create: if esAdmin() && concesionNuevaValida();
+      allow update: if (esInterno() && abonoValido()) || (esAdmin() && cancelacionValida());
+      allow delete: if false;
+    }
+
     // Ventas de BRILLO: el personal interno las lee; cada emprendedora o
     // líder puede abrir SUS tickets uno por uno (Mis compras → buscar). Cobra
     // Encargado o Administración. Cancelar una venta es solo de
