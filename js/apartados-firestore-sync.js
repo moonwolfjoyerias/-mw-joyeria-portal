@@ -174,6 +174,22 @@ function _recordarVentanasEnServidor(ventanas) {
   _ventanasEnServidor = new Map(ventanas.map(v => [String(v.id), textoEstableFirestore(v)]));
 }
 
+// Una ventana que ya escribió el servidor (apartarPieza, quitarDeApartado…
+// en functions/stock-pedidos.js): la página la toma tal cual y ya no la
+// vuelve a mandar. `objetoLocal` es el mismo objeto que usa la pantalla
+// (se le cambia el contenido para que todas las referencias lo vean).
+function aceptarVentanaDelServidor(ventana, objetoLocal) {
+  const id = String(ventana.id);
+  _marcarVersionSuperada(id, _ventanasEnServidor.get(id));
+  _ventanasEnServidor.set(id, textoEstableFirestore(ventana));
+  const destino = objetoLocal || APARTADOS_CACHE.find(v => String(v.id) === id);
+  if (destino) {
+    Object.keys(destino).forEach(k => { delete destino[k]; });
+    Object.assign(destino, ventana);
+  }
+  return destino || ventana;
+}
+
 function apartadosSemillaLocal() {
   return typeof construirVentanasApartadoEjemplo === 'function' ? construirVentanasApartadoEjemplo() : [];
 }

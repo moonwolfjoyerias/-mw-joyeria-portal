@@ -62,10 +62,12 @@ function _esperarSesionComprasBrillo() {
 async function cargarComprasBrilloRepo() {
   if (!dbFirestore) return;
   COMPRAS_BRILLO_ACTIVO = true;
-  // Una Emprendedora solo necesita las suyas; Admin/Staff/Encargado y Líder
-  // (cálculos de equipo) leen todas.
+  // Emprendedora y Líder: solo las suyas (las reglas ya no dejan leer las
+  // de otras personas). Lo de su equipo (rango, producción, comisiones) lo
+  // ve la líder en resumenEquipo (js/arbol-datos.js). Admin/Staff/Encargado
+  // leen todas.
   let consulta = dbFirestore.collection(COMPRAS_BRILLO_COLECCION);
-  if (/\/portal\/emprendedora\//.test(window.location.pathname)) {
+  if (/\/portal\/(emprendedora|lider)\//.test(window.location.pathname)) {
     const sesion = await _esperarSesionComprasBrillo();
     const personaId = sesion && sesion.tipo === 'persona' ? sesion.personaId : null;
     consulta = consulta.where('personaId', '==', String(personaId || '-'));
