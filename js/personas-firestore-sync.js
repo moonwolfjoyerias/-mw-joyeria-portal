@@ -201,6 +201,19 @@ function _esperarSesionPersonas() {
 // completa (con 1,000 e/l eran 1,000 lecturas por cada página que
 // abría). Líder (necesita a todo su equipo para rango/comisiones) y
 // Staff/Encargado/Admin siguen leyendo todo.
+// Páginas que solo necesitan a la persona con sesión y a su líder: todas las
+// de Emprendedora, y las de Líder que no muestran al equipo (Catálogo, Mi
+// pedido, Mis compras, Lista de deseos, Calendario). Inicio, Mi equipo y Mi
+// cuenta de Líder siguen leyendo a todas: ahí se arma su equipo con
+// calcularDescendenciaPersona (respaldo cuando no está en el árbol de
+// BRILLO), las alertas de inactividad, "Solicitar cambio de rama" (lista de
+// las demás líderes) y "Solicitar a mi equipo" (emprendedoras nuevas fuera
+// de su equipo), que resumenEquipo no trae.
+function _paginaSoloPersonaPropia(ruta = window.location.pathname) {
+  if (/\/portal\/emprendedora\//.test(ruta)) return true;
+  return /\/portal\/lider\/lider-(catalogo|apartados|mis-compras|lista-deseos|calendario)(\.html)?$/.test(ruta);
+}
+
 async function _leerPersonasDeEstaPagina() {
   const coleccion = dbFirestore.collection(PERSONAS_COLECCION_FIRESTORE);
   // Fuera del portal (login.html) no se usa la lista: el chequeo de
@@ -208,7 +221,7 @@ async function _leerPersonasDeEstaPagina() {
   // sesión las reglas ni siquiera dejan leerla. Una cuenta con sesión
   // que pasaba por el login leía a todas las personas sin usarlas.
   if (!/\/portal\//.test(window.location.pathname)) return [];
-  if (/\/portal\/emprendedora\//.test(window.location.pathname)) {
+  if (_paginaSoloPersonaPropia()) {
     const sesion = await _esperarSesionPersonas();
     const personaId = sesion && sesion.tipo === 'persona' ? sesion.personaId : null;
     if (personaId) {

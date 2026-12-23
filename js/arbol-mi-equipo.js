@@ -276,7 +276,11 @@
       ${info.lines.length ? `<div class="arbol-me-tabla"><table><thead><tr><th>Patrocinada directa</th><th>Personas</th><th>P1</th><th>P2</th><th>Producción</th><th>Válidos para rango</th></tr></thead><tbody>${lineas}</tbody></table></div>` : '<p class="hint">No tienes patrocinadas directas.</p>'}`, 'modal-box-pantalla');
   }
 
-  function descargarExcel() {
+  // js/exportar-xlsx.js se baja la primera vez que se toca (cargar-herramienta.js).
+  async function descargarExcel() {
+    if (!window.MWExcel && typeof cargarHerramientaMW === 'function') {
+      try { await cargarHerramientaMW('exportar-xlsx'); } catch (e) { if (typeof mostrarToast === 'function') mostrarToast('No se pudo preparar el Excel. Revisa tu conexión e inténtalo de nuevo.'); return; }
+    }
     if (!window.MWExcel) return;
     const prof = conLinea(yo.id);
     const filas = A().miembros.filter(m => prof.has(m.id) && m.id !== yo.id)

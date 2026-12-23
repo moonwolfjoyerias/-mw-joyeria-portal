@@ -205,8 +205,32 @@ async function procesarHtml(htmlPath) {
   return false;
 }
 
+// js/cargar-herramienta.js baja algunas herramientas al momento de usarlas:
+// aquí se le escribe el ?v= de cada una (entre sus marcas), antes de
+// armar los paquetes que lo incluyen.
+export const ARCHIVO_HERRAMIENTAS = path.join(ROOT, 'js', 'cargar-herramienta.js');
+const RE_HERRAMIENTAS = /\/\* herramientas-inicio \*\/ \{([^}]*)\} \/\* herramientas-fin \*\//;
+export async function textoHerramientasActualizado(texto) {
+  const m = RE_HERRAMIENTAS.exec(texto);
+  if (!m) return texto;
+  const entradas = [];
+  for (const [, nombre, ruta] of m[1].matchAll(/'([^']+)': '([^'?]+)\?v=[^']*'/g)) {
+    const codigo = (await readFile(path.join(ROOT, ruta), 'utf8')).replace(/\r\n/g, '\n');
+    entradas.push(`'${nombre}': '${ruta}?v=${sha(codigo).slice(0, 8)}'`);
+  }
+  return texto.replace(RE_HERRAMIENTAS, `/* herramientas-inicio */ { ${entradas.join(', ')} } /* herramientas-fin */`);
+}
+
+async function actualizarVersionesHerramientas() {
+  if (!existsSync(ARCHIVO_HERRAMIENTAS)) return;
+  const actual = await readFile(ARCHIVO_HERRAMIENTAS, 'utf8');
+  const nuevo = await textoHerramientasActualizado(actual);
+  if (nuevo !== actual) await writeFile(ARCHIVO_HERRAMIENTAS, nuevo);
+}
+
 async function main() {
   await mkdir(DIR_PAQUETES, { recursive: true });
+  await actualizarVersionesHerramientas();
   const paginas = await paginasHtml();
   let cambiadas = 0;
   for (const html of paginas) if (await procesarHtml(html)) cambiadas += 1;
