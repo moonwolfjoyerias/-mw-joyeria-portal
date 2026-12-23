@@ -412,6 +412,18 @@ exports.telefonoEmprendedoraLider = onRequest({ region: 'us-central1', secrets: 
   res.json(x && x.esEL ? { esEL: true, nombre: x.nombre || '' } : { esEL: false });
 });
 
+// ¿El WhatsApp ya es de otra persona? (inscripción, "Cambiar teléfono" y
+// datos de contacto obligatorios). Con sesión (también la anónima de
+// "Inscribirse"); solo responde { disponible }, sin datos de nadie.
+const { revisarTelefono } = require('./telefono-unico');
+exports.telefonoDisponible = onCall({ region: 'us-central1' }, async (request) => {
+  if (!request.auth) throw new HttpsError('unauthenticated', 'Inicia sesión de nuevo.');
+  const datos = request.data || {};
+  await asegurarIndice();
+  const r = await revisarTelefono(db, { telefono: String(datos.telefono || ''), excepto: datos.excepto ? String(datos.excepto) : null });
+  return { disponible: r.disponible };
+});
+
 // ---------------------------------------------------------------------
 // 5. Corte de caja → aviso a Celia por WhatsApp (por medio del bot)
 // ---------------------------------------------------------------------

@@ -84,6 +84,10 @@
       const btn = caja.querySelector('#contactoGuardar');
       btn.disabled = true; btn.textContent = 'Guardando…';
       try {
+        if (typeof telefonoDisponibleMW === 'function' && (await telefonoDisponibleMW(w, personaId)) === false) {
+          btn.disabled = false; btn.textContent = 'Guardar y entrar';
+          return mostrar(TELEFONO_REPETIDO_MW);
+        }
         await dbFirestore.collection('personas').doc(personaId).update({
           correo: c1, telefono: w, whatsappConfirmado: true, contactoConfirmadoEn: new Date().toISOString()
         });
@@ -92,7 +96,9 @@
         window.dispatchEvent(new CustomEvent('mw:contacto-guardado'));
       } catch (err) {
         btn.disabled = false; btn.textContent = 'Guardar y entrar';
-        mostrar('No se pudo guardar. Revisa tu conexión e inténtalo de nuevo.');
+        // Las reglas también rechazan un número que ya es de otra persona.
+        mostrar(err && err.code === 'permission-denied' && typeof TELEFONO_REPETIDO_MW === 'string'
+          ? TELEFONO_REPETIDO_MW : 'No se pudo guardar. Revisa tu conexión e inténtalo de nuevo.');
       }
     });
   }

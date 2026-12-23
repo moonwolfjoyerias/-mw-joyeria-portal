@@ -154,6 +154,23 @@ function puedeSolicitarInscripcion(rol) {
   return rol === 'emprendedora' || rol === 'lider';
 }
 
+// WhatsApp a 10 dígitos de México (quita espacios, signos y +52 / 52 / 521).
+function telefonoSolicitud10(texto) {
+  let d = String(texto || '').replace(/\D/g, '');
+  if (d.length === 13 && d.startsWith('521')) d = d.slice(3);
+  else if (d.length === 12 && d.startsWith('52')) d = d.slice(2);
+  return d;
+}
+
+// ¿Lo tiene otra persona o una solicitud pendiente? Pregunta al servidor
+// (telefonoDisponible), que sí ve a todas aunque esta sesión no las cargue.
+async function telefonoRepetidoEnMW(telefono) {
+  if (typeof telefonoDisponibleMW !== 'function') return false;
+  return (await telefonoDisponibleMW(telefono)) === false;
+}
+
+const MENSAJE_TELEFONO_REPETIDO = 'Ese número ya está registrado en MW. Si es correcto, escríbenos al 444 810 0805.';
+
 async function crearSolicitudInscripcion({ solicitanteId, solicitanteNombre, solicitanteRol, nombreCompleto, telefono, correo, ineFrenteUrl, viveEnSLP }) {
 
   if (!puedeSolicitarInscripcion(solicitanteRol)) {
@@ -166,11 +183,13 @@ async function crearSolicitudInscripcion({ solicitanteId, solicitanteNombre, sol
 
   if (!nombreCompleto) return { ok: false, error: 'Escribe el nombre completo de la persona.' };
   if (!telefono) return { ok: false, error: 'Escribe su número de celular.' };
+  telefono = telefonoSolicitud10(telefono);
+  if (telefono.length !== 10) return { ok: false, error: 'El celular debe tener 10 dígitos (sin el +52).' };
   if (!correoValido(correo)) return { ok: false, error: 'Escribe un correo electrónico válido.' };
   if (typeof viveEnSLP !== 'boolean') return { ok: false, error: 'Indica si la persona vive en el municipio de San Luis Potosí o zonas cercanas.' };
   // La foto de la INE es opcional (pedido del equipo).
 
-  const telefonoNorm = telefono.replace(/\D/g, '');
+  const telefonoNorm = telefono;
   const correoNorm = correo.toLowerCase();
 
   // Una Emprendedora/Líder solo puede leer las solicitudes que ella envió
@@ -184,10 +203,14 @@ async function crearSolicitudInscripcion({ solicitanteId, solicitanteNombre, sol
   }
   const yaPendiente = solicitudesExistentes.some(s =>
     s.estado === 'pendiente' &&
-    (s.correo.toLowerCase() === correoNorm || s.telefono.replace(/\D/g, '') === telefonoNorm)
+    (s.correo.toLowerCase() === correoNorm || telefonoSolicitud10(s.telefono) === telefonoNorm)
   );
   if (yaPendiente) {
     return { ok: false, error: 'Ya existe una solicitud pendiente para esta persona (mismo correo o teléfono).' };
+  }
+
+  if (await telefonoRepetidoEnMW(telefono)) {
+    return { ok: false, error: MENSAJE_TELEFONO_REPETIDO };
   }
 
   if (typeof existePersonaConCorreoOTelefono === 'function' && existePersonaConCorreoOTelefono(correo, telefono)) {
@@ -276,10 +299,12 @@ async function crearSolicitudInscripcionPublica({ nombreCompleto, telefono, corr
 
   if (!nombreCompleto) return { ok: false, error: 'Escribe tu nombre completo.' };
   if (!telefono) return { ok: false, error: 'Escribe tu número de celular.' };
+  telefono = telefonoSolicitud10(telefono);
+  if (telefono.length !== 10) return { ok: false, error: 'Tu celular debe tener 10 dígitos (sin el +52).' };
   if (!correoValido(correo)) return { ok: false, error: 'Escribe un correo electrónico válido.' };
   if (typeof viveEnSLP !== 'boolean') return { ok: false, error: 'Indica si vives en el municipio de San Luis Potosí o zonas cercanas.' };
 
-  const telefonoNorm = telefono.replace(/\D/g, '');
+  const telefonoNorm = telefono;
   const correoNorm = correo.toLowerCase();
 
   // Con Firebase real, quien se inscribe usa una sesión anónima que ya no
@@ -294,10 +319,14 @@ async function crearSolicitudInscripcionPublica({ nombreCompleto, telefono, corr
   }
   const yaPendiente = solicitudesExistentes.some(s =>
     s.estado === 'pendiente' &&
-    (s.correo.toLowerCase() === correoNorm || s.telefono.replace(/\D/g, '') === telefonoNorm)
+    (s.correo.toLowerCase() === correoNorm || telefonoSolicitud10(s.telefono) === telefonoNorm)
   );
   if (yaPendiente) {
     return { ok: false, error: 'Ya existe una solicitud pendiente con este correo o teléfono.' };
+  }
+
+  if (await telefonoRepetidoEnMW(telefono)) {
+    return { ok: false, error: MENSAJE_TELEFONO_REPETIDO };
   }
 
   if (typeof existePersonaConCorreoOTelefono === 'function' && existePersonaConCorreoOTelefono(correo, telefono)) {
@@ -393,11 +422,11 @@ async function crearSolicitudInscripcionPublica({ nombreCompleto, telefono, corr
 // Mismas reglas que crearSolicitudInscripcion/crearSolicitudInscripcionPublica.
 function revisarSolicitudPublica(solicitud, todas) {
   const correoNorm = String(solicitud.correo || '').trim().toLowerCase();
-  const telefonoNorm = String(solicitud.telefono || '').replace(/\D/g, '');
+  const telefonoNorm = telefonoSolicitud10(solicitud.telefono);
   const otras = todas.filter(s => s.id !== solicitud.id);
   let duplicada = null;
   if (solicitud.estado === 'pendiente') {
-    if (otras.some(s => s.estado === 'pendiente' && ((correoNorm && String(s.correo || '').trim().toLowerCase() === correoNorm) || (telefonoNorm && String(s.telefono || '').replace(/\D/g, '') === telefonoNorm)))) {
+    if (otras.some(s => s.estado === 'pendiente' && ((correoNorm && String(s.correo || '').trim().toLowerCase() === correoNorm) || (telefonoNorm && telefonoSolicitud10(s.telefono) === telefonoNorm)))) {
       duplicada = 'Hay otra solicitud pendiente con este correo o teléfono.';
     } else if (typeof existePersonaConCorreoOTelefono === 'function' && existePersonaConCorreoOTelefono(solicitud.correo, solicitud.telefono)) {
       duplicada = 'Ya existe una cuenta registrada con este correo o teléfono.';
