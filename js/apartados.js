@@ -556,6 +556,21 @@ function quitarPiezas(ids) {
   const variantePieza = pieza.variante;
   const textoBolsita = textoBolsitaPiezasQuitadas(encontradas.map(e => e.pieza));
 
+  const textoCambio = `Quitó "${nombrePieza}" (${variantePieza}) · ${encontradas.some(e => e.pieza.enBolsita) ? 'estaba en bolsita' : 'no estaba en bolsita'}`;
+  // Emprendedora/Líder: el servidor quita las piezas y regresa la existencia
+  // en una sola transacción (functions/stock-pedidos.js → quitarDeApartado).
+  if (typeof usaServidorEL === 'function' && usaServidorEL()) {
+    llamarFuncionMW('quitarDeApartado', { ventanaId: ventana.id, piezaIds: ids, cambioCliente: textoCambio })
+      .then(r => {
+        aceptarVentanaDelServidor(r.ventana);
+        renderApartados();
+        notificarEquipoOperativo(`Se quitó "${nombrePieza}" (${variantePieza}) del pedido de ${nombrePersona}. ${textoBolsita}`, nombrePersona);
+        mostrarToast('Se le notificó al equipo de tus cambios');
+      })
+      .catch(error => mostrarToast(error.message));
+    return;
+  }
+
   mutarVentanaPropia(ventana.id, v => {
     v.apartados.filter(x => ids.includes(x.id) && x.estado === 'activa').forEach(p => {
       p.estado = 'cancelada';
@@ -641,6 +656,18 @@ async function cambiarVariantePiezaApartada(ventanaId, piezaId, nuevaVarianteId)
   const producto = catalogo.find(p => p.id === pieza.productoId);
   const nuevaVariante = producto ? producto.variantes.find(v => v.id === nuevaVarianteId) : null;
   if (!producto || !nuevaVariante) return { ok: false, error: 'Esa variante ya no existe en el catálogo.' };
+
+  // Emprendedora/Líder: el servidor aparta la variante nueva y regresa la
+  // anterior en una sola transacción (cambiarVarianteApartado).
+  if (typeof usaServidorEL === 'function' && usaServidorEL()) {
+    try {
+      const r = await llamarFuncionMW('cambiarVarianteApartado', { ventanaId, piezaId, varianteId: nuevaVarianteId });
+      aceptarVentanaDelServidor(r.ventana);
+      return { ok: true, etiqueta: r.etiqueta };
+    } catch (error) {
+      return { ok: false, error: error.message };
+    }
+  }
 
   // LOG-01: primero se intenta descontar la variante NUEVA (transacción
   // real contra el servidor) — si falla (otro dispositivo se adelantó

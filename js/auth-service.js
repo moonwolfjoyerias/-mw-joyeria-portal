@@ -232,6 +232,42 @@ async function cambiarPasswordFirebaseComoAdmin(uid, password) {
   if (!respuesta.ok || cuerpo.error) throw new Error((cuerpo.error && cuerpo.error.message) || 'No se pudo cambiar la contraseña.');
 }
 
+// Existencias, apartados y pedidos de la e/l: los hace el servidor
+// (functions/stock-pedidos.js), que revisa la sesión y que sea la dueña.
+// true en una sesión de Emprendedora/Líder con Firebase real; el personal
+// interno (y el modo demo) siguen como siempre.
+function usaServidorEL() {
+  const sesion = typeof obtenerSesionActiva === 'function' ? obtenerSesionActiva() : null;
+  return !!(sesion && sesion.tipo === 'persona' && typeof dbFirestore !== 'undefined' && dbFirestore && authFirebase);
+}
+
+// Llama una función "callable" del servidor con fetch (sin otro SDK).
+// Regresa su resultado o lanza un Error con el mensaje para la e/l (y
+// `extra`, p. ej. { piezaId } de la pieza que ya no hay).
+async function llamarFuncionMW(nombre, datos) {
+  const usuario = authFirebase && authFirebase.currentUser;
+  if (!usuario) throw new Error('Tu sesión expiró. Vuelve a iniciar sesión.');
+  const token = await usuario.getIdToken();
+  const base = (typeof window !== 'undefined' && window.MW_FUNCIONES_BASE) || `https://us-central1-${FIREBASE_CONFIG.projectId}.cloudfunctions.net`;
+  let respuesta;
+  try {
+    respuesta = await fetch(`${base}/${nombre}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ data: datos || {} })
+    });
+  } catch (error) {
+    throw new Error('No hay conexión con el servidor. Revisa tu internet e inténtalo de nuevo.');
+  }
+  const cuerpo = await respuesta.json().catch(() => ({}));
+  if (!respuesta.ok || cuerpo.error) {
+    const e = new Error((cuerpo.error && cuerpo.error.message) || 'No se pudo completar. Inténtalo de nuevo.');
+    e.extra = (cuerpo.error && cuerpo.error.details) || null;
+    throw e;
+  }
+  return cuerpo.result;
+}
+
 async function cerrarSesionFirebase() {
   try {
     await authFirebase.signOut();

@@ -549,3 +549,27 @@ exports.enviarPiezasNuevas = onCall(
     }
   }
 );
+
+// ------------------------------------------------------------
+// Existencias, apartados y pedidos de la e/l en el servidor
+// (ver stock-pedidos.js). La página las llama con el protocolo de
+// "callable" (js/auth-service.js → llamarFuncionMW).
+// ------------------------------------------------------------
+const stockPedidos = require('./stock-pedidos');
+function callableEL(manejador) {
+  return onCall({ region: 'us-central1' }, async (request) => {
+    try {
+      return await manejador(db, request.auth && request.auth.uid, request.data || {});
+    } catch (error) {
+      if (error instanceof stockPedidos.ErrorMW) throw new HttpsError(error.code, error.message, error.extra || null);
+      logger.error('Error en función de existencias/pedidos', error);
+      throw new HttpsError('internal', 'No se pudo completar. Inténtalo de nuevo.');
+    }
+  });
+}
+exports.apartarPieza = callableEL(stockPedidos.apartarPieza);
+exports.quitarDeApartado = callableEL(stockPedidos.quitarDeApartado);
+exports.cambiarVarianteApartado = callableEL(stockPedidos.cambiarVarianteApartado);
+exports.crearPedido = callableEL(stockPedidos.crearPedido);
+exports.cancelarPedido = callableEL(stockPedidos.cancelarPedido);
+exports.liberarPedidosVencidos = callableEL(stockPedidos.liberarPedidosVencidos);

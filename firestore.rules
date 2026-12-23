@@ -115,8 +115,11 @@ service cloud.firestore {
     match /productos/{id} {
       allow read: if true;
       allow create, delete: if puedeModuloInterno('catalogo');
+      // Existencias: el personal interno (caja, apartados, BRILLO). Las e/l ya
+      // NO escriben aquí: apartan y piden con las funciones de servidor
+      // (functions/stock-pedidos.js), que revisan existencia y dueña.
       allow update: if puedeModuloInterno('catalogo')
-        || (estaAutenticado() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['variantes']));
+        || (esInterno() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['variantes', 'disponible']));
     }
 
     // catalogoMeta/estado — marca si el Catálogo ya se sembró alguna vez
@@ -164,13 +167,9 @@ service cloud.firestore {
     // "ultimoCambio".
     match /catalogoResumen/{parte} {
       allow read: if true;
+      // Solo el personal interno; la existencia que mueven las e/l la escribe
+      // el servidor (functions/stock-pedidos.js).
       allow write: if esInterno();
-      allow update: if estaAutenticado()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['productos', 'ultimoCambio'])
-        && request.resource.data.ultimoCambio is string
-        && request.resource.data.ultimoCambio in resource.data.productos
-        && request.resource.data.productos.diff(resource.data.productos).affectedKeys().hasOnly([request.resource.data.ultimoCambio])
-        && request.resource.data.productos[request.resource.data.ultimoCambio].diff(resource.data.productos[request.resource.data.ultimoCambio]).affectedKeys().hasOnly(['variantes']);
     }
 
     // catalogoPublico/{parte} — SOLO las piezas que ven las páginas públicas
@@ -702,10 +701,9 @@ service cloud.firestore {
     // se lo rechazaron, o cancelarlo antes de pagar. Todo lo demás es del equipo.
     match /pedidosPagados/{id} {
       allow read: if esInterno() || (estaAutenticado() && resource.data.personaId == miPerfil().get('personaId', request.auth.uid));
-      allow create: if esInterno()
-        || (esMiPersona(request.resource.data.personaId)
-            && request.resource.data.estado in ['esperando_bolsita', 'por_confirmar']
-            && request.resource.data.origen == 'carrito');
+      // Las e/l crean su pedido con la función crearPedido (precios del
+      // catálogo, total y existencia en el servidor).
+      allow create: if esInterno();
       allow update: if esInterno()
         || (esMiPersona(resource.data.personaId)
             && (
@@ -828,10 +826,12 @@ service cloud.firestore {
     // Administración la confirma en BRILLO. Staff solo puede crear las que
     // se cobran en BRILLO mismo (al liquidar un apartado ahí: origen
     // 'brillo'), nunca confirmar las de la página ni cambiar las existentes.
-    // La leen las cuentas con sesión (Líderes calculan su equipo), igual que
-    // comprasAronium.
+    // La lee el personal interno y cada e/l las suyas (antes cualquier
+    // cuenta con sesión leía las de todas).
     match /comprasBrillo/{id} {
-      allow read: if estaAutenticado();
+      // Cada e/l solo las suyas; lo de su equipo lo ve la líder en
+      // resumenEquipo (js/arbol-datos.js).
+      allow read: if esInterno() || (estaAutenticado() && resource.data.personaId == miPerfil().get('personaId', ''));
       allow create: if miRol() in ['encargado', 'admin']
         || (miRol() == 'staff' && request.resource.data.origen == 'brillo');
       allow update, delete: if miRol() in ['encargado', 'admin'];
@@ -942,10 +942,8 @@ service cloud.firestore {
     // su portal, la Emprendedora/Líder solo su movimiento de una pieza.
     match /brilloMovimientosStock/{id} {
       allow read: if esInterno();
-      allow create: if esInterno()
-        || (estaAutenticado()
-            && request.resource.data.tipo in ['apartado', 'cancelacion_apartado']
-            && request.resource.data.cantidad in [-1, 1]);
+      // Los movimientos de apartados de las e/l los anota el servidor.
+      allow create: if esInterno();
       allow update, delete: if false;
     }
     // Cambios físicos abiertos y garantías: los registra quien cobra.

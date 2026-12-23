@@ -392,6 +392,23 @@ async function crearPedidoPagado({ piezas }) {
   const personaId = _miPersonaIdPedidos();
   if (!personaId) return { ok: false, error: 'No se pudo identificar tu cuenta. Vuelve a iniciar sesión.' };
   if (!piezas.length) return { ok: false, error: 'Tu carrito está vacío.' };
+  // Emprendedora/Líder: el servidor toma los precios del catálogo, calcula
+  // el total, descuenta la existencia y crea el pedido en una sola
+  // transacción (functions/stock-pedidos.js → crearPedido).
+  if (typeof usaServidorEL === 'function' && usaServidorEL()) {
+    let pedidoServidor;
+    try {
+      ({ pedido: pedidoServidor } = await llamarFuncionMW('crearPedido', { piezas: piezas.map(p => ({ id: p.id, productoId: p.productoId, varianteId: p.varianteId })) }));
+    } catch (error) {
+      const piezaId = error.extra && error.extra.piezaId;
+      const pieza = piezaId ? piezas.find(p => p.id === piezaId) : null;
+      if (pieza) return { ok: false, error: `"${pieza.producto}" (${pieza.variante}) ya no está disponible. Quítala de tu carrito e inténtalo otra vez.`, piezaId };
+      return { ok: false, error: error.message || 'No se pudo enviar tu pago. Revisa tu conexión e inténtalo de nuevo; tus piezas siguen en tu carrito.' };
+    }
+    await quitarDelCarrito(piezas.map(p => p.id));
+    _notificarEquipoPedidos(`${pedidoServidor.personaNombre} apartó ${piezas.length} pieza${piezas.length === 1 ? '' : 's'} para pagar (${_montoTexto(pedidoServidor.total)}) — confírmalas en bolsita antes de habilitar el pago.`, pedidoServidor.personaNombre);
+    return { ok: true, pedido: pedidoServidor };
+  }
   const persona = typeof obtenerPersonaPorId === 'function' ? obtenerPersonaPorId(personaId) : null;
   const categoria = persona?.categoria || 'normal';
   const subtotal = Math.round(piezas.reduce((s, p) => s + Number(p.total || 0), 0) * 100) / 100;
@@ -503,6 +520,13 @@ async function revisarPedidosVencidos() {
   if (_revisandoVencidos || typeof dbFirestore === 'undefined' || !dbFirestore || typeof restaurarStockVariante !== 'function') return;
   const vencidos = PEDIDOS_PAGADOS_CACHE.filter(pedidoRechazoVencido);
   if (!vencidos.length) return;
+  // Emprendedora/Líder: el servidor los vence y regresa las piezas.
+  if (typeof usaServidorEL === 'function' && usaServidorEL()) {
+    _revisandoVencidos = true;
+    try { await llamarFuncionMW('liberarPedidosVencidos', {}); } catch (error) { /* se vuelve a intentar en la próxima visita */ }
+    finally { _revisandoVencidos = false; }
+    return;
+  }
   _revisandoVencidos = true;
   try {
     for (const p of vencidos) {
@@ -540,8 +564,20 @@ function puedeCancelarPedidoPropio(pedido) {
 async function cancelarPedidoPropio(pedido, motivo) {
   if (!puedeCancelarPedidoPropio(pedido)) return { ok: false, error: 'Este pedido ya no se puede cancelar desde aquí. Si ya pagaste, pídelo a la tienda.' };
   if (typeof dbFirestore === 'undefined' || !dbFirestore) return { ok: false, error: 'Sin conexión. Inténtalo de nuevo.' };
-  const ref = dbFirestore.collection(PEDIDOS_PAGADOS_COLECCION).doc(pedido.id);
   const texto = String(motivo || '').trim().slice(0, 200);
+  // Emprendedora/Líder: el servidor cancela y regresa la existencia en una
+  // sola transacción (functions/stock-pedidos.js → cancelarPedido).
+  if (typeof usaServidorEL === 'function' && usaServidorEL()) {
+    let r;
+    try {
+      r = await llamarFuncionMW('cancelarPedido', { pedidoId: pedido.id, motivo: texto });
+    } catch (error) {
+      return { ok: false, error: error.message };
+    }
+    _notificarEquipoPedidos(`${pedido.personaNombre} canceló su pedido (${_montoTexto(pedido.total)}, ${r.piezas} pieza${r.piezas === 1 ? '' : 's'})${texto ? `: ${texto}` : ''}. Las piezas regresaron al catálogo; si ya estaban en su bolsita, regrésalas a su lugar.`, pedido.personaNombre);
+    return { ok: true, piezas: r.piezas };
+  }
+  const ref = dbFirestore.collection(PEDIDOS_PAGADOS_COLECCION).doc(pedido.id);
   let piezas = [];
   try {
     const ok = await dbFirestore.runTransaction(async (tx) => {

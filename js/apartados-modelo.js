@@ -751,6 +751,25 @@ function cambiarVencimientoVentana(ventana, { modo, fechaISO }, empleado) {
 // mientras se llenaba el formulario), no crea nada y regresa el error.
 async function agregarPiezaAVentana(ventana, datosPieza, empleado) {
 
+  // Emprendedora/Líder: lo hace el servidor (functions/stock-pedidos.js →
+  // apartarPieza): revisa existencia, la descuenta y guarda la pieza en su
+  // ventana en una sola transacción, con el precio del catálogo.
+  if (typeof usaServidorEL === 'function' && usaServidorEL()) {
+    try {
+      const pieza = crearApartadoPieza({ ...datosPieza });
+      const r = await llamarFuncionMW('apartarPieza', { ventanaId: ventana.id, ventanaNueva: JSON.parse(JSON.stringify(ventana)), pieza });
+      if (typeof aceptarVentanaDelServidor === 'function') aceptarVentanaDelServidor(r.ventana, ventana);
+      if (typeof actualizarVarianteEnCacheLocal === 'function') {
+        const actual = typeof obtenerCatalogoStaffStorage === 'function' ? obtenerCatalogoStaffStorage().find(p => p.id === datosPieza.productoId) : null;
+        const v = actual && actual.variantes ? actual.variantes.find(x => x.id === datosPieza.varianteId) : null;
+        if (v) actualizarVarianteEnCacheLocal(datosPieza.productoId, datosPieza.varianteId, Math.max(0, (Number(v.stock) || 0) - 1));
+      }
+      return { ok: true, pieza: r.pieza };
+    } catch (error) {
+      return { ok: false, error: error.message };
+    }
+  }
+
   if (typeof descontarStockVariante === 'function') {
     const resultado = await descontarStockVariante(datosPieza.productoId, datosPieza.varianteId);
     if (!resultado.ok) return { ok: false, error: resultado.error };
