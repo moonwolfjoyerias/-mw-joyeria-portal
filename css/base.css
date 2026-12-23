@@ -1060,6 +1060,15 @@ a:hover { color: var(--mw-gold); }
   filter: none;
 }
 
+.novedad-figura { text-decoration: none; color: inherit; }
+a.novedad-figura:focus-visible { outline: 2px solid var(--mw-purple, #5E1A8A); outline-offset: 3px; }
+@media (hover: hover) and (pointer: fine) {
+  a.novedad-figura { transition: transform 200ms cubic-bezier(0.23, 1, 0.32, 1); }
+  a.novedad-figura:hover { transform: translateY(-2px); }
+}
+a.novedad-figura:active { transform: scale(0.98); }
+@media (prefers-reduced-motion: reduce) { a.novedad-figura { transition: none; } a.novedad-figura:hover, a.novedad-figura:active { transform: none; } }
+
 .novedad-figura figcaption { padding: 0.5rem 0.8rem 0.6rem; display: flex; flex-direction: column; gap: 0.1rem; }
 
 .novedad-nombre { font-size: 0.88rem; font-weight: 600; color: var(--mw-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

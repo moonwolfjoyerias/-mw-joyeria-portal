@@ -138,12 +138,69 @@ function cumpleCompraPersonalRangoLider(rangoKey, p1, p2, montoRequerido) {
   return { cumple: valorComparado >= montoRequerido, soloUnPeriodo };
 }
 
+// Requisito de un rango: el de Configuración de Admin (rango_{key}_personas,
+// _produccion, _compra, _calificado) si existe; si no, el de RANGOS_MW.
+function requisitoRangoLider(rango, campo, parametro) {
+  const v = typeof obtenerValorVigente === 'function' ? obtenerValorVigente('rango', `${rango.key}_${parametro}`) : undefined;
+  return typeof v === 'number' && Number.isFinite(v) ? v : rango[campo];
+}
+
+// Barras de "Para llegar a {siguiente}": cuánto lleva (los mismos números
+// de las tarjetas de abajo, misStatsLider) contra lo que pide el rango.
+// Solo muestra; no cambia ningún cálculo de rango ni de comisiones.
+function barrasRangoLider(siguiente, stats) {
+  const pide = {
+    personas: requisitoRangoLider(siguiente, 'personas', 'personas'),
+    produccion: requisitoRangoLider(siguiente, 'produccion', 'produccion'),
+    compra: requisitoRangoLider(siguiente, 'compra', 'compra'),
+    calificado: requisitoRangoLider(siguiente, 'calificado', 'calificado')
+  };
+  const compra = cumpleCompraPersonalRangoLider(siguiente.key, stats.compraPersonalPeriodo1 || 0, stats.compraPersonalPeriodo2 || 0, pide.compra);
+  const compraLleva = compra.soloUnPeriodo
+    ? Math.max(stats.compraPersonalPeriodo1 || 0, stats.compraPersonalPeriodo2 || 0)
+    : Math.min(stats.compraPersonalPeriodo1 || 0, stats.compraPersonalPeriodo2 || 0);
+  const num = n => Math.round(n).toLocaleString('es-MX');
+  return [
+    { etiqueta: 'Personas activas', lleva: stats.personasActivas || 0, pide: pide.personas, texto: (a, b) => `${num(a)} de ${num(b)}` },
+    { etiqueta: 'Producción grupal', lleva: stats.produccionGrupalMes || 0, pide: pide.produccion, texto: (a, b) => `${num(a)} de ${num(b)} puntos` },
+    { etiqueta: 'Compra personal', lleva: compraLleva, pide: pide.compra, texto: (a, b) => `$${num(a)} de $${num(b)}` },
+    { etiqueta: 'Equipo calificado', lleva: stats.personasCalificadas || 0, pide: pide.calificado, texto: (a, b) => `${num(a)} de ${num(b)}` }
+  ].filter(b => b.pide > 0).map(b => ({ ...b, cumple: b.lleva >= b.pide, pct: Math.min(100, Math.round((b.lleva / b.pide) * 100)) }));
+}
+
 function renderRankHero() {
   const idx = idxRango(miRangoActualKeyLider());
   const rango = RANGOS_MW[idx];
-  setText('rankHeroLabel', rango.label.toUpperCase());
+  const sinRango = rango.key === 'sin_rango';
   const esUltimo = idx === RANGOS_MW.length - 1;
-  setText('rankHeroNote', esUltimo ? '¡Has alcanzado el rango más alto!' : '¡Vas por un camino incréible!');
+  const siguiente = esUltimo ? null : RANGOS_MW[idx + 1];
+  setText('rankHeroLabel', sinRango ? 'Aún sin rango' : rango.label);
+  setText('rankHeroNote', sinRango && siguiente ? `Tu primera meta: ${siguiente.label}` : '');
+  const hero = document.getElementById('rankHero');
+  if (hero) hero.classList.toggle('rank-hero--sin-rango', sinRango);
+
+  const meta = document.getElementById('rankHeroMeta');
+  if (!meta) return;
+  if (!siguiente) {
+    meta.innerHTML = `<p class="rh-cima">¡Estás en el rango más alto!</p>`;
+    return;
+  }
+  const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const barras = barrasRangoLider(siguiente, misStatsLider());
+  meta.innerHTML = `
+    <p class="rh-meta-titulo">Para llegar a <strong>${esc(siguiente.label)}</strong> te falta:</p>
+    <ul class="rh-barras">
+      ${barras.map(b => `
+        <li class="rh-barra${b.cumple ? ' cumple' : ''}">
+          <div class="rh-barra-fila">
+            <span class="rh-barra-etiqueta">${b.cumple ? '<span class="rh-ok" aria-hidden="true">✓</span>' : ''}${esc(b.etiqueta)}</span>
+            <span class="rh-barra-valor">${esc(b.texto(b.lleva, b.pide))}</span>
+          </div>
+          <div class="rh-barra-pista" role="progressbar" aria-label="${esc(b.etiqueta)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${b.pct}">
+            <span style="width:${b.pct}%"></span>
+          </div>
+        </li>`).join('')}
+    </ul>`;
 }
 
 function renderStatCards() {

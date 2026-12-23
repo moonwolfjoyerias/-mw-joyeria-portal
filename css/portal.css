@@ -431,9 +431,30 @@
 
 .rank-badge-circle svg { width: 34px; height: 34px; color: var(--mw-gold); }
 
-.rank-hero-photo { width: 220px; height: 110px; border-radius: var(--radius-sm); background: linear-gradient(155deg, var(--mw-lilac-soft), var(--mw-cream), var(--mw-gold-soft)); flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
+.rank-hero-left { flex: 0 1 auto; min-width: 0; }
+.rank-hero-text h2 { font-family: var(--font-heading); }
+.rank-hero--sin-rango .rank-hero-text h2 { font-size: 1.6rem; }
+.rank-hero-text .rh-note:empty { display: none; }
+.rank-hero--sin-rango .rh-note { color: var(--mw-purple); font-weight: 500; }
 
-.rank-hero-photo img { width: 24%; opacity: 0.18; filter: saturate(0) brightness(0) invert(15%) sepia(45%) saturate(1000%) hue-rotate(240deg); }
+/* Derecha: lo que le falta para el siguiente rango (js/lider.js → renderRankHero). */
+.rank-hero-meta { flex: 1 1 340px; max-width: 520px; min-width: 0; font-family: var(--font-body); }
+.rh-meta-titulo { margin: 0 0 0.7rem; font-size: 0.92rem; color: var(--mw-text); }
+.rh-meta-titulo strong { color: var(--mw-purple); font-weight: 600; }
+.rh-barras { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.65rem; }
+.rh-barra-fila { display: flex; justify-content: space-between; align-items: baseline; gap: 0.8rem; font-size: 0.84rem; margin-bottom: 0.3rem; }
+.rh-barra-etiqueta { color: var(--mw-text); font-weight: 500; display: inline-flex; align-items: center; gap: 0.35rem; }
+.rh-barra-valor { color: var(--mw-text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rh-barra-pista { height: 8px; border-radius: 999px; background: #EFE6F5; overflow: hidden; }
+.rh-barra-pista span { display: block; height: 100%; border-radius: inherit; background: #5E1A8A; }
+.rh-barra.cumple .rh-barra-pista span { background: #CB924F; }
+.rh-barra.cumple .rh-barra-valor { color: #8A5A0A; }
+.rh-ok { color: #CB924F; font-weight: 700; }
+.rh-cima { margin: 0; font-family: var(--font-heading); font-size: 1.15rem; color: var(--mw-purple); }
+:root[data-theme="dark"] .rh-barra-pista { background: rgba(255, 255, 255, 0.12); }
+:root[data-theme="dark"] .rh-barra-pista span { background: #B597E5; }
+:root[data-theme="dark"] .rh-meta-titulo strong, :root[data-theme="dark"] .rh-cima, :root[data-theme="dark"] .rank-hero--sin-rango .rh-note { color: #C5ABF6; }
+:root[data-theme="dark"] .rh-barra.cumple .rh-barra-valor { color: #E2B985; }
 
 .rank-progress-section { display: grid; grid-template-columns: 1fr 300px; gap: 1.5rem; margin-bottom: 1.8rem; align-items: start; }
 
@@ -478,7 +499,11 @@
 }
 
 @media (max-width: 900px) {
-  .rank-hero-photo { width: 100%; }
+  .rank-hero-meta { flex-basis: auto; width: 100%; max-width: none; }
+}
+
+@media (max-width: 620px) {
+  .rank-hero { padding: 1.2rem 1.1rem; }
 }
 
 @media (max-width: 620px) {
