@@ -145,29 +145,6 @@ function requisitoRangoLider(rango, campo, parametro) {
   return typeof v === 'number' && Number.isFinite(v) ? v : rango[campo];
 }
 
-// Barras de "Para llegar a {siguiente}": cuánto lleva (los mismos números
-// de las tarjetas de abajo, misStatsLider) contra lo que pide el rango.
-// Solo muestra; no cambia ningún cálculo de rango ni de comisiones.
-function barrasRangoLider(siguiente, stats) {
-  const pide = {
-    personas: requisitoRangoLider(siguiente, 'personas', 'personas'),
-    produccion: requisitoRangoLider(siguiente, 'produccion', 'produccion'),
-    compra: requisitoRangoLider(siguiente, 'compra', 'compra'),
-    calificado: requisitoRangoLider(siguiente, 'calificado', 'calificado')
-  };
-  const compra = cumpleCompraPersonalRangoLider(siguiente.key, stats.compraPersonalPeriodo1 || 0, stats.compraPersonalPeriodo2 || 0, pide.compra);
-  const compraLleva = compra.soloUnPeriodo
-    ? Math.max(stats.compraPersonalPeriodo1 || 0, stats.compraPersonalPeriodo2 || 0)
-    : Math.min(stats.compraPersonalPeriodo1 || 0, stats.compraPersonalPeriodo2 || 0);
-  const num = n => Math.round(n).toLocaleString('es-MX');
-  return [
-    { etiqueta: 'Personas activas', lleva: stats.personasActivas || 0, pide: pide.personas, texto: (a, b) => `${num(a)} de ${num(b)}` },
-    { etiqueta: 'Producción grupal', lleva: stats.produccionGrupalMes || 0, pide: pide.produccion, texto: (a, b) => `${num(a)} de ${num(b)} puntos` },
-    { etiqueta: 'Compra personal', lleva: compraLleva, pide: pide.compra, texto: (a, b) => `$${num(a)} de $${num(b)}` },
-    { etiqueta: 'Equipo calificado', lleva: stats.personasCalificadas || 0, pide: pide.calificado, texto: (a, b) => `${num(a)} de ${num(b)}` }
-  ].filter(b => b.pide > 0).map(b => ({ ...b, cumple: b.lleva >= b.pide, pct: Math.min(100, Math.round((b.lleva / b.pide) * 100)) }));
-}
-
 function renderRankHero() {
   const idx = idxRango(miRangoActualKeyLider());
   const rango = RANGOS_MW[idx];
@@ -175,40 +152,50 @@ function renderRankHero() {
   const esUltimo = idx === RANGOS_MW.length - 1;
   const siguiente = esUltimo ? null : RANGOS_MW[idx + 1];
   setText('rankHeroLabel', sinRango ? 'Aún sin rango' : rango.label);
-  setText('rankHeroNote', sinRango && siguiente ? `Tu primera meta: ${siguiente.label}` : '');
+  setText('rankHeroNote', siguiente
+    ? `${sinRango ? 'Tu primera meta' : 'Siguiente meta'}: ${siguiente.label}`
+    : 'Estás en el rango más alto');
   const hero = document.getElementById('rankHero');
   if (hero) hero.classList.toggle('rank-hero--sin-rango', sinRango);
+}
 
-  const meta = document.getElementById('rankHeroMeta');
-  if (!meta) return;
-  if (!siguiente) {
-    meta.innerHTML = `<p class="rh-cima">¡Estás en el rango más alto!</p>`;
-    return;
-  }
-  const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-  const barras = barrasRangoLider(siguiente, misStatsLider());
-  meta.innerHTML = `
-    <p class="rh-meta-titulo">Para llegar a <strong>${esc(siguiente.label)}</strong> te falta:</p>
-    <ul class="rh-barras">
-      ${barras.map(b => `
-        <li class="rh-barra${b.cumple ? ' cumple' : ''}">
-          <div class="rh-barra-fila">
-            <span class="rh-barra-etiqueta">${b.cumple ? '<span class="rh-ok" aria-hidden="true">✓</span>' : ''}${esc(b.etiqueta)}</span>
-            <span class="rh-barra-valor">${esc(b.texto(b.lleva, b.pide))}</span>
-          </div>
-          <div class="rh-barra-pista" role="progressbar" aria-label="${esc(b.etiqueta)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${b.pct}">
-            <span style="width:${b.pct}%"></span>
-          </div>
-        </li>`).join('')}
-    </ul>`;
+// Texto único de la compra personal (mismo en la tarjeta y en la lista de
+// requisitos): Plata y Oro la piden en cada periodo; Diamante y Corona
+// solo en el periodo de consolidación.
+function textoPeriodoCompraLider(rangoKey) {
+  return rangoKey === 'diamante' || rangoKey === 'corona' ? 'en el periodo de consolidación' : 'en cada periodo';
+}
+
+// Tarjeta "Compra personal": lo que lleva ESTE periodo contra lo que pide
+// el siguiente rango (o el suyo, si ya está en el más alto).
+function datosCompraPersonalLider(stats, idx, subPeriodo) {
+  const meta = RANGOS_MW[Math.min(idx + 1, RANGOS_MW.length - 1)];
+  const lleva = subPeriodo === 'p2' ? (stats.compraPersonalPeriodo2 || 0) : (stats.compraPersonalPeriodo1 || 0);
+  return { lleva, pide: requisitoRangoLider(meta, 'compra', 'compra'), meta, mantener: idx === RANGOS_MW.length - 1 };
 }
 
 function renderStatCards() {
-  const { personasActivas, produccionGrupalMes, personasCalificadas } = misStatsLider();
+  const stats = misStatsLider();
+  const { personasActivas, produccionGrupalMes, personasCalificadas } = stats;
   setText('statPersonas', personasActivas);
   setText('statProduccion', fmtPuntos(produccionGrupalMes));
   setText('statCalificado', personasCalificadas);
-  setText('statRango', RANGOS_MW[idxRango(miRangoActualKeyLider())].label.toUpperCase());
+  const subPeriodo = typeof subPeriodoActualComprasModelo === 'function' ? subPeriodoActualComprasModelo() : (new Date().getDate() <= 15 ? 'p1' : 'p2');
+  const c = datosCompraPersonalLider(stats, idxRango(miRangoActualKeyLider()), subPeriodo);
+  setText('statCompra', fmtMoney(Math.round(c.lleva)));
+  setText('statCompraMeta', `de ${fmtMoney(c.pide)} ${c.mantener ? 'para mantener' : 'para'} ${c.meta.label}, ${textoPeriodoCompraLider(c.meta.key)}`);
+}
+
+// Estado de cada punto de la línea Sin Rango → … → Corona según el rango
+// que la persona TIENE (no según la producción): ✓ solo en los ya
+// alcanzados, la meta resaltada y los demás vacíos.
+function estadosLineaRangos(idxActual, total) {
+  return Array.from({ length: total }, (_, i) => {
+    if (i === 0 && idxActual === 0) return 'actual';
+    if (i <= idxActual) return 'alcanzado';
+    if (i === idxActual + 1) return 'meta';
+    return 'pendiente';
+  });
 }
 
 function renderProgresoRango() {
@@ -219,22 +206,29 @@ function renderProgresoRango() {
 
   // Línea de tiempo (todos los rangos, avance según producción grupal acumulada)
   const nodesWrap = document.getElementById('rankNodes');
-  nodesWrap.innerHTML = RANGOS_MW.map(r => {
-    const alcanzado = produccionGrupalMes >= r.produccion;
-    return `
-      <div class="timeline-node ${alcanzado ? 'reached' : ''}">
-        <div class="node-circle">
-          ${alcanzado
-            ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>'
-            : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="4"/></svg>'}
-        </div>
+  const estados = estadosLineaRangos(idxActual, RANGOS_MW.length);
+  const iconos = {
+    alcanzado: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>',
+    actual: '<svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><circle cx="12" cy="12" r="4.5"/></svg>',
+    meta: '<svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M12 2l1.9 6.1L20 10l-6.1 1.9L12 18l-1.9-6.1L4 10l6.1-1.9L12 2z"/></svg>',
+    pendiente: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="4"/></svg>'
+  };
+  const clases = { alcanzado: 'reached', actual: 'current', meta: 'goal', pendiente: '' };
+  nodesWrap.innerHTML = RANGOS_MW.map((r, i) => `
+      <div class="timeline-node ${clases[estados[i]]}">
+        <div class="node-circle">${iconos[estados[i]]}</div>
         <span class="node-label">${r.label}<br>${fmtPuntos(r.produccion)}</span>
+        ${estados[i] === 'meta' ? '<span class="node-tag">Tu meta</span>' : ''}
       </div>
-    `;
-  }).join('');
+    `).join('');
 
-  const maxProduccion = RANGOS_MW[RANGOS_MW.length - 1].produccion;
-  const pctFill = Math.min(100, (produccionGrupalMes / maxProduccion) * 100);
+  // La barra llega al rango que tiene y avanza dentro del tramo hacia la
+  // meta según su producción grupal (solo dibujo; no cambia el rango).
+  const tramo = 100 / (RANGOS_MW.length - 1);
+  const avanceTramo = siguiente && siguiente.produccion > RANGOS_MW[idxActual].produccion
+    ? Math.max(0, Math.min(1, (produccionGrupalMes - RANGOS_MW[idxActual].produccion) / (siguiente.produccion - RANGOS_MW[idxActual].produccion)))
+    : 0;
+  const pctFill = Math.min(100, idxActual * tramo + avanceTramo * tramo * 0.95);
   document.getElementById('rankFill').style.width = `${pctFill}%`;
 
   const tituloProgreso = document.getElementById('progresoTitulo');
@@ -252,6 +246,8 @@ function renderProgresoRango() {
 
   // Checklist de los otros 3 requisitos, comparados contra el SIGUIENTE rango
   const checklist = document.getElementById('rankChecklist');
+  // En el rango más alto no hay "Siguiente rango": se oculta el panel.
+  document.getElementById('progresoRango')?.classList.toggle('sin-siguiente', !siguiente);
   if (!siguiente) {
     checklist.innerHTML = '';
     return;
@@ -265,7 +261,7 @@ function renderProgresoRango() {
       valores: `${personasActivas} / ${siguiente.personas}`,
     },
     {
-      label: compra.soloUnPeriodo ? 'Compra personal (periodo de consolidación)' : 'Compra personal (ambos periodos)',
+      label: `Compra personal (${textoPeriodoCompraLider(siguiente.key)})`,
       cumple: compra.cumple,
       valores: `${fmtMoney(compraPersonalPeriodo1)} y ${fmtMoney(compraPersonalPeriodo2)} / ${fmtMoney(siguiente.compra)}`,
     },

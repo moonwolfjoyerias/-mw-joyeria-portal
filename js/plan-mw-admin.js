@@ -151,7 +151,7 @@ function calcularAscensoRango(persona, mesKey) {
 
   const items = [
     { label: 'Personas activas', cumple: personasActivas >= siguiente.personas, valores: `${personasActivas} / ${siguiente.personas}`, ratio: siguiente.personas ? personasActivas / siguiente.personas : 1, faltante: Math.max(0, siguiente.personas - personasActivas), unidad: 'personas' },
-    { label: compra.soloUnPeriodo ? 'Compra personal (periodo de consolidación)' : 'Compra personal (ambos periodos)', cumple: compra.cumple, valores: `$${formatearDineroPersonas(compraPersonalPeriodo1)} y $${formatearDineroPersonas(compraPersonalPeriodo2)} / $${formatearDineroPersonas(siguiente.compra)}`, ratio: siguiente.compra ? compra.valorComparado / siguiente.compra : 1, faltante: Math.max(0, siguiente.compra - compra.valorComparado), unidad: 'dinero' },
+    { label: compra.soloUnPeriodo ? 'Compra personal (en el periodo de consolidación)' : 'Compra personal (en cada periodo)', cumple: compra.cumple, valores: `$${formatearDineroPersonas(compraPersonalPeriodo1)} y $${formatearDineroPersonas(compraPersonalPeriodo2)} / $${formatearDineroPersonas(siguiente.compra)}`, ratio: siguiente.compra ? compra.valorComparado / siguiente.compra : 1, faltante: Math.max(0, siguiente.compra - compra.valorComparado), unidad: 'dinero' },
     { label: 'Equipo calificado', cumple: personasCalificadas >= siguiente.calificado, valores: `${personasCalificadas} / ${siguiente.calificado} personas`, ratio: siguiente.calificado ? personasCalificadas / siguiente.calificado : 1, faltante: Math.max(0, siguiente.calificado - personasCalificadas), unidad: 'personas_calificadas' },
     { label: 'Producción grupal', cumple: produccionEvaluada >= siguiente.produccion, valores: `${formatearDineroPersonas(produccionEvaluada)} / ${formatearDineroPersonas(siguiente.produccion)} puntos`, ratio: siguiente.produccion ? produccionEvaluada / siguiente.produccion : 1, faltante: Math.max(0, siguiente.produccion - produccionEvaluada), unidad: 'puntos' }
   ];
@@ -196,7 +196,7 @@ function calcularCumpleRangoActual(persona, periodoKey) {
 
   const items = [
     { label: 'Personas activas', cumple: personasActivas >= rangoConfigurado.personas, valores: `${personasActivas} / ${rangoConfigurado.personas}` },
-    { label: compra.soloUnPeriodo ? 'Compra personal (periodo de consolidación)' : 'Compra personal (ambos periodos)', cumple: compra.cumple, valores: `$${formatearDineroPersonas(compraPersonalPeriodo1)} y $${formatearDineroPersonas(compraPersonalPeriodo2)} / $${formatearDineroPersonas(rangoConfigurado.compra)}` },
+    { label: compra.soloUnPeriodo ? 'Compra personal (en el periodo de consolidación)' : 'Compra personal (en cada periodo)', cumple: compra.cumple, valores: `$${formatearDineroPersonas(compraPersonalPeriodo1)} y $${formatearDineroPersonas(compraPersonalPeriodo2)} / $${formatearDineroPersonas(rangoConfigurado.compra)}` },
     { label: 'Equipo calificado', cumple: personasCalificadas >= rangoConfigurado.calificado, valores: `${personasCalificadas} / ${rangoConfigurado.calificado} personas` },
     { label: 'Producción grupal', cumple: produccionEvaluada >= rangoConfigurado.produccion, valores: `${formatearDineroPersonas(produccionEvaluada)} / ${formatearDineroPersonas(rangoConfigurado.produccion)} puntos` }
   ];

@@ -437,24 +437,31 @@
 .rank-hero-text .rh-note:empty { display: none; }
 .rank-hero--sin-rango .rh-note { color: var(--mw-purple); font-weight: 500; }
 
-/* Derecha: lo que le falta para el siguiente rango (js/lider.js → renderRankHero). */
-.rank-hero-meta { flex: 1 1 340px; max-width: 520px; min-width: 0; font-family: var(--font-body); }
-.rh-meta-titulo { margin: 0 0 0.7rem; font-size: 0.92rem; color: var(--mw-text); }
-.rh-meta-titulo strong { color: var(--mw-purple); font-weight: 600; }
-.rh-barras { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.65rem; }
-.rh-barra-fila { display: flex; justify-content: space-between; align-items: baseline; gap: 0.8rem; font-size: 0.84rem; margin-bottom: 0.3rem; }
-.rh-barra-etiqueta { color: var(--mw-text); font-weight: 500; display: inline-flex; align-items: center; gap: 0.35rem; }
-.rh-barra-valor { color: var(--mw-text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.rh-barra-pista { height: 8px; border-radius: 999px; background: #EFE6F5; overflow: hidden; }
-.rh-barra-pista span { display: block; height: 100%; border-radius: inherit; background: #5E1A8A; }
-.rh-barra.cumple .rh-barra-pista span { background: #CB924F; }
-.rh-barra.cumple .rh-barra-valor { color: #8A5A0A; }
-.rh-ok { color: #CB924F; font-weight: 700; }
-.rh-cima { margin: 0; font-family: var(--font-heading); font-size: 1.15rem; color: var(--mw-purple); }
-:root[data-theme="dark"] .rh-barra-pista { background: rgba(255, 255, 255, 0.12); }
-:root[data-theme="dark"] .rh-barra-pista span { background: #B597E5; }
-:root[data-theme="dark"] .rh-meta-titulo strong, :root[data-theme="dark"] .rh-cima, :root[data-theme="dark"] .rank-hero--sin-rango .rh-note { color: #C5ABF6; }
-:root[data-theme="dark"] .rh-barra.cumple .rh-barra-valor { color: #E2B985; }
+/* Derecha: enlace discreto que baja a "Progreso hacia {rango}". */
+.rank-hero { padding: 1.2rem 1.8rem; }
+.rank-badge-circle { width: 64px; height: 64px; }
+.rank-badge-circle svg { width: 28px; height: 28px; }
+.rank-hero-text h2 { font-size: 1.7rem; }
+.rank-hero-text .rh-note { font-size: 0.9rem; color: var(--mw-purple); font-weight: 500; }
+.rank-hero-link { flex-shrink: 0; display: inline-flex; align-items: center; gap: 0.35rem; min-height: 44px; padding: 0 0.2rem; font-family: var(--font-body); font-size: 0.88rem; font-weight: 500; color: var(--mw-purple); text-decoration: none; border-bottom: 1px solid transparent; transition: border-color 160ms ease, transform 160ms cubic-bezier(0.23, 1, 0.32, 1); }
+.rank-hero-link:active { transform: scale(0.97); }
+@media (hover: hover) and (pointer: fine) { .rank-hero-link:hover { border-bottom-color: #CB924F; } }
+#progresoRango { scroll-margin-top: 1.5rem; }
+:root[data-theme="dark"] .rank-hero-link, :root[data-theme="dark"] .rank-hero-text .rh-note { color: #C5ABF6; }
+
+/* Tarjeta "Compra personal": lo que pide el siguiente rango. */
+.stat-card .stat-meta { display: block; font-size: 0.78rem; color: var(--mw-text-muted); margin: -0.15rem 0 0.35rem; line-height: 1.35; }
+
+/* Línea de rangos: el rango que tiene (sin rango) y su meta. */
+.rank-progress-section.sin-siguiente { grid-template-columns: minmax(0, 1fr); }
+.rank-progress-section.sin-siguiente .next-rank-panel { display: none; }
+.rank-progress-section .timeline-node .node-label { word-break: normal; overflow-wrap: normal; }
+.timeline-node.current .node-circle { border-color: var(--mw-purple); color: var(--mw-purple); }
+.timeline-node.goal .node-circle { border-color: #CB924F; border-style: dashed; color: #CB924F; }
+.timeline-node.goal .node-label { font-weight: 600; }
+.timeline-node .node-tag { margin-top: 0.3rem; font-size: 0.62rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: #8A5A0A; background: var(--mw-gold-soft); padding: 0.15em 0.55em; border-radius: 999px; white-space: nowrap; }
+.timeline-dark .timeline-node.current .node-circle { border-color: #C5ABF6; color: #C5ABF6; }
+.timeline-dark .timeline-node.goal .node-label { color: #fff; }
 
 .rank-progress-section { display: grid; grid-template-columns: 1fr 300px; gap: 1.5rem; margin-bottom: 1.8rem; align-items: start; }
 
@@ -494,16 +501,14 @@
   .stat-cards.cols-4 { grid-template-columns: repeat(2, 1fr); }
 }
 
-@media (max-width: 900px) {
-  .rank-hero { flex-direction: column; align-items: flex-start; }
-}
-
-@media (max-width: 900px) {
-  .rank-hero-meta { flex-basis: auto; width: 100%; max-width: none; }
-}
-
 @media (max-width: 620px) {
-  .rank-hero { padding: 1.2rem 1.1rem; }
+  .rank-hero { flex-direction: column; align-items: flex-start; gap: 0.4rem; padding: 1.1rem 1.1rem 0.6rem; }
+  .rank-badge-circle { width: 54px; height: 54px; }
+  .rank-hero-text h2 { font-size: 1.45rem; }
+  .rank-hero-link { padding-left: calc(54px + 1.2rem); }
+  #rankChecklist .check-item { flex-wrap: wrap; row-gap: 0.15rem; }
+  #rankChecklist .check-label { flex: 1 1 calc(100% - 22px - 0.7rem); }
+  #rankChecklist .check-values { margin-left: calc(22px + 0.7rem); white-space: normal; }
 }
 
 @media (max-width: 620px) {

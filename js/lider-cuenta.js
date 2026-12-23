@@ -331,7 +331,7 @@ function renderProgresoRangoCuenta() {
     const compra = cumpleCompraPersonalRangoCuenta(siguiente.key, compraPersonalPeriodo1, compraPersonalPeriodo2, siguiente.compra);
     const items = [
       { label: 'Personas activas (al mes)', cumple: personasActivas >= siguiente.personas, valores: `${personasActivas} / ${siguiente.personas}`, detalle: stats.activasP1 != null ? `P1: ${stats.activasP1} · P2: ${stats.activasP2}` : '' },
-      { label: compra.soloUnPeriodo ? 'Compra personal (periodo de consolidación)' : 'Compra personal (ambos periodos)', cumple: compra.cumple, valores: `${fmtMoney(compraPersonalPeriodo1)} y ${fmtMoney(compraPersonalPeriodo2)} / ${fmtMoney(siguiente.compra)}` },
+      { label: compra.soloUnPeriodo ? 'Compra personal (en el periodo de consolidación)' : 'Compra personal (en cada periodo)', cumple: compra.cumple, valores: `${fmtMoney(compraPersonalPeriodo1)} y ${fmtMoney(compraPersonalPeriodo2)} / ${fmtMoney(siguiente.compra)}` },
       { label: 'Equipo calificado (en cada periodo)', cumple: personasCalificadas >= siguiente.calificado, valores: `${personasCalificadas} / ${siguiente.calificado} personas`, detalle: stats.calificadasP1 != null ? `P1: ${stats.calificadasP1} · P2: ${stats.calificadasP2}` : '' },
     ];
     document.getElementById('cuentaChecklist').innerHTML = items.map(it => `
