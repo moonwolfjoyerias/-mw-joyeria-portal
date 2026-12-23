@@ -5165,3 +5165,6 @@ img[src*="#mwfoto="] { background: var(--mw-lilac-soft); }
 .catalog-empty.sin-resultados-busqueda { gap: 0.6rem; }
 .catalog-empty.sin-resultados-busqueda strong { color: var(--mw-accent-text, #5E1A8A); font-size: 1.02rem; text-wrap: balance; }
 .catalog-empty.sin-resultados-busqueda .btn { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; margin-top: 0.4rem; }
+
+/* Mi equipo: las cuentas dadas de baja van juntas y sin nombre (sus puntos siguen contando) */
+.lm-fila.lm-bajas .lm-nombre { font-style: italic; color: var(--mw-texto-suave, #6b6375); }

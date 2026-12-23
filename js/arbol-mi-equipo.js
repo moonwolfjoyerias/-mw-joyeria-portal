@@ -21,6 +21,9 @@
   const puntos = (m, k) => A().puntos(m, k);
   const conLinea = id => A().conLinea(id);
   const hijosDe = () => A().hijosDe();
+  // Cuentas dadas de baja (marca que pone BRILLO en el resumen): no se muestran en el árbol ni en
+  // las listas, pero sus puntos siguen contando igual en líneas, rango y comisiones.
+  const esBaja = m => !!(m && m.baja === true);
   const mesesConPuntos = () => A().mesesConPuntos();
   const rangoDelMes = (id, k) => A().rangoDelMes(id, k);
   const comisionesDelMes = (id, k) => A().comisionesDelMes(id, k);
@@ -59,7 +62,7 @@
     const p = puntos(yo, mk);
     const total = p.p1 + p.p2;
     const prof = conLinea(yo.id);
-    const equipo = prof.size - 1;
+    const equipo = A().miembros.filter(m => prof.has(m.id) && m.id !== yo.id && !esBaja(m)).length;
     const r = rangoDelMes(yo.id, mk);
     const vig = comisionesDelMes(yo.id, mk);
     el.innerHTML = `
@@ -94,12 +97,16 @@
 
   function arbolHtml() {
     const h = hijosDe();
+    const prof = conLinea(yo.id);
+    // Hijas visibles: si una está dada de baja, en su lugar van sus hijas (solo en la vista).
+    const visibles = id => (h.get(id) || []).flatMap(x => (esBaja(x) ? visibles(x.id) : [x]));
     const nodo = (m, d) => {
       const p = puntos(m, mk);
-      const hs = (h.get(m.id) || []).slice().sort((a, b) => a.fullName.localeCompare(b.fullName));
-      const html = `<div class="org-node ${d === 0 ? 'self' : `lvl-${((d - 1) % 5) + 1}`}" data-nombre="${esc(normalizar(m.fullName))}">
+      const linea = d === 0 ? 0 : prof.get(m.id) || d;
+      const hs = visibles(m.id).slice().sort((a, b) => a.fullName.localeCompare(b.fullName));
+      const html = `<div class="org-node ${d === 0 ? 'self' : `lvl-${((linea - 1) % 5) + 1}`}" data-nombre="${esc(normalizar(m.fullName))}">
         <span class="on-name">${esc(m.fullName)}</span>
-        <span class="on-tag">${d === 0 ? 'Tú' : `Línea ${d}`}</span>
+        <span class="on-tag">${d === 0 ? 'Tú' : `Línea ${linea}`}</span>
         <span class="on-points">P1 ${pts(p.p1)} · P2 ${pts(p.p2)}</span></div>`;
       return hs.length ? `<li>${html}<ul>${hs.map(x => nodo(x, d + 1)).join('')}</ul></li>` : `<li>${html}</li>`;
     };
@@ -162,6 +169,8 @@
     A().miembros.forEach(m => { const d = prof.get(m.id); if (!d) return; if (!niveles.has(d)) niveles.set(d, []); niveles.get(d).push(m); });
     return niveles;
   }
+  const visiblesDe = lista => (lista || []).filter(m => !esBaja(m));
+  const bajasDe = lista => (lista || []).filter(esBaja);
 
   // Tarjetas "Línea 1…N" de Mi equipo (líderes): el resumen por línea del árbol.
   function pintarLineas() {
@@ -169,7 +178,7 @@
     if (!grid) return;
     if (!yo) { grid.innerHTML = ''; return; }
     const niveles = nivelesDeYo();
-    const totalPersonas = Array.from(niveles.values()).reduce((suma, lista) => suma + lista.length, 0);
+    const totalPersonas = Array.from(niveles.values()).reduce((suma, lista) => suma + visiblesDe(lista).length, 0);
     const totalEl = document.getElementById('totalPersonasArbol');
     if (totalEl) totalEl.textContent = pts(totalPersonas);
     const maximo = Math.max(5, ...Array.from(niveles.keys()));
@@ -179,7 +188,7 @@
       return `<button type="button" class="team-level-card" style="text-align:left; cursor:pointer; width:100%;" data-linea="${d}">
         <div class="icon-circle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="8" r="3.5"/><path d="M4 20c0-4 4-6 8-6s8 2 8 6"/></svg></div>
         <h4>Línea ${d}</h4>
-        <span class="tl-count">${lista.length}</span>
+        <span class="tl-count">${visiblesDe(lista).length}</span>
         <span class="tl-sub">Personas · ${pts(total)} pts · toca para ver</span>
       </button>`;
     }).join('');
@@ -201,10 +210,13 @@
   };
   const iniciales = n => nombreBonito(n).split(' ').filter(w => !/\d/.test(w) && !MENORES.has(w)).slice(0, 2).map(w => w[0]).join('');
 
-  function bloqueLinea(d, lista, conTitulo) {
-    const filas = lista.map(m => Object.assign({ m }, puntos(m, mk))).map(f => Object.assign(f, { total: f.p1 + f.p2 }))
-      .sort((a, b) => b.total - a.total || a.m.fullName.localeCompare(b.m.fullName));
-    const total = filas.reduce((s, f) => s + f.total, 0);
+  function bloqueLinea(d, todas, conTitulo) {
+    const conPuntos = l => l.map(m => Object.assign({ m }, puntos(m, mk))).map(f => Object.assign(f, { total: f.p1 + f.p2 }));
+    const filas = conPuntos(visiblesDe(todas)).sort((a, b) => b.total - a.total || a.m.fullName.localeCompare(b.m.fullName));
+    // Las dadas de baja no se nombran, pero sus puntos siguen en el total de la línea.
+    const bajas = conPuntos(bajasDe(todas));
+    const sumar = (l, k) => l.reduce((s, f) => s + f[k], 0);
+    const total = sumar(filas, 'total') + sumar(bajas, 'total');
     const conCompra = filas.filter(f => f.total > 0).length;
     const maximo = Math.max(1, ...filas.map(f => f.total));
     const num = (v, clase) => `<span class="lm-num${v ? '' : ' cero'}${clase ? ' ' + clase : ''}">${pts(v)}</span>`;
@@ -228,7 +240,16 @@
             <span class="lm-cifra"><small>P2</small>${num(f.p2)}</span>
             <span class="lm-cifra"><small>Total</small>${num(f.total, 'total')}</span>
           </span>
-        </li>`).join('')}</ul>
+        </li>`).join('')}${bajas.length ? `
+        <li class="lm-fila lm-bajas">
+          <span class="lm-avatar" aria-hidden="true">·</span>
+          <span class="lm-persona"><span class="lm-nombre">${bajas.length === 1 ? 'Una cuenta dada de baja' : `${bajas.length} cuentas dadas de baja`}</span></span>
+          <span class="lm-cifras">
+            <span class="lm-cifra"><small>P1</small>${num(sumar(bajas, 'p1'))}</span>
+            <span class="lm-cifra"><small>P2</small>${num(sumar(bajas, 'p2'))}</span>
+            <span class="lm-cifra"><small>Total</small>${num(sumar(bajas, 'total'), 'total')}</span>
+          </span>
+        </li>` : ''}</ul>
     </section>`;
   }
 
@@ -283,10 +304,14 @@
     }
     if (!window.MWExcel) return;
     const prof = conLinea(yo.id);
-    const filas = A().miembros.filter(m => prof.has(m.id) && m.id !== yo.id)
+    const todas = A().miembros.filter(m => prof.has(m.id) && m.id !== yo.id);
+    const filas = todas.filter(m => !esBaja(m))
       .sort((a, b) => prof.get(a.id) - prof.get(b.id) || a.fullName.localeCompare(b.fullName))
       .map(m => { const p = puntos(m, mk); return [m.fullName, `Línea ${prof.get(m.id)}`, p.p1, p.p2, p.p1 + p.p2]; });
-    const suma = i => filas.reduce((s, f) => s + f[i], 0);
+    // Las dadas de baja van juntas y sin nombre: el TOTAL no cambia.
+    const bajas = todas.filter(esBaja).map(m => puntos(m, mk));
+    const filaBajas = bajas.length ? [[`Cuentas dadas de baja (${bajas.length})`, '', bajas.reduce((s, p) => s + p.p1, 0), bajas.reduce((s, p) => s + p.p2, 0), bajas.reduce((s, p) => s + p.p1 + p.p2, 0)]] : [];
+    const suma = i => filas.concat(filaBajas).reduce((s, f) => s + f[i], 0);
     const hoy = new Date().toLocaleDateString('es-MX', { day: '2-digit', month: 'long', year: 'numeric' });
     MWExcel.descargar({
       nombre: 'Equipo',
@@ -295,7 +320,7 @@
       filas: [
         ['Líder', yo.fullName], ['Mes consultado', etiquetaMes(mk)], ['Generado', hoy], ['Personas en el equipo', filas.length], [],
         ['Nombre completo', 'Línea', 'Puntos Periodo 1', 'Puntos Periodo 2', 'Total'],
-        ...filas, [], ['TOTAL', '', suma(2), suma(3), suma(4)]
+        ...filas, ...filaBajas, [], ['TOTAL', '', suma(2), suma(3), suma(4)]
       ]
     }, `equipo-${yo.fullName.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '-')}-${mk}.xlsx`);
   }
