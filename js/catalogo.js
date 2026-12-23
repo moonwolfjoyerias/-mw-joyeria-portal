@@ -462,7 +462,7 @@ function renderProductos(todos, firma) {
     return `
     <div class="catalog-product-card" data-producto="${p.id}">
       <div class="cp-photo" data-detalle="${p.id}" role="button" tabindex="0" aria-label="Ver detalles: ${escapeAttribute(p.nombre)}">
-        <img loading="lazy" decoding="async" src="${fotoProducto}" alt="${escapeAttribute(p.nombre)}" class="${fotoGenerica ? 'foto-generica' : ''}">
+        <img loading="lazy" decoding="async" width="360" height="360" src="${fotoProducto}" alt="${escapeAttribute(p.nombre)}" class="${fotoGenerica ? 'foto-generica' : ''}">
       </div>
       <div class="cp-body">
         <h4>${escapeHTMLCatalogoVariantes(p.nombre)}</h4>
@@ -619,6 +619,7 @@ function abrirModalDetalleProducto(productoId) {
 
   const producto = obtenerCatalogoReal().find(p => p.id === productoId);
   if (!producto) return;
+  const puedeCompartir = !!window.MWCompartirPieza || typeof cargarHerramientaMW === 'function';
 
   const disponibles = variantesDisponibles(producto);
   const material = MATERIALES.find(m => m.key === producto.material)?.label || producto.material || '';
@@ -673,9 +674,9 @@ function abrirModalDetalleProducto(productoId) {
             </select>
           </div>
         ` : `<p class="modal-sub">Ya no hay existencia de esta pieza.</p>`}
-        ${window.MWCompartirPieza ? `<p class="detalle-ayuda">Al compartir por WhatsApp, la imagen lleva solo el precio etiqueta.</p>` : ''}
+        ${puedeCompartir ? `<p class="detalle-ayuda">Al compartir por WhatsApp, la imagen lleva solo el precio etiqueta.</p>` : ''}
         <div class="detalle-acciones">
-          ${window.MWCompartirPieza ? `
+          ${puedeCompartir ? `
             <button class="btn btn-outline compartir-detalle-btn" type="button" id="detalleCompartirBtn">
               <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2z"/></svg>
               Compartir
@@ -690,8 +691,15 @@ function abrirModalDetalleProducto(productoId) {
   // Compartir por WhatsApp: la misma imagen que usa S/E/A (foto, isotipo y
   // datos con el precio etiqueta — nunca el precio emprendedora), con solo
   // las variantes disponibles y sin mostrar cuántas piezas hay.
-  document.getElementById('detalleCompartirBtn')?.addEventListener('click', () => {
+  // js/compartir-pieza.js se baja la primera vez que se toca (cargar-herramienta.js).
+  document.getElementById('detalleCompartirBtn')?.addEventListener('click', async () => {
     const elegida = document.getElementById('detalleVarianteSelect')?.value || seleccionUnica?.id || '';
+    try {
+      if (!window.MWCompartirPieza && typeof cargarHerramientaMW === 'function') await cargarHerramientaMW('compartir-pieza');
+    } catch (error) {
+      mostrarToast('No se pudo abrir Compartir. Revisa tu conexión e inténtalo de nuevo.');
+      return;
+    }
     window.MWCompartirPieza?.abrir(producto, { soloDisponibles: true, varianteId: elegida });
   });
 

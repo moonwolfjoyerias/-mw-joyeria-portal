@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { paginasHtml, lineasLogicas, clasificar, fuentesDePaquete, nombrePaquete, firmaFuentes, CABECERA_FUENTES, DIR_PAQUETES, ROOT } from './build.mjs';
+import { paginasHtml, lineasLogicas, clasificar, fuentesDePaquete, nombrePaquete, firmaFuentes, CABECERA_FUENTES, DIR_PAQUETES, ROOT, ARCHIVO_HERRAMIENTAS, textoHerramientasActualizado } from './build.mjs';
 
 test('cada paquete de cada página está al día con sus archivos', async () => {
   const paginas = await paginasHtml();
@@ -55,5 +55,19 @@ test('ninguna página carga el mismo script dos veces', async () => {
     for (const m of texto.matchAll(/<!--\s*paquete:\s*([^>]*?)\s*-->/g)) m[1].split(/\s+/).filter(Boolean).forEach(anotar);
     const repetidos = [...vistos].filter(([, n]) => n > 1).map(([s]) => s);
     assert.deepEqual(repetidos, [], `${path.relative(ROOT, html)} carga dos veces: ${repetidos.join(', ')}`);
+  }
+});
+
+test('las versiones de js/cargar-herramienta.js están al día (npm run build)', async () => {
+  const texto = await readFile(ARCHIVO_HERRAMIENTAS, 'utf8');
+  assert.equal(await textoHerramientasActualizado(texto), texto);
+  for (const [, ruta] of texto.matchAll(/'[^']+': '([^'?]+)\?v=/g)) assert.ok(existsSync(path.join(ROOT, ruta)), ruta);
+});
+
+test('Excel de Mi equipo y Compartir pieza ya no vienen en el paquete de las páginas e/l', async () => {
+  for (const html of await paginasHtml()) {
+    if (!/portal[\\/](emprendedora|lider)/.test(html)) continue;
+    const texto = await readFile(html, 'utf8');
+    assert.ok(!/exportar-xlsx\.js|compartir-pieza\.js/.test(texto), path.relative(ROOT, html));
   }
 });
