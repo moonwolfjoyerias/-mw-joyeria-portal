@@ -268,6 +268,31 @@ async function llamarFuncionMW(nombre, datos) {
   return cuerpo.result;
 }
 
+// ---------- WhatsApp único en MW ----------
+// 10 dígitos de México: quita espacios, signos y +52 / 52 / 521.
+function normalTelefonoMW(texto) {
+  let d = String(texto || '').replace(/\D/g, '');
+  if (d.length === 13 && d.startsWith('521')) d = d.slice(3);
+  else if (d.length === 12 && d.startsWith('52')) d = d.slice(2);
+  return d;
+}
+
+const TELEFONO_REPETIDO_MW = 'Ese número ya está registrado en MW. Si es correcto, escríbenos al 444 810 0805.';
+
+// Pregunta al servidor (telefonoDisponible) si el número está libre.
+// excepto = id de la persona dueña (su propio número sí se permite).
+// Regresa true/false; null si no se pudo preguntar (modo demo o sin
+// conexión: en ese caso las reglas de Firestore siguen cuidando el índice).
+async function telefonoDisponibleMW(telefono, excepto) {
+  if (!(typeof authFirebase !== 'undefined' && authFirebase && authFirebase.currentUser)) return null;
+  try {
+    const r = await llamarFuncionMW('telefonoDisponible', { telefono: normalTelefonoMW(telefono), excepto: excepto || null });
+    return !!(r && r.disponible);
+  } catch (error) {
+    return null;
+  }
+}
+
 async function cerrarSesionFirebase() {
   try {
     await authFirebase.signOut();

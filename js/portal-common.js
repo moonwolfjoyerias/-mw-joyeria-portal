@@ -400,6 +400,40 @@ function initTemaMenu() {
   });
 }
 
+// "Cambiar teléfono": revisa que nadie más en MW tenga ese WhatsApp
+// (telefonoDisponible en el servidor; las reglas de Firestore también lo
+// cuidan) y lo guarda ya en 10 dígitos en personas/{id}.
+function prepararCambioTelefono(box, overlay) {
+  const input = box.querySelector('#inputTelefono');
+  const error = box.querySelector('#telefonoError');
+  const btn = box.querySelector('#telefonoGuardar');
+  const mostrar = t => { error.textContent = t; error.hidden = !t; };
+  const repetido = typeof TELEFONO_REPETIDO_MW === 'string' ? TELEFONO_REPETIDO_MW
+    : 'Ese número ya está registrado en MW. Si es correcto, escríbenos al 444 810 0805.';
+  btn.addEventListener('click', async () => {
+    let tel = String(input.value || '').replace(/\D/g, '');
+    if (tel.length === 13 && tel.startsWith('521')) tel = tel.slice(3);
+    else if (tel.length === 12 && tel.startsWith('52')) tel = tel.slice(2);
+    if (tel.length !== 10) { mostrar('Tu WhatsApp debe tener 10 dígitos (sin el +52).'); return; }
+    mostrar('');
+    const personaId = obtenerIdPersonaActualPortal();
+    btn.disabled = true; btn.textContent = 'Guardando…';
+    try {
+      if (typeof telefonoDisponibleMW === 'function' && (await telefonoDisponibleMW(tel, personaId)) === false) {
+        mostrar(repetido); return;
+      }
+      if (typeof dbFirestore === 'undefined' || !dbFirestore) { mostrar('Vista de prueba: este cambio no se guarda.'); return; }
+      await dbFirestore.collection('personas').doc(personaId).update({ telefono: tel });
+      overlay.classList.remove('open');
+      if (typeof mostrarToast === 'function') mostrarToast('Tu WhatsApp se actualizó.');
+    } catch (err) {
+      mostrar(err && err.code === 'permission-denied' ? repetido : 'No se pudo guardar. Revisa tu conexión e inténtalo de nuevo.');
+    } finally {
+      btn.disabled = false; btn.textContent = 'Guardar';
+    }
+  });
+}
+
 // ---------- Modal (cambiar teléfono / foto de perfil) ----------
 function initModal() {
   const overlay = document.getElementById('modalOverlay');
@@ -410,11 +444,11 @@ function initModal() {
     telefono: `
       <button class="modal-close" data-close>&times;</button>
       <h3>Cambiar teléfono</h3>
-      <p class="modal-sub">Actualiza el número donde te podemos contactar.</p>
-      <div class="modal-note"><span class="icon-inline"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3.5L2.5 20h19L12 3.5z"/><path d="M12 9.5v5"/><circle cx="12" cy="17" r="0.75" fill="currentColor" stroke="none"/></svg></span> Vista de prueba: este cambio todavía no se guarda (pendiente de conectar con el sistema real).</div>
-      <label for="inputTelefono">Nuevo teléfono</label>
-      <input type="tel" id="inputTelefono" placeholder="444 000 0000">
-      <button class="btn btn-primary" style="width:100%;" data-close>Guardar</button>
+      <p class="modal-sub">Actualiza tu WhatsApp: por ahí te llegan tus tickets y avisos.</p>
+      <label for="inputTelefono">Nuevo WhatsApp (10 dígitos)</label>
+      <input type="tel" id="inputTelefono" inputmode="tel" autocomplete="tel" placeholder="444 000 0000">
+      <p class="contacto-error" id="telefonoError" role="alert" hidden></p>
+      <button type="button" class="btn btn-primary" style="width:100%;" id="telefonoGuardar">Guardar</button>
     `,
   };
 
@@ -423,6 +457,7 @@ function initModal() {
       e.preventDefault();
       const key = trigger.getAttribute('data-modal');
       box.innerHTML = templates[key] || '';
+      if (key === 'telefono') prepararCambioTelefono(box, overlay);
       overlay.classList.add('open');
       closeProfileMenu();
     });
