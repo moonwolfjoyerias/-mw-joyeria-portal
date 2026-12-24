@@ -1,4 +1,5 @@
-// MW JOYERÍA — apartar.html: link único de una pieza (?p=<productoId>).
+// MW JOYERÍA — apartar.html: link único de una pieza (?p=<productoId>) o
+// de una pieza fuera del catálogo (?l=<token>, ver js/apartar-destino.js).
 // Con sesión → catálogo de su rol con el modal de Apartar abierto.
 // Sin sesión → guarda el destino 30 min y manda a iniciar sesión.
 
@@ -10,17 +11,21 @@
   function ir(ruta) { if (!equipoFuera()) window.location.replace(ruta); }
 
   function decidir() {
-    const p = new URLSearchParams(window.location.search).get('p') || '';
-    if (!idPiezaValido(p)) { ir('catalogo-publico'); return; }
+    const params = new URLSearchParams(window.location.search);
+    // ?l=<token>: pieza que no está en el catálogo, solo por link (linksPieza).
+    const l = params.get('l') || '';
+    const p = params.get('p') || '';
+    const porLink = tokenLinkValido(l);
+    if (!porLink && !idPiezaValido(p)) { ir('catalogo-publico'); return; }
 
     const conSesion = () => {
       const sesion = typeof obtenerSesionActiva === 'function' ? obtenerSesionActiva() : null;
-      return sesion && rutaApartarPorRol(sesion.rol, p);
+      return sesion && (porLink ? rutaLinkPorRol(sesion.rol, l) : rutaApartarPorRol(sesion.rol, p));
     };
     const aLogin = () => {
       const texto = document.getElementById('apartarTexto');
       if (texto) texto.textContent = 'Inicia sesión para apartar tu pieza 💜';
-      guardarDestinoTrasLogin(p);
+      if (porLink) guardarDestinoLink(l); else guardarDestinoTrasLogin(p);
       setTimeout(() => ir('login'), 900);
     };
 
