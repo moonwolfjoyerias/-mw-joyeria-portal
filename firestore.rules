@@ -881,6 +881,29 @@ service cloud.firestore {
         && ((resta >= 0.005 && d.saldo == resta && d.estado == 'abierta')
           || (resta < 0.005 && d.saldo == 0 && d.estado == 'pagada'));
     }
+    function devolucionValida() {
+      let antes = resource.data;
+      let d = request.resource.data;
+      let previas = antes.get('devoluciones', []);
+      let n = previas.size();
+      let dev = d.devoluciones[n];
+      let totalNuevo = antes.total - dev.monto;
+      let resta = totalNuevo - antes.pagado;
+      return antes.estado == 'abierta'
+        && d.diff(antes).affectedKeys().hasOnly(['devoluciones', 'total', 'saldo', 'estado'])
+        && d.devoluciones is list && d.devoluciones.size() == n + 1
+        && (n == 0 || d.devoluciones[0:n] == previas)
+        && dev.keys().hasOnly(['piezas', 'monto', 'por', 'fecha', 'motivo', 'yaEnInventario'])
+        && (!dev.keys().hasAny(['yaEnInventario']) || dev.yaEnInventario is bool)
+        && dev.keys().hasAll(['piezas', 'monto', 'por', 'fecha'])
+        && dev.piezas is list && dev.piezas.size() > 0
+        && dev.monto is number && dev.monto > 0
+        && dev.monto <= antes.saldo + 0.005
+        && dev.por is string && dev.fecha is string
+        && d.total == totalNuevo
+        && ((resta >= 0.005 && d.saldo == resta && d.estado == 'abierta')
+          || (resta < 0.005 && d.saldo == 0 && d.estado == (antes.pagado > 0 ? 'pagada' : 'devuelta')));
+    }
     function cancelacionValida() {
       return resource.data.estado == 'abierta'
         && request.resource.data.estado == 'cancelada'
@@ -890,7 +913,8 @@ service cloud.firestore {
     match /concesiones/{id} {
       allow read: if esInterno() || (estaAutenticado() && !esInterno() && resource.data.personaId == miPerfil().get('personaId', ''));
       allow create: if esAdmin() && concesionNuevaValida();
-      allow update: if (esInterno() && abonoValido()) || (esAdmin() && cancelacionValida());
+      allow update: if (esInterno() && abonoValido()) || (esAdmin() && cancelacionValida())
+        || (miRol() in ['admin', 'encargado'] && devolucionValida());
       allow delete: if false;
     }
 
