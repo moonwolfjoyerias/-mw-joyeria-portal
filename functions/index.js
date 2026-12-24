@@ -573,3 +573,5 @@ exports.cambiarVarianteApartado = callableEL(stockPedidos.cambiarVarianteApartad
 exports.crearPedido = callableEL(stockPedidos.crearPedido);
 exports.cancelarPedido = callableEL(stockPedidos.cancelarPedido);
 exports.liberarPedidosVencidos = callableEL(stockPedidos.liberarPedidosVencidos);
+// Pieza por link (/apartar?l=<token>): piezas fuera del catálogo que el equipo comparte (ver pieza-por-link.js).
+exports.piezaPorLink = callableEL(require('./pieza-por-link').piezaPorLink);
