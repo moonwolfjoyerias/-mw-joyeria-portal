@@ -68,7 +68,12 @@ async function registrarAuditoriaRepo(registro) {
 
   if (!dbFirestore) return;
   try {
-    await dbFirestore.collection(AUDITORIA_COLECCION_FIRESTORE).doc(registro.id).set(registro);
+    // authUid: el uid de la sesión que escribe (las reglas lo exigen igual a
+    // request.auth.uid; nadie escribe a nombre de otra cuenta).
+    const sesion = (typeof authFirebase !== 'undefined' && authFirebase && authFirebase.currentUser)
+      || (typeof firebase !== 'undefined' && firebase.auth && firebase.auth().currentUser) || null;
+    const conUid = sesion ? { ...registro, authUid: sesion.uid } : registro;
+    await dbFirestore.collection(AUDITORIA_COLECCION_FIRESTORE).doc(registro.id).set(conUid);
   } catch (error) {
     if (typeof mostrarToast === 'function') {
       mostrarToast('No se pudo guardar el registro de actividad en el servidor.');
