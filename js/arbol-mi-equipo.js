@@ -65,20 +65,22 @@
     const equipo = A().miembros.filter(m => prof.has(m.id) && m.id !== yo.id && !esBaja(m)).length;
     const r = rangoDelMes(yo.id, mk);
     const vig = comisionesDelMes(yo.id, mk);
+    const mensual = A().esMensual(mk);
     el.innerHTML = `
       <div class="org-tree-card-header">
         <h3>Árbol de tu equipo</h3>
         <label class="arbol-me-mes">Mes <select id="arbolMeMes">${meses.map(k => `<option value="${k}" ${k === mk ? 'selected' : ''}>${etiquetaMes(k)}</option>`).join('')}</select></label>
       </div>
       <div class="arbol-me-cifras">
-        <div><span>Periodo 1</span><b>${pts(p.p1)}</b></div>
-        <div><span>Periodo 2</span><b>${pts(p.p2)}</b></div>
-        <div><span>Total del mes</span><b>${pts(total)}</b></div>
+        ${mensual ? '' : `<div><span>Periodo 1</span><b>${pts(p.p1)}</b></div>
+        <div><span>Periodo 2</span><b>${pts(p.p2)}</b></div>`}
+        <div><span>${mensual ? 'Puntos del mes' : 'Total del mes'}</span><b>${pts(total)}</b></div>
         ${equipo ? `<div><span>Personas en tu equipo</span><b>${equipo}</b></div>` : ''}
         <div><span>Tu rango vigente en ${etiquetaMes(mk)}</span><b>${esc(vig.info.rango.label)}</b></div>
-        <div><span>Rango que vas logrando en ${etiquetaMes(mk)}</span><b>${esc(r.rango.label)}${r.consolidaEn ? ` <small>(consolidado en P${r.consolidaEn})</small>` : ''}</b></div>
+        <div><span>Rango que vas logrando en ${etiquetaMes(mk)}</span><b>${esc(r.rango.label)}${!mensual && r.consolidaEn ? ` <small>(consolidado en P${r.consolidaEn})</small>` : ''}</b></div>
+        ${mensual && vig.sinAcompanamiento ? `<div><span>Comisión de ${etiquetaMes(mk)}</span><b>$0 <small>(no hizo acompañamiento: ${esc(vig.sinAcompanamiento.motivo)})</small></b></div>` : ''}
       </div>
-      <p class="hint">Tu rango vigente es el que calificaste en ${etiquetaMes(mesAnterior(mk))}${vig.esManual ? ' (asignado por Administración)' : ''}: con él se pagan tus comisiones de ${etiquetaMes(mk)}. Lo que logres en ${etiquetaMes(mk)} será tu rango de ${etiquetaMes(mesSiguiente(mk))}; si lo cumples en el Periodo 1 (al día 15) queda consolidado desde ahí.</p>
+      <p class="hint">Tu rango vigente es el que calificaste en ${etiquetaMes(mesAnterior(mk))}${vig.esManual ? ' (asignado por Administración)' : ''}: con él se pagan tus comisiones de ${etiquetaMes(mk)}. Lo que logres en ${etiquetaMes(mk)} será tu rango de ${etiquetaMes(mesSiguiente(mk))}${mensual ? ' (desde enero 2027 todo se mide en el mes completo).' : '; si lo cumples en el Periodo 1 (al día 15) queda consolidado desde ahí.'}</p>
       ${equipo ? `
       <div class="arbol-me-acciones">
         ${document.getElementById('nivelesGrid') ? '' : '<button type="button" class="btn btn-outline" id="arbolMeLineas">Resumen por línea</button>'}
@@ -107,7 +109,7 @@
       const html = `<div class="org-node ${d === 0 ? 'self' : `lvl-${((linea - 1) % 5) + 1}`}" data-nombre="${esc(normalizar(m.fullName))}">
         <span class="on-name">${esc(m.fullName)}</span>
         <span class="on-tag">${d === 0 ? 'Tú' : `Línea ${linea}`}</span>
-        <span class="on-points">P1 ${pts(p.p1)} · P2 ${pts(p.p2)}</span></div>`;
+        <span class="on-points">${A().esMensual(mk) ? `Mes ${pts(p.p1 + p.p2)}` : `P1 ${pts(p.p1)} · P2 ${pts(p.p2)}`}</span></div>`;
       return hs.length ? `<li>${html}<ul>${hs.map(x => nodo(x, d + 1)).join('')}</ul></li>` : `<li>${html}</li>`;
     };
     return `<div class="org-tree"><ul>${nodo(yo, 0)}</ul></div>`;
@@ -220,6 +222,11 @@
     const conCompra = filas.filter(f => f.total > 0).length;
     const maximo = Math.max(1, ...filas.map(f => f.total));
     const num = (v, clase) => `<span class="lm-num${v ? '' : ' cero'}${clase ? ' ' + clase : ''}">${pts(v)}</span>`;
+    const mensual = A().esMensual(mk);
+    const cifras = (p1, p2, t) => (mensual ? `<span class="lm-cifra"><small>Mes</small>${num(t, 'total')}</span>`
+      : `<span class="lm-cifra"><small>P1</small>${num(p1)}</span>
+            <span class="lm-cifra"><small>P2</small>${num(p2)}</span>
+            <span class="lm-cifra"><small>Total</small>${num(t, 'total')}</span>`);
     return `<section class="lm-bloque">
       ${conTitulo ? `<h4 class="lm-titulo-linea">Línea ${d}</h4>` : ''}
       <div class="lm-resumen">
@@ -227,7 +234,7 @@
         <div><span>Puntos de la línea</span><b>${pts(total)}</b></div>
         <div><span>Con compras este mes</span><b>${conCompra} de ${filas.length}</b></div>
       </div>
-      <div class="lm-encabezado" aria-hidden="true"><span>Persona</span><span>P1</span><span>P2</span><span>Total</span></div>
+      <div class="lm-encabezado" aria-hidden="true">${mensual ? '<span>Persona</span><span>Puntos del mes</span>' : '<span>Persona</span><span>P1</span><span>P2</span><span>Total</span>'}</div>
       <ul class="lm-lista">${filas.map(f => `
         <li class="lm-fila${f.total ? '' : ' sin-compra'}">
           <span class="lm-avatar" aria-hidden="true"${f.m.portalPersonaId ? ` data-foto-persona="${esc(f.m.portalPersonaId)}"` : ''}${(separarCodigo(f.m.fullName).codigo || f.m.clientCode) ? ` data-foto-usuario="${esc(separarCodigo(f.m.fullName).codigo || f.m.clientCode)}"` : ''}>${esc(iniciales(f.m.fullName))}</span>
@@ -236,18 +243,14 @@
             <span class="lm-barra" aria-hidden="true"><span style="width:${Math.round((f.total / maximo) * 100)}%"></span></span>
           </span>
           <span class="lm-cifras">
-            <span class="lm-cifra"><small>P1</small>${num(f.p1)}</span>
-            <span class="lm-cifra"><small>P2</small>${num(f.p2)}</span>
-            <span class="lm-cifra"><small>Total</small>${num(f.total, 'total')}</span>
+            ${cifras(f.p1, f.p2, f.total)}
           </span>
         </li>`).join('')}${bajas.length ? `
         <li class="lm-fila lm-bajas">
           <span class="lm-avatar" aria-hidden="true">·</span>
           <span class="lm-persona"><span class="lm-nombre">${bajas.length === 1 ? 'Una cuenta dada de baja' : `${bajas.length} cuentas dadas de baja`}</span></span>
           <span class="lm-cifras">
-            <span class="lm-cifra"><small>P1</small>${num(sumar(bajas, 'p1'))}</span>
-            <span class="lm-cifra"><small>P2</small>${num(sumar(bajas, 'p2'))}</span>
-            <span class="lm-cifra"><small>Total</small>${num(sumar(bajas, 'total'), 'total')}</span>
+            ${cifras(sumar(bajas, 'p1'), sumar(bajas, 'p2'), sumar(bajas, 'total'))}
           </span>
         </li>` : ''}</ul>
     </section>`;
@@ -266,35 +269,39 @@
     const info = rangoDelMes(yo.id, mk);
     const hist = A().rangoHistorico(yo.id, mk).rango;
     const vig = comisionesDelMes(yo.id, mk);
+    const M = info.mensual;
+    const R = A().reglas(mk);
     const ok = b => (b ? '<span class="arbol-me-ok">✓</span>' : '<span class="arbol-me-no">✗</span>');
     const dato = (t, v) => `<div><span>${t}</span><b>${v}</b></div>`;
     const filas = info.evaluaciones.map(e => `<tr class="${e.rango.key === info.rango.key ? 'arbol-me-gana' : ''}">
       <td><b>${e.rango.label}</b></td>
       <td>${ok(e.okProduccion)} ${pts(e.validaMes)} / ${pts(e.rango.produccion)}</td>
       <td>${ok(e.okActivas)} ${info.activas} / ${e.rango.activas}<br><small>≥500 sumando el mes</small></td>
-      <td>${ok(e.okCalificadas)} ${info.calificadas} / ${e.rango.calificadas}<br><small>P1: ${info.calificadasP1} · P2: ${info.calificadasP2} (en cada periodo)</small></td>
-      <td>${ok(e.okCompra)} ${mxn(e.valorCompra)} / ${mxn(e.rango.compraLider)}<br><small>${e.soloUnPeriodo ? 'el mayor de P1 o P2' : 'el menor de P1 y P2'}</small></td>
+      <td>${ok(e.okCalificadas)} ${info.calificadas} / ${e.rango.calificadas}<br><small>${M ? `≥${pts(R.calificadaMes)} en el mes` : `P1: ${info.calificadasP1} · P2: ${info.calificadasP2} (en cada periodo)`}</small></td>
+      <td>${ok(e.okCompra)} ${mxn(e.valorCompra)} / ${mxn(e.rango.compraLider)}<br><small>${M ? 'compra del mes completo' : e.soloUnPeriodo ? 'el mayor de P1 o P2' : 'el menor de P1 y P2'}</small></td>
       <td>${e.rango.key === info.rango.key ? '<b class="arbol-me-ok">Recalifica</b>' : (e.califica ? 'También cumple' : '<span class="arbol-me-no">No</span>')}</td></tr>`).join('');
     const lineas = info.lines.map((l, i) => {
       const propia = l.total - l.totalSinLider;
-      return `<tr><td>${esc(l.nombre)}${i === 0 ? ' <small>(más fuerte)</small>' : ''}</td><td>${l.personas}</td><td>${pts(l.p1)}</td><td>${pts(l.p2)}</td><td><b>${pts(l.total)}</b></td><td>${pts(i === 0 ? propia + l.totalSinLider * A().TOPE_LINEA : l.total)}</td></tr>`;
+      return `<tr><td>${esc(l.nombre)}${i === 0 ? ' <small>(más fuerte)</small>' : ''}</td><td>${l.personas}</td>${M ? '' : `<td>${pts(l.p1)}</td><td>${pts(l.p2)}</td>`}<td><b>${pts(l.total)}</b></td><td>${pts(i === 0 ? propia + l.totalSinLider * A().TOPE_LINEA : l.total)}</td></tr>`;
     }).join('');
     modal(`<h3>Mi auditoría de rango</h3><p class="modal-sub">${esc(yo.fullName)} — ${etiquetaMes(mk)}</p>
       <div class="arbol-me-cifras">
         ${dato('Rango histórico', hist.label)}
-        ${dato('Rango recalificado este mes', info.rango.label + (info.consolidaEn ? ` (consolida en P${info.consolidaEn})` : ''))}
+        ${dato('Rango recalificado este mes', info.rango.label + (!M && info.consolidaEn ? ` (consolida en P${info.consolidaEn})` : ''))}
         ${dato('Producción mensual', pts(info.produccion) + ' pts')}
-        ${dato(`Activas del mes (≥${A().MIN_ACTIVA} sumando P1 + P2)`, `${info.activas}<br><small>de ellas compraron en P1: ${info.activasP1} · en P2: ${info.activasP2}</small>`)}
+        ${M ? `${dato(`Activas del mes (≥${pts(R.activaMes)} en el mes)`, `${info.activas}`)}
+        ${dato(`Calificadas del mes (≥${pts(R.calificadaMes)} en el mes)`, `${info.calificadas}`)}
+        ${dato('Compra personal del mes', mxn(info.compraMes))}` : `${dato(`Activas del mes (≥${A().MIN_ACTIVA} sumando P1 + P2)`, `${info.activas}<br><small>de ellas compraron en P1: ${info.activasP1} · en P2: ${info.activasP2}</small>`)}
         ${dato(`Calificadas (≥${A().MIN_CALIFICADA}, en cada periodo)`, `${info.calificadas}<br><small>P1: ${info.calificadasP1} · P2: ${info.calificadasP2}</small>`)}
-        ${dato('Compra personal P1 / P2', `${mxn(info.compraP1)} / ${mxn(info.compraP2)}`)}
+        ${dato('Compra personal P1 / P2', `${mxn(info.compraP1)} / ${mxn(info.compraP2)}`)}`}
         ${dato('Puntos válidos para rango', pts(info.validaMes) + ' pts')}
         ${dato(`Niveles que cobra desde ${etiquetaMes(mesSiguiente(mk))}`, tasasTexto(info.rango.key, mesSiguiente(mk)))}
-        ${dato(`Comisión de ${etiquetaMes(mk)} (neto sin IVA)`, `${mxn(vig.total)} · rango vigente ${vig.info.rango.label}${vig.esManual ? ' (asignado)' : ''}`)}
+        ${dato(`Comisión de ${etiquetaMes(mk)} (neto sin IVA)`, `${mxn(vig.total)} · rango vigente ${vig.info.rango.label}${vig.esManual ? ' (asignado)' : ''}${vig.sinAcompanamiento ? ` · no hizo acompañamiento: ${esc(vig.sinAcompanamiento.motivo)}` : ''}`)}
       </div>
       <p class="hint">El rango recalificado en ${etiquetaMes(mk)} se aplica a las comisiones de ${etiquetaMes(mesSiguiente(mk))}. La línea más fuerte cuenta 100% de la compra de quien la encabeza y 50% de su equipo; las demás líneas cuentan completas.</p>
       <div class="arbol-me-tabla"><table><thead><tr><th>Rango</th><th>Producción válida</th><th>Activas</th><th>Calificadas</th><th>Compra personal</th><th>Resultado</th></tr></thead><tbody>${filas}</tbody></table></div>
       <h4>Producción por líneas</h4>
-      ${info.lines.length ? `<div class="arbol-me-tabla"><table><thead><tr><th>Patrocinada directa</th><th>Personas</th><th>P1</th><th>P2</th><th>Producción</th><th>Válidos para rango</th></tr></thead><tbody>${lineas}</tbody></table></div>` : '<p class="hint">No tienes patrocinadas directas.</p>'}`, 'modal-box-pantalla');
+      ${info.lines.length ? `<div class="arbol-me-tabla"><table><thead><tr><th>Patrocinada directa</th><th>Personas</th>${M ? '' : '<th>P1</th><th>P2</th>'}<th>Producción</th><th>Válidos para rango</th></tr></thead><tbody>${lineas}</tbody></table></div>` : '<p class="hint">No tienes patrocinadas directas.</p>'}`, 'modal-box-pantalla');
   }
 
   // js/exportar-xlsx.js se baja la primera vez que se toca (cargar-herramienta.js).
@@ -305,6 +312,24 @@
     if (!window.MWExcel) return;
     const prof = conLinea(yo.id);
     const todas = A().miembros.filter(m => prof.has(m.id) && m.id !== yo.id);
+    const hoyX = new Date().toLocaleDateString('es-MX', { day: '2-digit', month: 'long', year: 'numeric' });
+    const archivo = `equipo-${yo.fullName.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '-')}-${mk}.xlsx`;
+    if (A().esMensual(mk)) {
+      // Plan 2027: puntos del mes completo (sin P1/P2).
+      const filasM = todas.filter(m => !esBaja(m))
+        .sort((a, b) => prof.get(a.id) - prof.get(b.id) || a.fullName.localeCompare(b.fullName))
+        .map(m => { const p = puntos(m, mk); return [m.fullName, `Línea ${prof.get(m.id)}`, p.p1 + p.p2]; });
+      const bajasM = todas.filter(esBaja).map(m => puntos(m, mk));
+      const filaBajasM = bajasM.length ? [[`Cuentas dadas de baja (${bajasM.length})`, '', bajasM.reduce((s, p) => s + p.p1 + p.p2, 0)]] : [];
+      MWExcel.descargar({
+        nombre: 'Equipo', sinEncabezado: true, columnas: [{ ancho: 28 }, { ancho: 12 }, { ancho: 16 }],
+        filas: [
+          ['Líder', yo.fullName], ['Mes consultado', `${etiquetaMes(mk)} (mes completo)`], ['Generado', hoyX], ['Personas en el equipo', filasM.length], [],
+          ['Nombre completo', 'Línea', 'Puntos del mes'], ...filasM, ...filaBajasM, [], ['TOTAL', '', filasM.concat(filaBajasM).reduce((s, f) => s + f[2], 0)]
+        ]
+      }, archivo);
+      return;
+    }
     const filas = todas.filter(m => !esBaja(m))
       .sort((a, b) => prof.get(a.id) - prof.get(b.id) || a.fullName.localeCompare(b.fullName))
       .map(m => { const p = puntos(m, mk); return [m.fullName, `Línea ${prof.get(m.id)}`, p.p1, p.p2, p.p1 + p.p2]; });

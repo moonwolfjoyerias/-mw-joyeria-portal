@@ -329,7 +329,18 @@ function renderProgresoRangoCuenta() {
       : `¡Ya cumples la producción grupal para ${siguiente.label}!`;
 
     const compra = cumpleCompraPersonalRangoCuenta(siguiente.key, compraPersonalPeriodo1, compraPersonalPeriodo2, siguiente.compra);
-    const items = [
+    // Plan 2027 (desde enero 2027): todo se mide en el mes completo, con la compra del mes de su rango.
+    const items = stats.mensual && window.ArbolMW ? (() => {
+      const R = window.ArbolMW.reglas(mesKey);
+      const reqCompra = R.compraMes[siguiente.key] != null ? R.compraMes[siguiente.key] : siguiente.compra;
+      const reqCalif = (R.rangos.find(r => r.key === siguiente.key) || {}).calificadas;
+      const metaCalif = reqCalif != null ? reqCalif : siguiente.calificado;
+      return [
+        { label: 'Personas activas (al mes)', cumple: personasActivas >= siguiente.personas, valores: `${personasActivas} / ${siguiente.personas}` },
+        { label: 'Compra personal (en el mes)', cumple: (stats.compraPersonalMes || 0) >= reqCompra, valores: `${fmtMoney(stats.compraPersonalMes || 0)} / ${fmtMoney(reqCompra)}` },
+        { label: `Equipo calificado (≥${fmtPuntos(R.calificadaMes)} en el mes)`, cumple: personasCalificadas >= metaCalif, valores: `${personasCalificadas} / ${metaCalif} personas` }
+      ];
+    })() : [
       { label: 'Personas activas (al mes)', cumple: personasActivas >= siguiente.personas, valores: `${personasActivas} / ${siguiente.personas}`, detalle: stats.activasP1 != null ? `P1: ${stats.activasP1} · P2: ${stats.activasP2}` : '' },
       { label: compra.soloUnPeriodo ? 'Compra personal (en el periodo de consolidación)' : 'Compra personal (en cada periodo)', cumple: compra.cumple, valores: `${fmtMoney(compraPersonalPeriodo1)} y ${fmtMoney(compraPersonalPeriodo2)} / ${fmtMoney(siguiente.compra)}` },
       { label: 'Equipo calificado (en cada periodo)', cumple: personasCalificadas >= siguiente.calificado, valores: `${personasCalificadas} / ${siguiente.calificado} personas`, detalle: stats.calificadasP1 != null ? `P1: ${stats.calificadasP1} · P2: ${stats.calificadasP2}` : '' },
@@ -424,8 +435,14 @@ function renderTicketComisionesArbol(persona) {
   const wrap = document.getElementById('ticketNiveles');
   if (!c || !wrap) return;
   const avisos = [];
-  if (c.gated1) avisos.push(`Periodo 1: tu compra personal (${fmtMoney(c.compraP1)}) no llegó al mínimo de ${fmtMoney(c.minCompra)} de tu rango, así que ese periodo no genera comisión.`);
-  if (c.gated2) avisos.push(`Periodo 2: tu compra personal (${fmtMoney(c.compraP2)}) aún no llega al mínimo de ${fmtMoney(c.minCompra)} de tu rango.`);
+  if (c.mensual) {
+    // Plan 2027: una sola comisión por mes (se paga el 5 del mes siguiente).
+    if (c.gated) avisos.push(`Tu compra del mes (${fmtMoney(c.compraMes)}) aún no llega al mínimo de ${fmtMoney(c.minCompra)} de tu rango: sin esa compra no hay comisión este mes.`);
+    if (c.sinAcompanamiento) avisos.push(`Administración marcó que no hiciste acompañamiento este mes, así que tu comisión del mes es $0. Motivo: ${escapeHTML(c.sinAcompanamiento.motivo)}`);
+  } else {
+    if (c.gated1) avisos.push(`Periodo 1: tu compra personal (${fmtMoney(c.compraP1)}) no llegó al mínimo de ${fmtMoney(c.minCompra)} de tu rango, así que ese periodo no genera comisión.`);
+    if (c.gated2) avisos.push(`Periodo 2: tu compra personal (${fmtMoney(c.compraP2)}) aún no llega al mínimo de ${fmtMoney(c.minCompra)} de tu rango.`);
+  }
   wrap.innerHTML = (avisos.length ? `<div class="ct-detail-empty">${avisos.join('<br>')}</div>` : '') + (c.lineas.length ? c.lineas.map((l, i) => `
       <div class="ct-row-wrap">
         <button type="button" class="ct-row" data-toggle-nivel="${i}" aria-expanded="false">
@@ -440,7 +457,7 @@ function renderTicketComisionesArbol(persona) {
             <div class="ct-detail-row">
               <div>
                 <strong>${escapeHTML(f.nombre)}</strong>
-                <span class="ct-detail-sub">P1 ${f.p1.toLocaleString('es-MX')} · P2 ${f.p2.toLocaleString('es-MX')} pts este mes</span>
+                <span class="ct-detail-sub">${c.mensual ? `${(f.p1 + f.p2).toLocaleString('es-MX')} pts este mes` : `P1 ${f.p1.toLocaleString('es-MX')} · P2 ${f.p2.toLocaleString('es-MX')} pts este mes`}</span>
               </div>
               <div class="ct-detail-nums"><strong>${fmtMoney(f.comisionP1 + f.comisionP2)}</strong></div>
             </div>`).join('')}
@@ -499,7 +516,11 @@ function calcularProximoPagoLider(ahora = new Date()) {
   for (let offsetMes = 0; offsetMes <= 1; offsetMes++) {
     const base = new Date(ahora.getFullYear(), ahora.getMonth() + offsetMes, 1);
     candidatos.push(new Date(base.getFullYear(), base.getMonth(), 5));
-    candidatos.push(new Date(base.getFullYear(), base.getMonth(), 20));
+    // El día 20 paga el Periodo 1 del mismo mes: desde enero 2027 (plan
+    // mensual) ya no hay Periodo 1; solo el día 5 (el mes anterior completo).
+    const mk = `${base.getFullYear()}-${String(base.getMonth() + 1).padStart(2, '0')}`;
+    const mensual = window.ArbolMW && typeof window.ArbolMW.esMensual === 'function' ? window.ArbolMW.esMensual(mk) : mk >= '2027-01';
+    if (!mensual) candidatos.push(new Date(base.getFullYear(), base.getMonth(), 20));
   }
   const hoyMedianoche = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate());
   return candidatos.filter(d => d > hoyMedianoche).sort((a, b) => a - b)[0];

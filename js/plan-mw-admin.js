@@ -126,8 +126,8 @@ function calcularAscensoRango(persona, mesKey) {
       const r = ev.rango;
       const items = [
         { label: 'Activas del mes', cumple: ev.okActivas, valores: `${info.activas} / ${r.activas}`, ratio: r.activas ? info.activas / r.activas : 1, faltante: Math.max(0, r.activas - info.activas), unidad: 'personas' },
-        { label: 'Compra personal', cumple: ev.okCompra, valores: `$${formatearDineroPersonas(ev.valorCompra)} / $${formatearDineroPersonas(r.compraLider)}`, ratio: r.compraLider ? ev.valorCompra / r.compraLider : 1, faltante: Math.max(0, r.compraLider - ev.valorCompra), unidad: 'dinero' },
-        { label: 'Calificadas (cada periodo)', cumple: ev.okCalificadas, valores: `${info.calificadas} / ${r.calificadas} (P1: ${info.calificadasP1} · P2: ${info.calificadasP2})`, ratio: r.calificadas ? info.calificadas / r.calificadas : 1, faltante: Math.max(0, r.calificadas - info.calificadas), unidad: 'personas_calificadas' },
+        { label: info.mensual ? 'Compra personal (en el mes)' : 'Compra personal', cumple: ev.okCompra, valores: `$${formatearDineroPersonas(ev.valorCompra)} / $${formatearDineroPersonas(r.compraLider)}`, ratio: r.compraLider ? ev.valorCompra / r.compraLider : 1, faltante: Math.max(0, r.compraLider - ev.valorCompra), unidad: 'dinero' },
+        { label: info.mensual ? 'Calificadas (en el mes)' : 'Calificadas (cada periodo)', cumple: ev.okCalificadas, valores: info.mensual ? `${info.calificadas} / ${r.calificadas}` : `${info.calificadas} / ${r.calificadas} (P1: ${info.calificadasP1} · P2: ${info.calificadasP2})`, ratio: r.calificadas ? info.calificadas / r.calificadas : 1, faltante: Math.max(0, r.calificadas - info.calificadas), unidad: 'personas_calificadas' },
         { label: 'Producción válida', cumple: ev.okProduccion, valores: `${formatearDineroPersonas(info.validaMes)} / ${formatearDineroPersonas(r.produccion)} puntos`, ratio: r.produccion ? info.validaMes / r.produccion : 1, faltante: Math.max(0, r.produccion - info.validaMes), unidad: 'puntos' }
       ];
       return { siguiente, items, elegible: false };
