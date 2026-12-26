@@ -45,6 +45,11 @@
   const POR_KEY = { sinRango: SIN_RANGO, plata: RANGOS[3], oro: RANGOS[2], diamante: RANGOS[1], corona: RANGOS[0] };
   const ORDEN = { sinRango: 0, plata: 1, oro: 2, diamante: 3, corona: 4 };
   const TOPE_LINEA = 0.5, MIN_ACTIVA = 500, MIN_CALIFICADA = 1500, IVA = 0.16;
+  // Plan 2027 (igual que BRILLO): desde el mes 2027-01 todo se calcula por MES
+  // completo (sin P1/P2). Lo decide el MES de los puntos/comisiones, nunca la
+  // fecha de pago. Hasta 2026-12 todo sigue igual.
+  const INICIO_MENSUAL = '2027-01', MIN_CALIFICADA_MES = 3000;
+  const COMPRA_MES = { sinRango: 3000, plata: 3000, oro: 3000, diamante: 6000, corona: 6000 };
   const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
   // Claves del árbol ↔ claves de la página (RANGOS_MW).
   const A_PAGINA = { sinRango: 'sin_rango', plata: 'plata', oro: 'oro', diamante: 'diamante', corona: 'corona' };
@@ -62,13 +67,19 @@
       tasas[nivel] = {};
       Object.keys(A_PAGINA).forEach(rk => { tasas[nivel][rk] = n('comision', `nivel${nivel}_${A_PAGINA[rk]}`, TASAS[nivel][rk]); });
     });
+    const mensual = !!k && k >= INICIO_MENSUAL;
+    const compraMes = {};
+    Object.keys(A_PAGINA).forEach(rk => { compraMes[rk] = mensual ? n('rango', `${A_PAGINA[rk]}_compra_mes`, COMPRA_MES[rk]) : COMPRA_MES[rk]; });
     return {
+      mensual,
+      calificadaMes: mensual ? n('plan', 'calificada_min_mes', MIN_CALIFICADA_MES) : MIN_CALIFICADA_MES,
+      compraMes,
       activaMes: n('plan', 'activa_min_mes', MIN_ACTIVA),
       calificadaP1: n('plan', 'calificada_min_p1', MIN_CALIFICADA), calificadaP2: n('plan', 'calificada_min_p2', MIN_CALIFICADA),
       topeLinea: n('plan', 'tope_linea_fuerte', TOPE_LINEA * 100) / 100,
       rangos: RANGOS.map(r => Object.assign({}, r, {
         activas: n('rango', `${r.key}_personas`, r.activas), produccion: n('rango', `${r.key}_produccion`, r.produccion),
-        compraLider: n('rango', `${r.key}_compra`, r.compraLider), calificadas: n('rango', `${r.key}_calificado`, r.calificadas)
+        compraLider: mensual ? compraMes[r.key] : n('rango', `${r.key}_compra`, r.compraLider), calificadas: n('rango', `${r.key}_calificado`, r.calificadas)
       })),
       tasas
     };
@@ -145,8 +156,13 @@
           p1 += p.p1; p2 += p.p2;
           // Activa: ≥500 sumando P1 + P2 del mes.
           if (p.p1 + p.p2 >= R.activaMes) { activas++; if (p.p1 > 0) activasP1++; if (p.p2 > 0) activasP2++; }
-          if (p.p1 >= R.calificadaP1) calificadasP1++;
-          if (p.p2 >= R.calificadaP2) calificadasP2++;
+          if (R.mensual) {
+            // Mensual: calificada con ≥3,000 sumando el mes (cuenta igual en "P1" y "P2").
+            if (p.p1 + p.p2 >= R.calificadaMes) { calificadasP1++; calificadasP2++; }
+          } else {
+            if (p.p1 >= R.calificadaP1) calificadasP1++;
+            if (p.p2 >= R.calificadaP2) calificadasP2++;
+          }
           (h.get(m.id) || []).forEach(c => pila.push(c));
         }
         const p1SinLider = p1 - propia.p1, p2SinLider = p2 - propia.p2;
@@ -160,6 +176,14 @@
       const validaP1 = lines.reduce((s, l, i) => (i !== 0 ? s + l.p1 : s + (l.p1 - l.p1SinLider) + l.p1SinLider * R.topeLinea), 0);
       const validaMes = lines.reduce((s, l, i) => (i !== 0 ? s + l.total : s + (l.total - l.totalSinLider) + l.totalSinLider * R.topeLinea), 0);
       const evaluaciones = R.rangos.map(r => {
+        if (R.mensual) {
+          // Mensual: producción del mes (regla del 50% igual) y compra del mes completo.
+          const valorCompra = propia.p1 + propia.p2;
+          const okProduccion = validaMes >= r.produccion;
+          const em = { rango: r, validaMes, consolidaEn: okProduccion ? 'mes' : null, soloUnPeriodo: false, valorCompra, okProduccion, okActivas: activas >= r.activas, okCalificadas: calificadasP1 >= r.calificadas, okCompra: valorCompra >= r.compraLider };
+          em.califica = em.okProduccion && em.okActivas && em.okCalificadas && em.okCompra;
+          return em;
+        }
         const consolidaEn = validaP1 >= r.produccion ? 1 : (validaMes >= r.produccion ? 2 : null);
         const soloUnPeriodo = r.key === 'diamante' || r.key === 'corona';
         const valorCompra = soloUnPeriodo ? Math.max(propia.p1, propia.p2) : Math.min(propia.p1, propia.p2);
@@ -168,7 +192,7 @@
         return e;
       });
       const ganadora = evaluaciones.find(e => e.califica) || null;
-      return { lines, activas, activasP1, activasP2, calificadas, calificadasP1, calificadasP2, compraP1: propia.p1, compraP2: propia.p2, produccionP1, produccionP2, produccion: produccionP1 + produccionP2, validaMes, lineaMasFuerte: lines[0] || null, evaluaciones, consolidaEn: ganadora ? ganadora.consolidaEn : null, rango: ganadora ? ganadora.rango : SIN_RANGO };
+      return { lines, activas, activasP1, activasP2, calificadas, calificadasP1, calificadasP2, compraP1: propia.p1, compraP2: propia.p2, produccionP1, produccionP2, produccion: produccionP1 + produccionP2, validaMes, lineaMasFuerte: lines[0] || null, evaluaciones, consolidaEn: ganadora ? ganadora.consolidaEn : null, rango: ganadora ? ganadora.rango : SIN_RANGO, mensual: R.mensual, compraMes: propia.p1 + propia.p2 };
     });
   }
   const rangoManual = (m, k) => (m && m.manualRank && POR_KEY[m.manualRank[k]] ? m.manualRank[k] : null);
@@ -202,9 +226,27 @@
       const propia = puntos(lider, k);
       const prof = conLinea(id);
       const equipo = miembros.filter(m => prof.has(m.id) && m.id !== id).map(m => Object.assign({ id: m.id, nombre: m.fullName, linea: prof.get(m.id) }, puntos(m, k)));
+      const RK = reglas(k);
+      const TK = RK.tasas;
+      if (RK.mensual) {
+        // Plan 2027: una sola comisión por mes; cobra si su compra del mes llega al mínimo de su rango.
+        const minMes = RK.compraMes[info.rango.key];
+        const compra = propia.p1 + propia.p2;
+        const gated = compra < minMes;
+        const tasaM = linea => (linea <= 5 ? (TK[linea][info.rango.key] || 0) : 0);
+        const detalleM = equipo.map(t => Object.assign({}, t, { tasa: tasaM(t.linea), comisionP1: gated ? 0 : ((t.p1 + t.p2) * tasaM(t.linea) / 100) / (1 + IVA), comisionP2: 0 }));
+        const calculada = detalleM.reduce((s, t) => s + t.comisionP1, 0);
+        const marca = lider && lider.sinAcompanamiento && lider.sinAcompanamiento[k];
+        const sinAcompanamiento = marca && String(marca.motivo || '').trim() ? { motivo: String(marca.motivo).trim() } : null;
+        const lineasM = Array.from(new Set(detalleM.map(t => t.linea))).sort((a, b) => a - b).map(l => {
+          const filas = detalleM.filter(t => t.linea === l).sort((a, b) => a.nombre.localeCompare(b.nombre));
+          return { linea: l, tasa: tasaM(l), filas, puntos: filas.reduce((s, t) => s + t.p1 + t.p2, 0), comision: filas.reduce((s, t) => s + t.comisionP1, 0) };
+        });
+        // periodo1 = el mes; periodo2 = 0 (así lo que suma P1 + P2 sigue dando el total).
+        return { info, esManual: !!man, mensual: true, periodo1: calculada, periodo2: 0, total: sinAcompanamiento ? 0 : calculada, totalCalculado: calculada, sinAcompanamiento, gated, gated1: gated, gated2: false, minCompra: minMes, compraMes: compra, compraP1: propia.p1, compraP2: propia.p2, lineas: lineasM };
+      }
       const min = (info.rango.key === 'diamante' || info.rango.key === 'corona') ? 3000 : MIN_CALIFICADA;
       const gated1 = propia.p1 < min, gated2 = propia.p2 < min;
-      const TK = reglas(k).tasas;
       const tasa = linea => (linea <= 5 ? (TK[linea][info.rango.key] || 0) : 0);
       // Comisión neta (sin IVA) por persona y periodo.
       const neta = (pts, linea, gated) => (gated ? 0 : (pts * tasa(linea) / 100) / (1 + IVA));
@@ -214,7 +256,7 @@
         const filas = detalle.filter(t => t.linea === l).sort((a, b) => a.nombre.localeCompare(b.nombre));
         return { linea: l, tasa: tasa(l), filas, puntos: filas.reduce((s, t) => s + t.p1 + t.p2, 0), comision: filas.reduce((s, t) => s + t.comisionP1 + t.comisionP2, 0) };
       });
-      return { info, esManual: !!man, periodo1: p1, periodo2: p2, total: p1 + p2, gated1, gated2, minCompra: min, compraP1: propia.p1, compraP2: propia.p2, lineas };
+      return { info, esManual: !!man, mensual: false, periodo1: p1, periodo2: p2, total: p1 + p2, totalCalculado: p1 + p2, sinAcompanamiento: null, gated1, gated2, minCompra: min, compraP1: propia.p1, compraP2: propia.p2, lineas };
     });
   }
   const tasasTexto = (k, mk) => { const T = reglas(mk).tasas; const t = [1, 2, 3, 4, 5].map(l => T[l][k]).filter(r => r > 0); return t.length ? t.map(r => r + '%').join(' – ') : 'Ninguno'; };
@@ -246,7 +288,10 @@
     RANGOS, SIN_RANGO, POR_KEY, ORDEN, TOPE_LINEA, MIN_ACTIVA, MIN_CALIFICADA,
     mesKey, etiquetaMes, mesAnterior, mesSiguiente, normalizar, puntos, conLinea, hijosDe, mesesConPuntos,
     rangoDelMes, rangoHistorico, comisionesDelMes, tasasTexto, boletos,
-    reglas,
+    reglas, INICIO_MENSUAL,
+    /** Plan 2027: ¿el mes se calcula completo (sin P1/P2)? Lo decide el mes, no la fecha de pago. */
+    esMensual: k => reglas(k).mensual,
+    _cargar(lista) { cargar(lista); },
     _limpiarCache() { cache = new Map(); },
     get miembros() { return miembros; },
     get cargado() { return cargado; },
@@ -267,6 +312,9 @@
         compraPersonalPeriodo1: r.compraP1,
         compraPersonalPeriodo2: r.compraP2,
         produccionValidaRango: r.validaMes,
+        // Plan 2027: mes completo (sin P1/P2) y la compra del mes.
+        mensual: r.mensual,
+        compraPersonalMes: r.compraMes,
         deArbol: true
       };
     },
@@ -315,6 +363,17 @@
     resolver(true);
     if (!primera) window.dispatchEvent(new CustomEvent('mw:arbol-actualizado'));
   }
+  // Plan 2027: "No hizo acompañamiento" de la persona del resumen (raíz). El
+  // resumen no lo trae en `arbol`, sino en meses[].comision.sinAcompanamiento.
+  function conMarcasDelResumen(d) {
+    const marcas = {};
+    (Array.isArray(d.meses) ? d.meses : []).forEach(m => {
+      const s = m && m.modo === 'mensual' && m.comision && m.comision.sinAcompanamiento;
+      if (s && String(s.motivo || '').trim()) marcas[m.mes] = { motivo: String(s.motivo) };
+    });
+    if (!Object.keys(marcas).length) return d.arbol;
+    return d.arbol.map(x => (x && x.leaderId === null ? Object.assign({}, x, { sinAcompanamiento: marcas }) : x));
+  }
   function textoALista(valor) {
     try { const l = JSON.parse(valor || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; }
   }
@@ -352,7 +411,7 @@
         cortar = db.collection('resumenEquipo').doc(personaId).onSnapshot(
           s => {
             const d = s.exists ? s.data() : null;
-            cargar(d && !d.sinDatos && Array.isArray(d.arbol) ? d.arbol : []);
+            cargar(d && !d.sinDatos && Array.isArray(d.arbol) ? conMarcasDelResumen(d) : []);
           },
           () => resolver(false)
         );
