@@ -1,4 +1,6 @@
-// MW JOYERÍA — Link único para apartar una pieza: /apartar?p=<productoId>
+// MW JOYERÍA — Link único para apartar una pieza: /apartar?p=<productoId>,
+// link de una pieza que NO está en el catálogo: /apartar?l=<token>
+// (linksPieza, lo crea BRILLO; la pieza la entrega functions/pieza-por-link.js)
 // y link de búsqueda: /buscar?q=<texto> (el catálogo ya filtrado; lo manda
 // Staff desde BRILLO para contestar en el grupo de WhatsApp).
 //
@@ -29,6 +31,29 @@ function rutaApartarPorRol(rol, productoId) {
   if (!c) return null;
   if (!c.apartar || !idPiezaValido(productoId)) return c.ruta;
   return `${c.ruta}?apartar=${encodeURIComponent(productoId)}`;
+}
+
+// Token de linksPieza: 16 a 64 letras, números, - o _ (aleatorio; no es el productoId).
+function tokenLinkValido(t) {
+  return typeof t === 'string' && /^[A-Za-z0-9_-]{16,64}$/.test(t);
+}
+
+// Catálogo de ese rol mostrando la pieza del link (?l=); null si el rol no existe.
+function rutaLinkPorRol(rol, token) {
+  const c = CATALOGO_POR_ROL[rol];
+  if (!c) return null;
+  if (!c.apartar || !tokenLinkValido(token)) return c.ruta;
+  return `${c.ruta}?l=${encodeURIComponent(token)}`;
+}
+
+function guardarDestinoLink(token, ahora = Date.now(), almacen = globalThis.localStorage) {
+  if (!tokenLinkValido(token)) return false;
+  try {
+    almacen.setItem(DESTINO_TRAS_LOGIN_KEY, JSON.stringify({ ruta: 'link', l: token, hasta: ahora + DESTINO_TRAS_LOGIN_MS }));
+    return true;
+  } catch (e) {
+    return false;
+  }
 }
 
 // Texto de búsqueda válido: de 1 a 80 caracteres, sin caracteres de control.
@@ -67,7 +92,7 @@ function guardarDestinoTrasLogin(productoId, ahora = Date.now(), almacen = globa
   }
 }
 
-// Lee y BORRA el destino guardado: { ruta: 'apartar', p } o { ruta: 'buscar', q } si sigue vigente y es válido; si no, null.
+// Lee y BORRA el destino guardado: { ruta: 'apartar', p }, { ruta: 'link', l } o { ruta: 'buscar', q } si sigue vigente y es válido; si no, null.
 function tomarDestinoGuardado(ahora = Date.now(), almacen = globalThis.localStorage) {
   let crudo = null;
   try {
@@ -82,6 +107,7 @@ function tomarDestinoGuardado(ahora = Date.now(), almacen = globalThis.localStor
     if (!d || typeof d.hasta !== 'number' || d.hasta < ahora || d.hasta > ahora + DESTINO_TRAS_LOGIN_MS) return null;
     if (d.ruta === 'apartar' && idPiezaValido(d.p)) return { ruta: 'apartar', p: d.p };
     if (d.ruta === 'buscar' && textoBusquedaValido(d.q)) return { ruta: 'buscar', q: d.q.trim() };
+    if (d.ruta === 'link' && tokenLinkValido(d.l)) return { ruta: 'link', l: d.l };
     return null;
   } catch (e) {
     return null;
@@ -98,5 +124,6 @@ function tomarDestinoTrasLogin(ahora = Date.now(), almacen = globalThis.localSto
 function rutaTrasLoginConDestino(rol, ahora = Date.now(), almacen = globalThis.localStorage) {
   const d = tomarDestinoGuardado(ahora, almacen);
   if (!d) return null;
+  if (d.ruta === 'link') return rutaLinkPorRol(rol, d.l);
   return d.ruta === 'buscar' ? rutaBuscarPorRol(rol, d.q) : rutaApartarPorRol(rol, d.p);
 }

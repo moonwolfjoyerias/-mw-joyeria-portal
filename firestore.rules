@@ -172,6 +172,17 @@ service cloud.firestore {
       allow write: if esInterno();
     }
 
+    // linksPieza/{token} — link para apartar una pieza que NO está en el
+    // catálogo (mostrarEnCatalogo false): /apartar?l=<token>. Lo crea y lo
+    // apaga BRILLO (personal interno): { productoId, activo, creadoPor,
+    // creadoEn, apagadoPor?, apagadoEn? }. La e/l nunca lo lee directo: la
+    // página pregunta a la función piezaPorLink, que solo devuelve lo
+    // necesario para mostrar y apartar la pieza. Nunca se borra.
+    match /linksPieza/{token} {
+      allow read, create, update: if esInterno();
+      allow delete: if false;
+    }
+
     // catalogoPublico/{parte} — SOLO las piezas que ven las páginas públicas
     // (catalogo-publico, catalogo-vivo, colecciones) y SOLO los campos que
     // usan, sin datos internos ni existencia exacta (ver "CATÁLOGO PÚBLICO"

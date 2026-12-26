@@ -90,7 +90,124 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
   const productoIdDesdeUrl = new URLSearchParams(window.location.search).get('apartar');
   if (productoIdDesdeUrl) abrirModalApartar(productoIdDesdeUrl);
+  // Pieza fuera del catálogo, solo por link (/apartar?l=<token>, ver js/apartar-destino.js).
+  const tokenDesdeUrl = new URLSearchParams(window.location.search).get('l');
+  if (tokenDesdeUrl) abrirPiezaPorLink(tokenDesdeUrl);
 });
+
+// ---------- Pieza por link (/apartar?l=<token>) ----------
+// Piezas que están en el inventario pero no en el catálogo: el equipo las
+// comparte por WhatsApp con un link (BRILLO → linksPieza). La pieza la
+// entrega el servidor (functions/pieza-por-link.js: solo lo necesario, sin
+// datos internos) y NO se agrega al catálogo, a Recién llegado ni a la
+// búsqueda: solo se muestra en esta ventana. Apartar usa el mismo camino
+// de siempre (apartarPieza en el servidor).
+const PIEZA_LINK_NO_DISPONIBLE = 'Esta pieza ya no está disponible';
+
+async function pedirPiezaPorLink(token) {
+  if (typeof usaServidorEL === 'function' && usaServidorEL()) {
+    const r = await llamarFuncionMW('piezaPorLink', { token });
+    return r && r.pieza ? r.pieza : null;
+  }
+  // Modo demo (sin Firebase): links de ejemplo en localStorage, sobre el catálogo de ejemplo.
+  let mapa = {};
+  try { mapa = JSON.parse(localStorage.getItem('mw_linksPiezaDemo') || '{}') || {}; } catch (e) { mapa = {}; }
+  const l = mapa[token];
+  if (!l || l.activo === false) return null;
+  const prod = (typeof obtenerCatalogoStaffStorage === 'function' ? obtenerCatalogoStaffStorage() : []).find(x => x.id === l.productoId);
+  if (!prod) return null;
+  const variantes = variantesDisponibles(prod).map(v => ({ id: v.id, etiqueta: etiquetaVariante(v), color: v.color || '', talla: v.talla || '', stock: v.stock }));
+  if (!variantes.length) return null;
+  return { id: prod.id, nombre: prod.nombre, categoria: prod.categoria || '', subcategoria: prod.subcategoria || '', material: prod.material || '', colorOro: prod.colorOro || '',
+    foto: fotoPrincipalProducto(prod, true) || '', precioEtiqueta: Number(prod.precioEtiqueta) || 0, precioEl: precioConDescuento(prod), variantes };
+}
+
+function mostrarPiezaNoDisponible() {
+  const overlay = document.getElementById('modalOverlay');
+  const box = document.getElementById('modalBox');
+  if (!overlay || !box) { mostrarToast(PIEZA_LINK_NO_DISPONIBLE); return; }
+  box.classList.remove('modal-box-xwide');
+  box.innerHTML = `
+    <button class="modal-close" data-close>&times;</button>
+    <div class="confirm-box pieza-link-no">
+      <h3>${PIEZA_LINK_NO_DISPONIBLE}</h3>
+      <p class="modal-sub">Alguien más ya la apartó o el equipo cerró el link. Mira las demás piezas del catálogo 💜</p>
+      <div class="carrito-paso-botones"><button class="btn btn-primary" type="button" data-close>Ver el catálogo</button></div>
+    </div>`;
+  overlay.classList.add('open');
+}
+
+async function abrirPiezaPorLink(token) {
+  const overlay = document.getElementById('modalOverlay');
+  const box = document.getElementById('modalBox');
+  if (!overlay || !box) return;
+  if (typeof tokenLinkValido === 'function' && !tokenLinkValido(token)) { mostrarPiezaNoDisponible(); return; }
+  let pieza = null;
+  try { pieza = await pedirPiezaPorLink(token); } catch (error) { pieza = null; }
+  if (!pieza || !Array.isArray(pieza.variantes) || !pieza.variantes.length) { mostrarPiezaNoDisponible(); return; }
+
+  const material = MATERIALES.find(m => m.key === pieza.material)?.label || pieza.material || '';
+  const dinero = n => `$${Number(n).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} MXN`;
+  const ganancia = Math.round((Number(pieza.precioEtiqueta) - Number(pieza.precioEl)) * 100) / 100;
+  const unica = pieza.variantes.length === 1 ? pieza.variantes[0] : null;
+  const foto = pieza.foto || '../../assets/images/isotipo-morado.png';
+  const categoria = typeof etiquetaCategoriaProducto === 'function' ? etiquetaCategoriaProducto(pieza) : pieza.categoria;
+
+  box.classList.add('modal-box-xwide');
+  box.innerHTML = `
+    <button class="modal-close" data-close>&times;</button>
+    <div class="detalle-producto-layout pieza-por-link">
+      <div class="detalle-producto-foto">
+        <img src="${escapeAttribute(foto)}" alt="${escapeAttribute(pieza.nombre)}" class="${pieza.foto ? '' : 'foto-generica'}">
+      </div>
+      <div class="detalle-producto-info">
+        <div>
+          <span class="pieza-link-etiqueta">Pieza exclusiva por link</span>
+          <h3>${escapeHTMLCatalogoVariantes(pieza.nombre)}</h3>
+          <p class="detalle-meta">${escapeHTMLCatalogoVariantes([material, pieza.colorOro].filter(Boolean).join(' · '))}</p>
+        </div>
+        <div class="detalle-precio">
+          <b>${dinero(pieza.precioEl)}</b>
+          <s>${dinero(pieza.precioEtiqueta)}</s>
+          ${ganancia > 0 ? `<span class="detalle-ganas">Ganas $${ganancia} al venderla</span>` : ''}
+        </div>
+        <dl class="detalle-caracteristicas">
+          <div><dt>Categoría</dt><dd>${escapeHTMLCatalogoVariantes(categoria || 'Sin categoría')}</dd></div>
+          <div><dt>Material</dt><dd>${escapeHTMLCatalogoVariantes(material)}</dd></div>
+          ${pieza.colorOro ? `<div><dt>Color de oro</dt><dd>${escapeHTMLCatalogoVariantes(pieza.colorOro)}</dd></div>` : ''}
+          <div><dt>Precio etiqueta</dt><dd>${dinero(pieza.precioEtiqueta)}</dd></div>
+        </dl>
+        <div class="detalle-variantes">
+          <span class="detalle-etiqueta" id="linkVarianteEt">Color / talla</span>
+          <div class="detalle-opciones" role="radiogroup" aria-labelledby="linkVarianteEt">
+            ${pieza.variantes.map(v => `<label class="opcion-variante"><input type="radio" name="linkVariante" value="${escapeAttribute(v.id)}" ${unica ? 'checked' : ''}><span>${escapeHTMLCatalogoVariantes(v.etiqueta)}</span></label>`).join('')}
+          </div>
+        </div>
+        <p class="detalle-ayuda">No está en el catálogo: solo se aparta desde este link.</p>
+        <div class="detalle-acciones">
+          <button class="btn btn-primary" type="button" id="linkApartarBtn" ${unica ? '' : 'disabled'}>${unica ? 'Apartar' : 'Elige color / talla'}</button>
+        </div>
+      </div>
+    </div>`;
+  overlay.classList.add('open');
+
+  const boton = document.getElementById('linkApartarBtn');
+  box.querySelectorAll('input[name="linkVariante"]').forEach(r => r.addEventListener('change', () => {
+    if (!boton) return;
+    boton.disabled = false;
+    boton.textContent = 'Apartar';
+  }));
+  boton?.addEventListener('click', async () => {
+    const elegida = box.querySelector('input[name="linkVariante"]:checked')?.value;
+    const v = pieza.variantes.find(x => x.id === elegida);
+    if (!v) return;
+    boton.disabled = true;
+    boton.textContent = 'Apartando…';
+    const producto = { id: pieza.id, nombre: pieza.nombre, colorOro: pieza.colorOro, precioEtiqueta: pieza.precioEtiqueta };
+    await mostrarPasoConfirmarApartar(producto, { id: v.id, color: v.color, talla: v.talla }, { total: pieza.precioEl });
+    if (boton.isConnected) { boton.disabled = false; boton.textContent = 'Apartar'; }
+  });
+}
 
 // Sin resultados al buscar: "No encontramos «texto» por ahora" y el botón
 // para pedirlo en su lista de deseos con el texto ya escrito.
@@ -794,12 +911,14 @@ function abrirModalDetalleProducto(productoId) {
 // esta persona ya tiene una ventana/crédito o si tiene que pedirlo —
 // exactamente lo que hace Staff al abrir una ventana nueva
 // (abrirVentanaApartado ya reutiliza el crédito guardado sola).
-async function mostrarPasoConfirmarApartar(producto, variante) {
+// `opciones.total`: precio e/l ya calculado (pieza por link: lo da el servidor).
+// El precio que se guarda siempre lo pone el servidor (apartarPieza).
+async function mostrarPasoConfirmarApartar(producto, variante, opciones = {}) {
   if (!usuarioIdActual) { mostrarToast('No se pudo identificar tu cuenta — vuelve a iniciar sesión.'); return; }
 
   const datosPieza = {
     producto: producto.nombre, variante: etiquetaVariante(variante), colorOro: producto.colorOro || '',
-    total: precioConDescuento(producto), productoId: producto.id, varianteId: variante.id
+    total: Number.isFinite(opciones.total) ? opciones.total : precioConDescuento(producto), productoId: producto.id, varianteId: variante.id
   };
 
   const ventanaExistente = buscarVentanaParaApartar(obtenerVentanasApartado(), usuarioIdActual);
