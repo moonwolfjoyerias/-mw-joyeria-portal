@@ -261,14 +261,27 @@ service cloud.firestore {
     // solo puede CREAR una solicitud pública nueva y pendiente (sin
     // credenciales ni revisión), nunca leer las demás. La revisión de
     // duplicados y de "riesgo de equipo inflado" la hace Admin al verla.
+    // Teléfono único (dic-2026): el WhatsApp se guarda ya en 10 dígitos y
+    // no puede ser el de OTRA persona (índice telefonosEL/{52 + 10 dígitos},
+    // que mantiene la Cloud Function indiceTelefonosEL). Las solicitudes
+    // pendientes con el mismo número las revisa la función telefonoDisponible.
+    function telefono10(t) { return t is string && t.matches('^[0-9]{10}$'); }
+    function indiceTelefono(t) { return /databases/$(database)/documents/telefonosEL/$('52' + t); }
+    function telefonoLibre(t) { return !exists(indiceTelefono(t)); }
+    function telefonoLibrePara(t, personaId) {
+      return !exists(indiceTelefono(t)) || get(indiceTelefono(t)).data.get('personaId', null) == personaId;
+    }
+
     match /solicitudesInscripcion/{id} {
       allow read: if esInterno() || (estaAutenticado() && resource.data.solicitanteId == miPerfil().personaId);
-      allow create: if esInterno()
+      allow create: if telefono10(request.resource.data.get('telefono', null))
+        && telefonoLibre(request.resource.data.telefono)
+        && (esInterno()
         || (estaAutenticado() && request.resource.data.solicitanteId == miPerfil().personaId
             && request.resource.data.estado == 'pendiente' && request.resource.data.get('credenciales', null) == null)
         || (esAnonimo() && request.resource.data.origen == 'publico' && request.resource.data.solicitanteId == null
             && request.resource.data.estado == 'pendiente' && request.resource.data.get('credenciales', null) == null
-            && request.resource.data.get('revisadoPor', null) == null && request.resource.data.get('emprendedoraCreadaId', null) == null);
+            && request.resource.data.get('revisadoPor', null) == null && request.resource.data.get('emprendedoraCreadaId', null) == null));
       allow update, delete: if esInterno();
     }
 
@@ -304,12 +317,20 @@ service cloud.firestore {
     // decide Administración (tipo, líder, rango, categoría, estado, usuario,
     // cuenta, ascensos/recompensas pendientes). Desde su Mi cuenta solo
     // cambia su foto; lo demás de su documento sigue igual.
+    // Cambiar el teléfono: 10 dígitos (o vacío, solo el equipo interno) y
+    // que no sea el de OTRA persona (ver telefonoLibrePara arriba).
+    function telefonoPersonaOk(id) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(['telefono'])
+        || (telefono10(request.resource.data.get('telefono', null)) && telefonoLibrePara(request.resource.data.telefono, id))
+        || (esInterno() && request.resource.data.get('telefono', '') == '');
+    }
+
     match /personas/{id} {
       allow read: if estaAutenticado();
       allow create, delete: if esInterno();
-      allow update: if esInterno()
+      allow update: if telefonoPersonaOk(id) && (esInterno()
         || (estaAutenticado() && miPerfil().personaId == id
-            && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['tipo', 'liderId', 'rangoActualKey', 'categoria', 'estado', 'usuario', 'firebaseUid', 'ascensoPendiente', 'recompensaPendiente']));
+            && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['tipo', 'liderId', 'rangoActualKey', 'categoria', 'estado', 'usuario', 'firebaseUid', 'ascensoPendiente', 'recompensaPendiente'])));
     }
 
     // avisosPiezasNuevas/{id} — registro de cada envío del carrusel de
