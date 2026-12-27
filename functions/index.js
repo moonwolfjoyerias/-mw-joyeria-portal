@@ -27,7 +27,7 @@
 // con Brevo (https://www.brevo.com, 300 correos/día gratis) — ver
 // functions/README.md para activarlo.
 
-const { onDocumentCreated, onDocumentWritten, onDocumentUpdated } = require('firebase-functions/v2/firestore');
+const { onDocumentCreated, onDocumentWritten, onDocumentUpdated, onDocumentUpdatedWithAuthContext } = require('firebase-functions/v2/firestore');
 const { onCall, onRequest, HttpsError } = require('firebase-functions/v2/https');
 const { defineSecret, defineString } = require('firebase-functions/params');
 const logger = require('firebase-functions/logger');
@@ -587,3 +587,64 @@ exports.cancelarPedido = callableEL(stockPedidos.cancelarPedido);
 exports.liberarPedidosVencidos = callableEL(stockPedidos.liberarPedidosVencidos);
 // Pieza por link (/apartar?l=<token>): piezas fuera del catálogo que el equipo comparte (ver pieza-por-link.js).
 exports.piezaPorLink = callableEL(require('./pieza-por-link').piezaPorLink);
+
+// ---------------------------------------------------------------------------
+// Alertas de seguridad (auditoría con cuenta Staff, dic-2026). Solo registran
+// y avisan en brilloAlertasSeguridad: nunca deshacen ni bloquean un cambio.
+// Ver seguridad.js. Las escrituras del propio servidor (Cloud Functions, SDK
+// de administración) no generan alerta.
+const seguridad = require('./seguridad');
+const quienEscribio = (event) => ({
+  servidor: event.authType === 'system' || event.authType === 'service_account',
+  uid: event.authId || null
+});
+
+exports.alertaStockSinMovimiento = onDocumentUpdatedWithAuthContext(
+  { document: 'productos/{productoId}', region: REGION, retry: false },
+  async (event) => {
+    const q = quienEscribio(event);
+    if (q.servidor) return;
+    const cambios = seguridad.cambiosDeStock(event.data.before.data(), event.data.after.data());
+    if (!cambios.length) return;
+    const db = getFirestore();
+    const productoId = event.params.productoId;
+    const ahora = Date.now();
+    const movs = (await db.collection('brilloMovimientosStock').where('productoId', '==', productoId).get()).docs.map(d => d.data());
+    const en = new Date(ahora).toISOString();
+    for (const c of cambios) {
+      if (seguridad.hayMovimientoReciente(movs, c.varianteId, ahora)) continue;
+      await db.collection('brilloAlertasSeguridad').add({
+        tipo: 'stock_sin_movimiento', productoId, varianteId: c.varianteId, antes: c.antes, despues: c.despues,
+        uid: q.uid, en, revisada: false
+      });
+    }
+  }
+);
+
+exports.historialArbol = onDocumentUpdatedWithAuthContext(
+  { document: 'brilloArbol/arbol', region: REGION, retry: false },
+  async (event) => {
+    const antes = event.data.before.data() || {};
+    const despues = event.data.after.data() || {};
+    if (antes.value === despues.value) return;
+    const db = getFirestore();
+    const q = quienEscribio(event);
+    const en = new Date().toISOString();
+    // Versión anterior (últimas 60).
+    await db.collection('brilloArbolHistorial').add({ value: antes.value || '', updatedAt: antes.updatedAt || null, reemplazadaEn: en, reemplazadaPor: q.uid });
+    const viejas = await db.collection('brilloArbolHistorial').orderBy('reemplazadaEn', 'desc').offset(seguridad.HISTORIAL_ARBOL).get();
+    for (const d of viejas.docs) await d.ref.delete();
+    if (q.servidor) return;
+    let rol = null, nombre = null;
+    if (q.uid) {
+      const u = await db.collection('users').doc(q.uid).get();
+      rol = u.exists ? u.data().rol || null : null;
+      nombre = u.exists ? u.data().nombre || null : null;
+    }
+    const r = seguridad.revisarArbol(antes, despues, rol === 'admin');
+    if (!r) return;
+    await db.collection('brilloAlertasSeguridad').add({
+      tipo: 'arbol_sospechoso', uid: q.uid, nombre, rol, motivo: r.motivo, personasCambiadas: r.personasCambiadas, cambios: r.cambios, en, revisada: false
+    });
+  }
+);

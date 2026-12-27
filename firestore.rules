@@ -338,7 +338,9 @@ service cloud.firestore {
 
     match /personas/{id} {
       allow read: if estaAutenticado();
-      allow create, delete: if esInterno();
+      allow create: if esInterno();
+      // Borrar una persona: solo Administración (auditoría Staff, dic-2026).
+      allow delete: if esAdmin();
       allow update: if telefonoPersonaOk(id) && (esInterno()
         || (estaAutenticado() && miPerfil().personaId == id
             && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['tipo', 'liderId', 'rangoActualKey', 'categoria', 'estado', 'usuario', 'firebaseUid', 'ascensoPendiente', 'recompensaPendiente'])));
@@ -801,7 +803,12 @@ service cloud.firestore {
     // Administración.
     match /auditoria/{id} {
       allow read: if esInterno();
-      allow create: if estaAutenticado() && request.resource.data.rol == miRol();
+      // authUid = el uid de la sesión que escribe (BRILLO y la página lo mandan
+      // en cada registro): nadie puede escribir a nombre de otra cuenta. En la
+      // cuenta compartida de BRILLO, el nombre de quien se identificó va en
+      // usuarioId/usuarioNombre y authUid sigue siendo el de la sesión.
+      allow create: if estaAutenticado() && request.resource.data.rol == miRol()
+        && request.resource.data.authUid == request.auth.uid;
       allow update, delete: if esAdmin();
     }
 
@@ -864,9 +871,42 @@ service cloud.firestore {
       // Cada e/l solo las suyas; lo de su equipo lo ve la líder en
       // resumenEquipo (js/arbol-datos.js).
       allow read: if esInterno() || (estaAutenticado() && resource.data.personaId == miPerfil().get('personaId', ''));
+      // Staff solo crea las que BRILLO genera en la misma operación que su
+      // origen (auditoría Staff, dic-2026): cada tipo con su documento.
       allow create: if miRol() in ['encargado', 'admin']
-        || (miRol() == 'staff' && request.resource.data.origen == 'brillo');
+        || (miRol() == 'staff' && request.resource.data.origen == 'brillo' && compraConOrigen(id));
       allow update, delete: if miRol() in ['encargado', 'admin'];
+    }
+    // vt__{folio}: venta de caja (o pedido pagado) → brilloVentas/{folio} de la
+    //   misma persona y normal + souvenir no mayor al total de esa venta.
+    // pz__{ventana}__{pieza}: pieza de apartado liquidada en BRILLO →
+    //   ventanasApartado/{ventana} de la misma persona (usuarioId).
+    // ab__{folioAbono}__{persona}: abono de concesión que cuenta para otra e/l →
+    //   brilloReventaAbonos/{folioAbono}, monto no mayor al abono y sin souvenir.
+    // Se usa getAfter: BRILLO escribe el origen y la compra en la misma transacción.
+    function compraConOrigen(id) {
+      let d = request.resource.data;
+      return (d.tipo == 'venta' && !d.keys().hasAny(['concesion']) && id == 'vt__' + d.folio && ventaRespalda(d))
+        || (d.tipo == 'apartado' && id == 'pz__' + d.ventanaId + '__' + d.piezaId && piezaRespalda(d))
+        || (d.tipo == 'venta' && d.keys().hasAny(['concesion']) && id == 'ab__' + d.folio + '__' + d.personaId && reventaRespalda(d));
+    }
+    function ventaRespalda(d) {
+      let ruta = /databases/$(database)/documents/brilloVentas/$(d.folio);
+      return existsAfter(ruta)
+        && getAfter(ruta).data.cliente.personaId == d.personaId
+        && d.normal is number && d.souvenir is number
+        && d.normal + d.souvenir <= getAfter(ruta).data.totales.total + 0.005;
+    }
+    function piezaRespalda(d) {
+      let ruta = /databases/$(database)/documents/ventanasApartado/$(d.ventanaId);
+      return existsAfter(ruta) && getAfter(ruta).data.usuarioId == d.personaId;
+    }
+    function reventaRespalda(d) {
+      let ruta = /databases/$(database)/documents/brilloReventaAbonos/$(d.folio);
+      return existsAfter(ruta)
+        && getAfter(ruta).data.titularId != d.personaId
+        && d.souvenir == 0 && d.normal is number
+        && d.normal <= getAfter(ruta).data.monto + 0.005;
     }
 
     // Concesiones (crédito de una e/l): BRILLO las crea al vender con el
@@ -1073,8 +1113,76 @@ service cloud.firestore {
     // El resto de las colecciones de BRILLO: personal interno.
     match /{coleccion}/{id} {
       allow read, write: if coleccion.matches('brillo[A-Z].*')
-        && !(coleccion in ['brilloVentas', 'brilloTicketsPersona', 'brilloSaldos', 'brilloSaldoMovimientos', 'brilloCambiosFisicos', 'brilloGarantias', 'brilloMovimientosStock', 'brilloConfig', 'brilloArbol', 'brilloRevisionesInventario'])
+        && !(coleccion in ['brilloVentas', 'brilloTicketsPersona', 'brilloSaldos', 'brilloSaldoMovimientos', 'brilloCambiosFisicos', 'brilloGarantias', 'brilloMovimientosStock', 'brilloConfig', 'brilloArbol', 'brilloRevisionesInventario',
+                               'brilloTurnosCaja', 'brilloPromociones', 'brilloPromocionUsos', 'brilloContadores', 'brilloRespaldosProductos', 'brilloAlertasSeguridad', 'brilloArbolHistorial'])
         && esInterno();
+    }
+
+    // ---- Auditoría con cuenta Staff (dic-2026): reglas propias ----
+
+    // brilloTurnosCaja/{AAAA-MM-DD__caja} — corte de caja (BRILLO src/caja/turnos.ts).
+    // Abrir y trabajar (ventas, movimientos, cerrar): personal interno mientras
+    // esté abierto. Ya cerrado, solo Administración. Nunca se borra.
+    match /brilloTurnosCaja/{id} {
+      allow read: if esInterno();
+      allow create: if esInterno() && request.resource.data.estado == 'abierta';
+      allow update: if esAdmin() || (esInterno() && resource.data.estado == 'abierta');
+      allow delete: if false;
+    }
+
+    // brilloPromociones/{id} — solo Administración crea, edita o borra
+    // promociones. La caja solo suma 1 al contador `usos` al cobrar con una.
+    match /brilloPromociones/{id} {
+      allow read: if esInterno();
+      allow create, delete: if esAdmin();
+      allow update: if esAdmin()
+        || (esInterno()
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['usos'])
+            && request.resource.data.usos == resource.data.get('usos', 0) + 1);
+    }
+    // brilloPromocionUsos/{promocion}__{persona} — la caja anota el uso (solo
+    // crear). Editar o borrar: Administración (cancelar una venta lo quita).
+    match /brilloPromocionUsos/{id} {
+      allow read: if esInterno();
+      allow create: if esInterno();
+      allow update, delete: if esAdmin();
+    }
+
+    // brilloContadores/{recibos|ordenes|abonos…} — folios: Staff y Encargado
+    // solo pasan al siguiente (de 1 en 1). Bajar, saltar o borrar: Administración.
+    match /brilloContadores/{id} {
+      allow read: if esInterno();
+      allow create: if esAdmin()
+        || (esInterno() && request.resource.data.keys().hasOnly(['siguiente']) && request.resource.data.siguiente == 2);
+      allow update: if esAdmin()
+        || (esInterno()
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['siguiente'])
+            && request.resource.data.siguiente == resource.data.get('siguiente', 1) + 1);
+      allow delete: if esAdmin();
+    }
+
+    // brilloRespaldosProductos/{id} — respaldos antes de juntar o borrar
+    // productos. Los crea el personal interno; borrarlos, solo Administración.
+    match /brilloRespaldosProductos/{id} {
+      allow read, create, update: if esInterno();
+      allow delete: if esAdmin();
+    }
+
+    // brilloAlertasSeguridad/{id} — las escribe solo el servidor (Cloud
+    // Functions: stock sin movimiento, árbol sospechoso). Administración las
+    // lee y las marca como revisadas; nada más.
+    match /brilloAlertasSeguridad/{id} {
+      allow read: if esAdmin();
+      allow update: if esAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['revisada', 'revisadaPor', 'revisadaEn'])
+        && request.resource.data.revisada == true;
+      allow create, delete: if false;
+    }
+    // brilloArbolHistorial/{id} — versiones anteriores de brilloArbol/arbol
+    // (las guarda la Cloud Function). Solo Administración las lee.
+    match /brilloArbolHistorial/{id} {
+      allow read: if esAdmin();
+      allow write: if false;
     }
 
     // brilloArbol/{arbol|meta} — árbol de equipo de mi-equipo dentro de la
