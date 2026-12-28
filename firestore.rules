@@ -1318,6 +1318,21 @@ service cloud.firestore {
       allow read, write: if esInterno();
     }
 
+    // brilloCortesInventario/{id} — "Igualar existencia a lo contado" de BRILLO
+    // (src/stock/igualarAcciones.ts). La cabecera cae también en la regla
+    // general de "brillo…"; la foto por partes es una subcolección y la regla
+    // general no la alcanza. Solo Administración escribe; nunca se borra.
+    match /brilloCortesInventario/{id} {
+      allow read: if esInterno();
+      allow create, update: if esAdmin();
+      allow delete: if false;
+      match /partes/{parte} {
+        allow read: if esInterno();
+        allow create, update: if esAdmin();
+        allow delete: if false;
+      }
+    }
+
     // brilloRevisionesInventario/{id} — Revisión de inventario de BRILLO
     // (src/revision/ en BRILLO). Está fuera de la regla general de "brillo…".
     match /brilloRevisionesInventario/{id} {
