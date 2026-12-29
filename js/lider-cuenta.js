@@ -425,25 +425,40 @@ function renderTicketComisiones() {
 
 }
 
-// Comisiones del mes en curso con el árbol de mi-equipo: rango vigente (el
-// que calificó el mes anterior), tasa por línea y comisión neta (sin IVA)
-// de cada persona en P1 + P2 — los mismos números que Admin ve en BRILLO.
+// Comisiones con el árbol de mi-equipo: rango vigente (el que calificó el
+// mes anterior), tasa por línea y comisión neta (sin IVA) de cada persona —
+// los mismos números que Admin ve en BRILLO. Arriba del ticket se elige el
+// mes y (hasta diciembre 2026) el periodo; js/comisiones-periodo.js solo
+// elige qué parte de comisionesPersona mostrar, no calcula nada.
+const eleccionTicketArbol = { mes: null, periodo: null };
+
 function renderTicketComisionesArbol(persona) {
   const A = window.ArbolMW;
-  const mesKey = A.mesKey(new Date());
-  const c = A.comisionesPersona(persona, mesKey);
+  const CP = window.ComisionesPeriodo;
   const wrap = document.getElementById('ticketNiveles');
-  if (!c || !wrap) return;
+  if (!wrap || !CP) return;
+  const ahora = new Date();
+  const meses = CP.mesesParaElegir(A.mesesConPuntos(), ahora);
+  if (!eleccionTicketArbol.mes || !meses.includes(eleccionTicketArbol.mes)) eleccionTicketArbol.mes = CP.mesPorOmision(meses, ahora);
+  const mesKey = eleccionTicketArbol.mes;
+  const periodos = CP.periodosDeMes(mesKey, A.esMensual);
+  if (!periodos.length) eleccionTicketArbol.periodo = null;
+  else if (!periodos.some(p => p.id === eleccionTicketArbol.periodo)) eleccionTicketArbol.periodo = CP.periodoPorOmision(mesKey, ahora, A.esMensual);
+  const periodo = eleccionTicketArbol.periodo;
+  const c = A.comisionesPersona(persona, mesKey);
+  pintarSelectorPeriodoTicket(persona, meses, periodos);
+  setText('ticketPeriodoTexto', CP.textoPeriodo(mesKey, periodo));
+  if (!c) return;
+  const v = CP.vistaPeriodo(c, periodo);
   const avisos = [];
-  if (c.mensual) {
-    // Plan 2027: una sola comisión por mes (se paga el 5 del mes siguiente).
-    if (c.gated) avisos.push(`Tu compra del mes (${fmtMoney(c.compraMes)}) aún no llega al mínimo de ${fmtMoney(c.minCompra)} de tu rango: sin esa compra no hay comisión este mes.`);
-    if (c.sinAcompanamiento) avisos.push(`Administración marcó que no hiciste acompañamiento este mes, así que tu comisión del mes es $0. Motivo: ${escapeHTML(c.sinAcompanamiento.motivo)}`);
-  } else {
-    if (c.gated1) avisos.push(`Periodo 1: tu compra personal (${fmtMoney(c.compraP1)}) no llegó al mínimo de ${fmtMoney(c.minCompra)} de tu rango, así que ese periodo no genera comisión.`);
-    if (c.gated2) avisos.push(`Periodo 2: tu compra personal (${fmtMoney(c.compraP2)}) aún no llega al mínimo de ${fmtMoney(c.minCompra)} de tu rango.`);
+  if (v.avisoCompra) {
+    avisos.push(v.mensual
+      ? `Tu compra del mes (${fmtMoney(v.avisoCompra.compra)}) aún no llega al mínimo de ${fmtMoney(v.avisoCompra.minimo)} de tu rango: sin esa compra no hay comisión este mes.`
+      : `Periodo ${v.periodo === 'p2' ? 2 : 1}: tu compra personal (${fmtMoney(v.avisoCompra.compra)}) no llega al mínimo de ${fmtMoney(v.avisoCompra.minimo)} de tu rango, así que ese periodo no genera comisión.`);
   }
-  wrap.innerHTML = (avisos.length ? `<div class="ct-detail-empty">${avisos.join('<br>')}</div>` : '') + (c.lineas.length ? c.lineas.map((l, i) => `
+  if (v.mensual && c.sinAcompanamiento) avisos.push(`Administración marcó que no hiciste acompañamiento este mes, así que tu comisión del mes es $0. Motivo: ${escapeHTML(c.sinAcompanamiento.motivo)}`);
+  const cuando = v.mensual ? 'este mes' : `en el Periodo ${v.periodo === 'p2' ? 2 : 1}`;
+  wrap.innerHTML = (avisos.length ? `<div class="ct-detail-empty">${avisos.join('<br>')}</div>` : '') + (v.lineas.length ? v.lineas.map((l, i) => `
       <div class="ct-row-wrap">
         <button type="button" class="ct-row" data-toggle-nivel="${i}" aria-expanded="false">
           <div>
@@ -457,13 +472,13 @@ function renderTicketComisionesArbol(persona) {
             <div class="ct-detail-row">
               <div>
                 <strong>${escapeHTML(f.nombre)}</strong>
-                <span class="ct-detail-sub">${c.mensual ? `${(f.p1 + f.p2).toLocaleString('es-MX')} pts este mes` : `P1 ${f.p1.toLocaleString('es-MX')} · P2 ${f.p2.toLocaleString('es-MX')} pts este mes`}</span>
+                <span class="ct-detail-sub">${f.puntos.toLocaleString('es-MX')} pts ${cuando}</span>
               </div>
-              <div class="ct-detail-nums"><strong>${fmtMoney(f.comisionP1 + f.comisionP2)}</strong></div>
+              <div class="ct-detail-nums"><strong>${fmtMoney(f.comision)}</strong></div>
             </div>`).join('')}
         </div>
       </div>`).join('') : '<div class="ct-detail-empty">Todavía no tienes personas en tu equipo.</div>');
-  setText('ticketTotal', fmtMoney(c.total));
+  setText('ticketTotal', fmtMoney(v.total));
   setText('ticketRango', c.info.rango.label + (c.esManual ? ' (asignado)' : ''));
   wrap.querySelectorAll('[data-toggle-nivel]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -474,6 +489,25 @@ function renderTicketComisionesArbol(persona) {
       btn.setAttribute('aria-expanded', String(!detalle.hidden));
     });
   });
+}
+
+// Selectores "Mes" y "Periodo" (mismo estilo que el "Mes" del árbol). Desde
+// enero 2027 no hay selector de periodo: el mes completo es un solo pago.
+function pintarSelectorPeriodoTicket(persona, meses, periodos) {
+  const caja = document.getElementById('ticketPeriodoSel');
+  if (!caja) return;
+  const CP = window.ComisionesPeriodo;
+  const e = eleccionTicketArbol;
+  caja.hidden = false;
+  caja.innerHTML = `
+    <label class="arbol-me-mes">Mes <select id="ticketMes">${meses.map(k => `<option value="${k}" ${k === e.mes ? 'selected' : ''}>${escapeHTML(CP.etiquetaMes(k))}</option>`).join('')}</select></label>
+    ${periodos.length
+      ? `<label class="arbol-me-mes">Periodo <select id="ticketPeriodo">${periodos.map(p => `<option value="${p.id}" ${p.id === e.periodo ? 'selected' : ''}>${escapeHTML(p.etiqueta)}</option>`).join('')}</select></label>
+         <span class="ct-periodo-nota">${escapeHTML((periodos.find(p => p.id === e.periodo) || periodos[0]).etiqueta)}</span>`
+      : `<span class="ct-periodo-mes">${escapeHTML(CP.TEXTO_MES_COMPLETO)}</span>`}`;
+  caja.querySelector('#ticketMes').addEventListener('change', ev => { e.mes = ev.target.value; e.periodo = null; renderTicketComisionesArbol(persona); });
+  const sp = caja.querySelector('#ticketPeriodo');
+  if (sp) sp.addEventListener('change', ev => { e.periodo = ev.target.value; renderTicketComisionesArbol(persona); });
 }
 
 // Desglose por emprendedora de un nivel: compra y comisión real de
