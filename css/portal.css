@@ -2074,3 +2074,35 @@ body.mw2 .profile-field label.avisos-piezas { letter-spacing: 0; }
 .tarjeta-tutoriales-texto strong { color: var(--mw-accent-text); font-weight: 600; line-height: 1.3; }
 .tarjeta-tutoriales-texto span { font-size: .86rem; color: var(--mw-text-muted); }
 .tarjeta-tutoriales-flecha { flex: none; width: 20px; height: 20px; color: var(--mw-accent-text); }
+
+/* Mis certificados de garantía (js/mis-certificados.js) */
+.mis-certificados { margin: 18px 0 20px; }
+.mis-certificados .conc-titulo { margin-bottom: 10px; }
+.cert-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 12px; }
+.cert-tarjeta { font: inherit; text-align: left; cursor: pointer; background: #FCFAF8; border: 1px solid var(--mw-border); border-radius: var(--radius); padding: 14px 16px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-height: 44px; color: var(--mw-text); transition: transform .15s ease, border-color .15s ease; }
+.cert-tarjeta:active { transform: scale(.97); }
+@media (hover: hover) and (pointer: fine) { .cert-tarjeta:hover { transform: translateY(-2px); border-color: #B597E5; } }
+.cert-folio { font-family: var(--font-heading); font-weight: 600; color: var(--mw-purple); }
+.cert-fecha { font-size: .82rem; color: var(--mw-text-muted); }
+.cert-ver { font-size: .86rem; font-weight: 600; color: #5E1A8A; text-decoration: underline; text-underline-offset: 3px; }
+.cert-estado { display: inline-block; font-size: .75rem; font-weight: 600; padding: .25em .75em; border-radius: 999px; background: #EFE6F5; color: #5E1A8A; }
+.cert-estado.terminado { background: #F6ECDF; color: #8A5A0A; }
+.certificado-garantia h3 { margin-bottom: 6px; }
+.cert-datos { margin: 12px 0; }
+.cert-datos div { display: flex; justify-content: space-between; gap: 10px; }
+.cert-datos dt { color: var(--mw-text-muted); }
+.cert-datos dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.cert-cambios { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.cert-cambios > li { border: 1px solid var(--mw-border); border-radius: var(--radius); padding: 12px 14px; }
+.cert-cambio-titulo { margin: 0 0 6px; font-weight: 600; color: var(--mw-purple); }
+.cert-etiqueta { margin: 8px 0 2px; font-size: .8rem; color: var(--mw-text-muted); }
+.cert-piezas { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: .9rem; }
+.cert-piezas li { display: flex; justify-content: space-between; gap: 12px; }
+.cert-piezas small { color: var(--mw-text-muted); }
+.cert-piezas strong, .cert-diferencia strong { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cert-diferencia { margin: 10px 0 0; font-size: .9rem; }
+.cert-pie { margin: 12px 0 0; font-size: .84rem; color: var(--mw-text-muted); }
+:root[data-theme="dark"] .cert-tarjeta { background: var(--surface); }
+:root[data-theme="dark"] .cert-folio, :root[data-theme="dark"] .cert-ver, :root[data-theme="dark"] .cert-cambio-titulo { color: #C5ABF6; }
+:root[data-theme="dark"] .cert-estado { background: rgba(255,255,255,.1); color: #E7DAFB; }
+@media (prefers-reduced-motion: reduce) { .cert-tarjeta { transition: none; } .cert-tarjeta:active, .cert-tarjeta:hover { transform: none; } }
