@@ -2099,6 +2099,10 @@ body.mw2 .profile-field label.avisos-piezas { letter-spacing: 0; }
 .cert-piezas { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: .9rem; }
 .cert-piezas li { display: flex; justify-content: space-between; gap: 12px; }
 .cert-piezas small { color: var(--mw-text-muted); }
+.cert-piezas li { flex-wrap: wrap; }
+.cert-piezas li > span:first-child { flex: 1 1 14ch; min-width: 0; }
+.cert-precios { display: flex; flex-direction: column; align-items: flex-end; text-align: right; margin-left: auto; font-variant-numeric: tabular-nums; }
+.cert-precios span { font-size: .8rem; color: var(--mw-text-muted); white-space: nowrap; }
 .cert-piezas strong, .cert-diferencia strong { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .cert-diferencia { margin: 10px 0 0; font-size: .9rem; }
 .cert-pie { margin: 12px 0 0; font-size: .84rem; color: var(--mw-text-muted); }

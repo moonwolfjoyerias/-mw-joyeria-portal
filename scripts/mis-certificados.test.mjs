@@ -22,6 +22,18 @@ test('1 cambio: le queda 1, sin nombre del personal', () => {
   assert.ok(!M.htmlCertificado(v).includes('Staff claude_prueba'));
 });
 
+test('muestra precio público y precio emprendedora', () => {
+  const g = { ...uno, cambios: [{ ...uno.cambios[0], regresada: p('Huggie', 113.4, { precioEtiqueta: 189 }) }] };
+  const v = M.vistaCertificado(g);
+  assert.equal(v.cambios[0].regreso[0].publico, 189);
+  assert.equal(v.cambios[0].regreso[0].valor, 113.4);
+  const html = M.htmlCertificado(v);
+  assert.ok(html.includes('Precio público $189.00'));
+  assert.ok(html.includes('Precio emprendedora $113.40'));
+  // Sin precio de etiqueta guardado: solo el de emprendedora.
+  assert.equal(M.vistaCertificado(uno).cambios[0].sellevo[0].publico, null);
+});
+
 test('2 cambios fuera de orden y varias piezas', () => {
   const g = { ...uno, estado: 'terminada', cambios: [
     { numero: 2, fecha: '2026-12-30T10:00:00Z', folioVenta: 'B', regresada: p('X', 1), nueva: p('Y', 1), nuevas: [p('Y', 100), p('Z', 50.5)], diferencia: 61.5 },

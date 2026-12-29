@@ -17,7 +17,9 @@ const _r2Cert = n => Math.round((Number(n) || 0) * 100) / 100;
 
 function _piezaCert(p) {
   p = p || {};
-  return { nombre: String(p.nombre || 'Pieza'), detalle: [p.variante, p.codigo].filter(Boolean).join(' · '), valor: _r2Cert(p.valor) };
+  // valor = precio que se le aplicó a ella (precio emprendedora); precioEtiqueta = precio público.
+  const publico = Number(p.precioEtiqueta) > 0 ? _r2Cert(p.precioEtiqueta) : null;
+  return { nombre: String(p.nombre || 'Pieza'), detalle: [p.variante, p.codigo].filter(Boolean).join(' · '), valor: _r2Cert(p.valor), publico };
 }
 
 function certificadoTerminado(g) {
@@ -67,7 +69,7 @@ function _fechaCert(iso) {
 }
 
 function htmlCertificado(v) {
-  const piezas = lista => `<ul class="cert-piezas">${lista.map(p => `<li><span>${_escCert(p.nombre)}${p.detalle ? ` <small>${_escCert(p.detalle)}</small>` : ''}</span><strong>${_dineroCert(p.valor)}</strong></li>`).join('')}</ul>`;
+  const piezas = lista => `<ul class="cert-piezas">${lista.map(p => `<li><span>${_escCert(p.nombre)}${p.detalle ? ` <small>${_escCert(p.detalle)}</small>` : ''}</span><span class="cert-precios">${p.publico != null ? `<span>Precio público ${_dineroCert(p.publico)}</span>` : ''}<strong>Precio emprendedora ${_dineroCert(p.valor)}</strong></span></li>`).join('')}</ul>`;
   return `
     <button class="modal-close" data-close aria-label="Cerrar">&times;</button>
     <h3>${_escCert(v.titulo)}</h3>
