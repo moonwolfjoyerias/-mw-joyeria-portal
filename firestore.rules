@@ -1105,7 +1105,11 @@ service cloud.firestore {
       allow write: if miRol() in ['encargado', 'admin'];
     }
     match /brilloGarantias/{folio} {
-      allow read: if esInterno();
+      // La e/l ve SOLO sus certificados usados (Mis compras → Mis certificados de garantía).
+      allow read: if esInterno()
+        || (estaAutenticado()
+            && miPerfil().get('personaId', '') != ''
+            && resource.data.cliente.personaId == miPerfil().get('personaId', ''));
       allow create, update: if miRol() in ['encargado', 'admin'];
       allow delete: if esAdmin();
     }
