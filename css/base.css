@@ -4819,9 +4819,21 @@ img[src*="#mwfoto="] { background: var(--mw-lilac-soft); }
 .form-field[hidden] { display: none !important; }
 
 /* ---------- Mi árbol de mi-equipo (e/l) ---------- */
-.arbol-me-mes { display: flex; align-items: center; gap: 8px; font-size: 0.85rem; color: var(--mw-text-muted); }
+.arbol-me-mes { display: flex; align-items: center; gap: 8px; font-size: 0.85rem; color: var(--mw-text-muted); white-space: nowrap; }
 
 .arbol-me-mes select { padding: 0.4rem 0.6rem; border: 1px solid var(--mw-border); border-radius: var(--radius-sm); background: var(--surface); color: var(--mw-text); }
+/* "Tus comisiones a la fecha": Mes y Periodo arriba del ticket (mismo estilo que el "Mes" del árbol). */
+.ct-periodo { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1rem; margin: 0 0 0.8rem; }
+.ct-periodo .arbol-me-mes { flex-wrap: wrap; }
+.ct-periodo .arbol-me-mes select { min-height: 44px; max-width: 100%; }
+.ct-periodo-nota { display: none; font-size: 0.8rem; color: var(--mw-text-muted); }
+.ct-periodo-mes { font-size: 0.85rem; color: var(--mw-accent-text); background: var(--mw-lilac-soft); border-radius: var(--radius-sm); padding: 0.45rem 0.7rem; }
+@media (max-width: 480px) {
+  .ct-periodo .arbol-me-mes { width: 100%; }
+  .ct-periodo .arbol-me-mes select { flex: 1 1 100%; width: 100%; }
+  /* En celular el selector corta el texto largo: se repite completo debajo. */
+  .ct-periodo-nota { display: block; width: 100%; margin-top: -0.3rem; }
+}
 
 .arbol-me-cifras { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0.7rem; margin: 0.8rem 0; }
 

@@ -66,15 +66,18 @@
     const r = rangoDelMes(yo.id, mk);
     const vig = comisionesDelMes(yo.id, mk);
     const mensual = A().esMensual(mk);
+    // Son SUS compras personales (puntos propios), no las del equipo.
+    const txt = window.ComisionesPeriodo ? window.ComisionesPeriodo.etiquetasComprasPropias(mensual)
+      : (mensual ? { mes: 'Tus compras del mes' } : { p1: 'Tus compras del Periodo 1 (1 al 15)', p2: 'Tus compras del Periodo 2 (16 al fin de mes)', mes: 'Tus compras del mes' });
     el.innerHTML = `
       <div class="org-tree-card-header">
         <h3>Árbol de tu equipo</h3>
         <label class="arbol-me-mes">Mes <select id="arbolMeMes">${meses.map(k => `<option value="${k}" ${k === mk ? 'selected' : ''}>${etiquetaMes(k)}</option>`).join('')}</select></label>
       </div>
       <div class="arbol-me-cifras">
-        ${mensual ? '' : `<div><span>Periodo 1</span><b>${pts(p.p1)}</b></div>
-        <div><span>Periodo 2</span><b>${pts(p.p2)}</b></div>`}
-        <div><span>${mensual ? 'Puntos del mes' : 'Total del mes'}</span><b>${pts(total)}</b></div>
+        ${mensual ? '' : `<div><span>${esc(txt.p1)}</span><b>${pts(p.p1)}</b></div>
+        <div><span>${esc(txt.p2)}</span><b>${pts(p.p2)}</b></div>`}
+        <div><span>${esc(txt.mes)}</span><b>${pts(total)}</b></div>
         ${equipo ? `<div><span>Personas en tu equipo</span><b>${equipo}</b></div>` : ''}
         <div><span>Tu rango vigente en ${etiquetaMes(mk)}</span><b>${esc(vig.info.rango.label)}</b></div>
         <div><span>Rango que vas logrando en ${etiquetaMes(mk)}</span><b>${esc(r.rango.label)}${!mensual && r.consolidaEn ? ` <small>(consolidado en P${r.consolidaEn})</small>` : ''}</b></div>
