@@ -5,7 +5,8 @@
 // 2. cambiarPasswordCuenta — Admin cambia la contraseña real de una
 //    cuenta.
 // 3. ticketEmprendedoraLider — el ticket de cada compra de una e/l (PDF)
-//    le llega por WhatsApp y por correo en cuanto se registra la venta.
+//    le llega por correo en cuanto se registra la venta. Por WhatsApp
+//    sale SOLO con el botón de BRILLO (enviarTicketWhatsapp, abajo).
 // 4. telefonoEmprendedoraLider (+ indiceTelefonosEL) — el bot de WhatsApp
 //    pregunta si un número es de una e/l, para no tratarla como clienta
 //    nueva cuando contesta un ticket o aviso.
@@ -332,19 +333,9 @@ exports.ticketEmprendedoraLider = onDocumentCreated(
     const total = MXN(venta.totales && venta.totales.total);
 
     const estado = await porCanales({
-      whatsapp: async () => {
-        const para = numeroWhatsapp(persona.telefono);
-        if (!para) return 'sin_telefono';
-        if (persona.avisosWhatsapp === false) return 'no_quiere';
-        const token = WHATSAPP_TOKEN.value(); const telefonoId = WHATSAPP_TELEFONO_ID.value();
-        const id = await subirPdf({ token, telefonoId, pdf, nombre: archivo });
-        await enviarPlantilla({
-          token, telefonoId, para, plantilla: 'mw_ticket', idioma: IDIOMA_PLANTILLAS.value(),
-          variables: [primerNombre(persona), folio, total, fechaLarga(venta.fechaLocal || Date.now())], documento: { id, nombre: archivo },
-          boton: sufijoBoton(linkPortal(persona.tipo, 'compras'))
-        });
-        return 'enviado';
-      },
+      // El WhatsApp ya NO sale solo: lo manda el equipo con el botón de
+      // BRILLO (enviarTicketWhatsapp). Aquí solo se anota.
+      whatsapp: async () => 'con_boton',
       correo: async () => {
         if (!correoValido(persona.correo)) return 'sin_correo';
         const texto = `Gracias por tu compra. Te enviamos tu ticket ${folio} por ${total} (va adjunto en PDF).`;
@@ -356,7 +347,51 @@ exports.ticketEmprendedoraLider = onDocumentCreated(
         return 'enviado';
       }
     });
-    await registro.update({ ...estado, estado: estado.correo === 'enviado' || estado.whatsapp === 'enviado' ? 'enviado' : 'sin_enviar' });
+    await registro.update({ ...estado, estado: estado.correo === 'enviado' ? 'enviado' : 'sin_enviar' });
+  }
+);
+
+/** Variables de la plantilla mw_ticket (nombre, folio, total y fecha) y su botón al portal. */
+const variablesTicket = (persona, venta, folio) => [primerNombre(persona), folio, MXN(venta.totales && venta.totales.total), fechaLarga(venta.fechaLocal || Date.now())];
+const botonTicket = (persona) => sufijoBoton(linkPortal(persona.tipo, 'compras'));
+
+// ---------------------------------------------------------------------
+// 3b. Ticket por WhatsApp CON BOTÓN (BRILLO → "Enviar ticket por WhatsApp")
+// ---------------------------------------------------------------------
+// Solo staff, encargado o admin. Misma plantilla, variables, PDF y botón
+// que antes salían solos. Se puede volver a mandar (whatsappVeces cuenta).
+// Revisiones en ticket-whatsapp.js.
+const ticketWhatsapp = require('./ticket-whatsapp');
+// El PDF de BRILLO ya suele estar en Storage cuando se aprieta el botón: se espera poco.
+const ESPERA_PDF_BOTON_MS = 5000;
+exports.enviarTicketWhatsapp = onCall(
+  { region: 'us-central1', secrets: [WHATSAPP_TOKEN], memory: '512MiB', timeoutSeconds: 120 },
+  async (request) => {
+    const token = WHATSAPP_TOKEN.value();
+    const telefonoId = WHATSAPP_TELEFONO_ID.value();
+    try {
+      return await ticketWhatsapp.enviarTicketWhatsapp({ uid: request.auth && request.auth.uid, data: request.data || {} }, {
+        perfil: async (uid) => { const d = await db.collection('users').doc(uid).get(); return d.exists ? d.data() : null; },
+        venta: async (folio) => { const d = await db.collection('brilloVentas').doc(folio).get(); return d.exists ? d.data() : null; },
+        persona: personaParaAvisos,
+        numeroWhatsapp,
+        pdf: async (folio, venta) => (await pdfDeBrillo(folio, ESPERA_PDF_BOTON_MS)) || pdfTicket(venta),
+        subirPdf: (pdf, nombre) => {
+          if (!token || !telefonoId) throw new Error('WhatsApp no está configurado (WHATSAPP_TOKEN / WHATSAPP_TELEFONO_ID).');
+          return subirPdf({ token, telefonoId, pdf, nombre });
+        },
+        enviar: ({ para, variables, documento, boton }) => enviarPlantilla({ token, telefonoId, para, plantilla: 'mw_ticket', idioma: IDIOMA_PLANTILLAS.value(), variables, documento, boton }),
+        variables: variablesTicket,
+        boton: botonTicket,
+        guardar: (folio, datos) => db.collection('enviosTickets').doc(folio).set({
+          ...datos, whatsappFecha: FieldValue.serverTimestamp(), whatsappVeces: FieldValue.increment(1)
+        }, { merge: true })
+      });
+    } catch (error) {
+      if (error instanceof ticketWhatsapp.ErrorTicket) throw new HttpsError(error.codigo, error.message);
+      logger.error('enviarTicketWhatsapp falló', { error: error && error.message });
+      throw new HttpsError('internal', `No se pudo mandar el ticket: ${String((error && error.message) || error).slice(0, 200)}`);
+    }
   }
 );
 
