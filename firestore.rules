@@ -1049,10 +1049,24 @@ service cloud.firestore {
     // pública con QR y balance), pero nadie puede listarlas. Administración
     // las crea y ajusta; el equipo descuenta el balance al cobrar con ella
     // (solo puede bajar, y solo esos campos) y Admin lo devuelve al cancelar.
+    // Tarjetas de regalo. Admin las crea y borra. Encargado solo las CREA al
+    // venderlas en la caja de BRILLO, en la misma transacción que su ticket:
+    // saldo = saldoInicial > 0, activa, con folioVenta, y ese ticket
+    // (brilloVentas/{folioVenta}) trae el código en tarjetasVendidas.
+    function tarjetaVendidaEnCaja(codigo) {
+      let d = request.resource.data;
+      let venta = /databases/$(database)/documents/brilloVentas/$(d.folioVenta);
+      return d.saldoInicial is number && d.saldoInicial > 0 && d.saldo == d.saldoInicial && d.activa == true
+        && d.codigo == codigo
+        && d.folioVenta is string && d.folioVenta.size() > 0
+        && existsAfter(venta)
+        && d.codigo in getAfter(venta).data.get('tarjetasVendidas', []);
+    }
     match /tarjetasRegalo/{codigo} {
       allow get: if true;
       allow list: if esInterno();
-      allow create, delete: if esAdmin();
+      allow create: if esAdmin() || (miRol() == 'encargado' && tarjetaVendidaEnCaja(codigo));
+      allow delete: if esAdmin();
       allow update: if esAdmin()
         || (esInterno()
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['saldo', 'actualizadoEn'])
